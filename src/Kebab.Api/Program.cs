@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Kebab.Api;
 using Kebab.Application;
 using Kebab.Domain;
@@ -54,7 +55,7 @@ app.Run();
 
 public partial class Program
 {
-    internal static void LoadDotEnv(IConfigurationBuilder configuration)
+    public static void LoadDotEnv(IConfigurationBuilder configuration)
     {
         var directory = Directory.GetCurrentDirectory();
         while (directory is not null)
@@ -95,19 +96,41 @@ public partial class Program
         }
     }
 
-    internal static TenantConfig ResolveTenant(IConfiguration configuration)
+    public static TenantConfig ResolveTenant(IConfiguration configuration)
     {
         var tenant = TenantConfig.Default();
+        var light = ThemeTokens.Merge(tenant.Theme.Light, configuration["KEBAB_TENANT_THEME_LIGHT"]);
+        var dark = ThemeTokens.Merge(tenant.Theme.Dark, configuration["KEBAB_TENANT_THEME_DARK"]);
+        if (!string.IsNullOrWhiteSpace(configuration["KEBAB_TENANT_THEME"]))
+        {
+            using var document = JsonDocument.Parse(configuration["KEBAB_TENANT_THEME"]!);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                throw new InvalidOperationException("KEBAB_TENANT_THEME must be a JSON object.");
+            }
+
+            if (document.RootElement.TryGetProperty("light", out var lightOverlay))
+            {
+                light = ThemeTokens.Merge(light, lightOverlay);
+            }
+
+            if (document.RootElement.TryGetProperty("dark", out var darkOverlay))
+            {
+                dark = ThemeTokens.Merge(dark, darkOverlay);
+            }
+        }
+
         return tenant with
         {
             AppTitle = configuration["KEBAB_TENANT_APP_TITLE"] ?? tenant.AppTitle,
             LogoText = configuration["KEBAB_TENANT_LOGO_TEXT"] ?? tenant.LogoText,
             DocIdPrefix = configuration["KEBAB_TENANT_DOC_ID_PREFIX"] ?? tenant.DocIdPrefix,
             SupportContact = configuration["KEBAB_TENANT_SUPPORT_CONTACT"] ?? tenant.SupportContact,
+            Theme = new TenantTheme(light, dark),
         };
     }
 
-    internal static IAuthVerifier ResolveAuth(IConfiguration configuration)
+    public static IAuthVerifier ResolveAuth(IConfiguration configuration)
     {
         var mode = configuration["KEBAB_AUTH"] ?? "static";
         if (mode.Equals("jwt", StringComparison.OrdinalIgnoreCase))
@@ -125,7 +148,7 @@ public partial class Program
         return new StaticTokenAuthVerifier(tokens);
     }
 
-    internal static MergePolicy ResolveMergePolicy(IConfiguration configuration)
+    public static MergePolicy ResolveMergePolicy(IConfiguration configuration)
     {
         var min = uint.TryParse(configuration["KEBAB_MERGE_MIN_APPROVALS"], out var parsed) ? parsed : 1u;
         if (min == 0)
@@ -137,7 +160,7 @@ public partial class Program
         return new MergePolicy(min, block);
     }
 
-    internal static void RegisterStores(IServiceCollection services, IConfiguration configuration)
+    public static void RegisterStores(IServiceCollection services, IConfiguration configuration)
     {
         var repository = configuration["KEBAB_REPOSITORY"] ?? "memory";
         if (repository.Equals("mongodb", StringComparison.OrdinalIgnoreCase))

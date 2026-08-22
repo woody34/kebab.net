@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace Kebab.Api.Tests;
 
 public sealed class KebabWebFactory : WebApplicationFactory<Program>

@@ -80,6 +80,38 @@ public sealed class EventPublicationTests
         var published = Assert.Single(events.Published());
         Assert.Equal(DomainEventTypes.VerificationReported, published.Type);
         Assert.Equal("failed", Assert.IsType<VerificationReportedPayload>(published.Payload).Outcome);
+        Assert.NotEqual("1999-01-01T00:00:00.000Z", Assert.IsType<VerificationReportedPayload>(published.Payload).ReportedAt);
+    }
+
+    [Fact]
+    public async Task Publishing_fans_out_an_inbox_row_to_each_category_follower()
+    {
+        var events = new MemoryEventPublisher();
+        var articles = new InMemoryArticleRepository();
+        var reviews = new InMemoryReviewRepository();
+        var inbox = new InMemoryNotificationRepository();
+        var subscriptions = new InMemorySubscriptionRepository();
+        var ingest = new IngestService(articles, reviews, new InMemoryAssetStore(), events);
+        var outcome = await ingest.Ingest(new IngestRequest(
+            Capture("fanout-article", "run-1", "How to file."),
+            new Dictionary<string, byte[]> { ["01.png"] = [1] }));
+        var article = (await articles.FindById(outcome.Value!.ArticleId)).Value!;
+        await subscriptions.Save(CategorySubscription.Follow("u1", article.Category, "2026-01-01T00:00:00.000Z"));
+        var workflow = new WorkflowService(
+            articles,
+            reviews,
+            inbox,
+            subscriptions,
+            new InMemoryArticleRequestRepository(),
+            MergePolicy.ClioDefault,
+            events);
+        var reviewer = new Session("u2", "Rae", [Role.Reviewer]);
+        var admin = new Session("u3", "Ada", [Role.Admin]);
+        Assert.True((await workflow.Drive(article.Id, outcome.Value.RevisionId, ArticleStatus.Approved, reviewer)).IsOk);
+        Assert.True((await workflow.Drive(article.Id, outcome.Value.RevisionId, ArticleStatus.Published, admin, true)).IsOk);
+
+        var delivered = (await inbox.ListInbox("u1")).Value!;
+        Assert.Contains(delivered, item => item.Kind == NotificationKind.ReleasePublished && item.Slug == "fanout-article");
     }
 
     private static ArticleStepsJson Capture(string slug, string runId, string overview) =>

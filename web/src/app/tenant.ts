@@ -47,6 +47,9 @@ export class TenantStore {
       this.config.set(config);
       this.apply();
     });
+    window
+      .matchMedia("(prefers-color-scheme: dark)")
+      .addEventListener("change", () => this.apply());
   }
 
   choose(mode: "light" | "dark" | "system"): void {

@@ -11,56 +11,109 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
     public RoleGateHttpTests(KebabWebFactory factory) => _factory = factory;
 
     [Theory]
-    [InlineData("dev-reader", "/api/kb/articles", HttpStatusCode.OK)]
-    [InlineData("dev-reviewer", "/api/kb/articles", HttpStatusCode.OK)]
-    [InlineData("dev-admin", "/api/kb/articles", HttpStatusCode.OK)]
-    [InlineData("dev-reader", "/api/reviews", HttpStatusCode.Forbidden)]
-    [InlineData("dev-reviewer", "/api/reviews", HttpStatusCode.OK)]
-    [InlineData("dev-admin", "/api/reviews", HttpStatusCode.OK)]
-    [InlineData("dev-reader", "/api/admin/feedback", HttpStatusCode.Forbidden)]
-    [InlineData("dev-reviewer", "/api/admin/feedback", HttpStatusCode.Forbidden)]
-    [InlineData("dev-admin", "/api/admin/feedback", HttpStatusCode.OK)]
-    [InlineData("dev-reader", "/api/admin/article-requests", HttpStatusCode.Forbidden)]
-    [InlineData("dev-reviewer", "/api/admin/article-requests", HttpStatusCode.Forbidden)]
-    [InlineData("dev-admin", "/api/admin/article-requests", HttpStatusCode.OK)]
-    [InlineData("dev-reader", "/api/me/profile", HttpStatusCode.OK)]
-    [InlineData("dev-reader", "/api/me/inbox", HttpStatusCode.OK)]
-    [InlineData("dev-reader", "/api/me/bookmarks", HttpStatusCode.OK)]
-    [InlineData("dev-reader", "/api/me/subscriptions", HttpStatusCode.OK)]
-    public async Task Session_role_is_enforced_on_read_surfaces(string token, string path, HttpStatusCode expected)
+    [InlineData(null, "GET", "/config.json", 200)]
+    [InlineData(null, "GET", "/api/health", 200)]
+    [InlineData(null, "GET", "/api/me", 401)]
+    [InlineData(null, "GET", "/api/kb/articles", 401)]
+    [InlineData(null, "GET", "/api/kb/articles/missing", 401)]
+    [InlineData(null, "GET", "/api/reviews", 401)]
+    [InlineData(null, "GET", "/api/reviews/missing", 401)]
+    [InlineData(null, "GET", "/api/me/profile", 401)]
+    [InlineData(null, "GET", "/api/me/inbox", 401)]
+    [InlineData(null, "GET", "/api/me/bookmarks", 401)]
+    [InlineData(null, "GET", "/api/me/subscriptions", 401)]
+    [InlineData(null, "GET", "/api/admin/feedback", 401)]
+    [InlineData(null, "GET", "/api/admin/article-requests", 401)]
+    [InlineData("dev-reader", "GET", "/api/kb/articles", 200)]
+    [InlineData("dev-reviewer", "GET", "/api/kb/articles", 200)]
+    [InlineData("dev-admin", "GET", "/api/kb/articles", 200)]
+    [InlineData("dev-reader", "GET", "/api/kb/articles/missing", 404)]
+    [InlineData("dev-reader", "GET", "/api/reviews", 403)]
+    [InlineData("dev-reviewer", "GET", "/api/reviews", 200)]
+    [InlineData("dev-admin", "GET", "/api/reviews", 200)]
+    [InlineData("dev-reader", "GET", "/api/reviews/missing", 403)]
+    [InlineData("dev-reviewer", "GET", "/api/reviews/missing", 404)]
+    [InlineData("dev-admin", "GET", "/api/reviews/missing", 404)]
+    [InlineData("dev-reader", "GET", "/api/admin/feedback", 403)]
+    [InlineData("dev-reviewer", "GET", "/api/admin/feedback", 403)]
+    [InlineData("dev-admin", "GET", "/api/admin/feedback", 200)]
+    [InlineData("dev-reader", "GET", "/api/admin/article-requests", 403)]
+    [InlineData("dev-reviewer", "GET", "/api/admin/article-requests", 403)]
+    [InlineData("dev-admin", "GET", "/api/admin/article-requests", 200)]
+    [InlineData("dev-reader", "GET", "/api/me/profile", 200)]
+    [InlineData("dev-reader", "GET", "/api/me/inbox", 200)]
+    [InlineData("dev-reader", "GET", "/api/me/bookmarks", 200)]
+    [InlineData("dev-reader", "GET", "/api/me/subscriptions", 200)]
+    public async Task Session_role_is_enforced_on_read_surfaces(string? token, string method, string path, int expected)
     {
-        var client = _factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var response = await client.GetAsync(path);
-        Assert.Equal(expected, response.StatusCode);
+        var response = await Send(token, method, path, null);
+        Assert.Equal((HttpStatusCode)expected, response.StatusCode);
     }
 
     [Theory]
-    [InlineData("dev-reader", "/api/articles/missing/approve", HttpStatusCode.Forbidden)]
-    [InlineData("dev-reviewer", "/api/articles/missing/approve", HttpStatusCode.NotFound)]
-    [InlineData("dev-reader", "/api/articles/missing/publish", HttpStatusCode.Forbidden)]
-    [InlineData("dev-reviewer", "/api/articles/missing/publish", HttpStatusCode.Forbidden)]
-    [InlineData("dev-admin", "/api/articles/missing/publish", HttpStatusCode.NotFound)]
-    [InlineData("dev-reader", "/api/articles/missing/archive", HttpStatusCode.Forbidden)]
-    [InlineData("dev-reviewer", "/api/articles/missing/archive", HttpStatusCode.Forbidden)]
-    [InlineData("dev-admin", "/api/articles/missing/archive", HttpStatusCode.NotFound)]
-    public async Task Session_role_is_enforced_on_workflow_writes(string token, string path, HttpStatusCode expected)
+    [InlineData(null, "POST", "/api/articles/missing/approve", 401)]
+    [InlineData("dev-reader", "POST", "/api/articles/missing/approve", 403)]
+    [InlineData("dev-reviewer", "POST", "/api/articles/missing/approve", 404)]
+    [InlineData("dev-admin", "POST", "/api/articles/missing/approve", 404)]
+    [InlineData("dev-reader", "POST", "/api/articles/missing/reject", 403)]
+    [InlineData("dev-reviewer", "POST", "/api/articles/missing/reject", 404)]
+    [InlineData("dev-reader", "POST", "/api/articles/missing/resubmit", 403)]
+    [InlineData("dev-reviewer", "POST", "/api/articles/missing/resubmit", 404)]
+    [InlineData("dev-reader", "POST", "/api/articles/missing/publish", 403)]
+    [InlineData("dev-reviewer", "POST", "/api/articles/missing/publish", 403)]
+    [InlineData("dev-admin", "POST", "/api/articles/missing/publish", 404)]
+    [InlineData("dev-reader", "POST", "/api/articles/missing/archive", 403)]
+    [InlineData("dev-reviewer", "POST", "/api/articles/missing/archive", 403)]
+    [InlineData("dev-admin", "POST", "/api/articles/missing/archive", 404)]
+    [InlineData("dev-reader", "POST", "/api/reviews/missing/verdicts", 403)]
+    [InlineData("dev-reviewer", "POST", "/api/reviews/missing/verdicts", 404)]
+    [InlineData("dev-reader", "POST", "/api/admin/article-requests/missing/resolve", 403)]
+    [InlineData("dev-reviewer", "POST", "/api/admin/article-requests/missing/resolve", 403)]
+    [InlineData("dev-admin", "POST", "/api/admin/article-requests/missing/resolve", 404)]
+    [InlineData("dev-reader", "POST", "/api/admin/article-requests/missing/redact", 403)]
+    [InlineData("dev-admin", "POST", "/api/admin/article-requests/missing/redact", 404)]
+    [InlineData("dev-reader", "POST", "/api/admin/feedback/missing/resolve", 403)]
+    [InlineData("dev-admin", "POST", "/api/admin/feedback/missing/resolve", 404)]
+    [InlineData("dev-reader", "POST", "/api/admin/feedback/missing/redact", 403)]
+    [InlineData("dev-admin", "POST", "/api/admin/feedback/missing/redact", 404)]
+    [InlineData("dev-reader", "POST", "/api/kb/articles/missing/feedback", 404)]
+    [InlineData("dev-reader", "POST", "/api/kb/articles/missing/helpfulness", 404)]
+    [InlineData("dev-reader", "POST", "/api/kb/articles/missing/print", 404)]
+    [InlineData("dev-reader", "POST", "/api/kb/requests", 200)]
+    [InlineData("dev-reader", "POST", "/api/me/bookmarks/role-gate", 200)]
+    [InlineData("dev-reader", "DELETE", "/api/me/bookmarks/role-gate", 200)]
+    [InlineData("dev-reader", "POST", "/api/me/subscriptions/ops", 200)]
+    [InlineData("dev-reader", "DELETE", "/api/me/subscriptions/ops", 200)]
+    [InlineData("dev-reader", "PUT", "/api/me/profile", 200)]
+    [InlineData("dev-reader", "POST", "/api/me/inbox/missing/read", 404)]
+    [InlineData(null, "POST", "/api/me/bookmarks/role-gate", 401)]
+    public async Task Session_role_is_enforced_on_writes(string? token, string method, string path, int expected)
     {
-        var client = _factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var response = await client.PostAsJsonAsync(path, new { revisionId = "missing" });
-        Assert.Equal(expected, response.StatusCode);
+        object body = path.Contains("/verdicts", StringComparison.Ordinal) ? new { kind = "Comment" }
+            : path.Contains("/resolve", StringComparison.Ordinal) ? new { status = "in_progress" }
+            : path.Contains("/feedback", StringComparison.Ordinal) ? new { message = "note" }
+            : path.Contains("/helpfulness", StringComparison.Ordinal) ? new { helpful = true }
+            : path.Contains("/requests", StringComparison.Ordinal) ? new { topic = "role-gate", query = "How?", context = (string?)null }
+            : path.Contains("/profile", StringComparison.Ordinal) ? new { displayName = "Rhea", title = (string?)null, credentials = (string?)null, bio = (string?)null, displayConsent = false }
+            : new { revisionId = "missing" };
+        var response = await Send(token, method, path, body);
+        Assert.Equal((HttpStatusCode)expected, response.StatusCode);
     }
 
-    [Theory]
-    [InlineData("dev-reader", HttpStatusCode.Forbidden)]
-    [InlineData("dev-reviewer", HttpStatusCode.Forbidden)]
-    [InlineData("dev-admin", HttpStatusCode.NotFound)]
-    public async Task Session_role_is_enforced_on_request_triage(string token, HttpStatusCode expected)
+    private async Task<HttpResponseMessage> Send(string? token, string method, string path, object? body)
     {
         var client = _factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var response = await client.PostAsJsonAsync("/api/admin/article-requests/missing/resolve", new { status = "in_progress" });
-        Assert.Equal(expected, response.StatusCode);
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+        if (token is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        if (method is not "GET" and not "DELETE")
+        {
+            request.Content = JsonContent.Create(body ?? new { });
+        }
+
+        return await client.SendAsync(request);
     }
 }

@@ -107,6 +107,50 @@ public sealed class IngestSurfaceTests : IClassFixture<KebabWebFactory>
     }
 
     [Fact]
+    public async Task A_declared_zip_total_over_the_cap_is_refused_before_inflate()
+    {
+        var bytes = ZipWithDeclaredSizes(
+            ("a.bin", IngestLimits.MaxEntryBytes),
+            ("b.bin", IngestLimits.MaxEntryBytes),
+            ("c.bin", IngestLimits.MaxEntryBytes),
+            ("d.bin", IngestLimits.MaxEntryBytes),
+            ("e.bin", 1));
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = new ByteArrayContent(bytes),
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-ingest-token");
+        var response = await _factory.CreateClient().SendAsync(request);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_verification_body_over_the_cap_is_refused_as_too_large()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/verification")
+        {
+            Content = JsonContent.Create(new { runId = "run-1", results = new[] { new { slug = "x", outcome = "passed" } } }),
+        };
+        request.Content.Headers.ContentLength = IngestLimits.MaxVerificationBytes + 1;
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-ingest-token");
+        var response = await _factory.CreateClient().SendAsync(request);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_bare_ingest_token_is_accepted()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = new StringContent(Steps("bare-token-article"), Encoding.UTF8, "application/json"),
+        };
+        request.Headers.TryAddWithoutValidation("Authorization", "dev-ingest-token");
+        var response = await _factory.CreateClient().SendAsync(request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
     public async Task A_zip_bomb_declared_size_is_refused_before_inflate()
     {
         var bytes = ZipWithDeclaredSize("huge.bin", IngestLimits.MaxEntryBytes + 1);
@@ -186,16 +230,29 @@ public sealed class IngestSurfaceTests : IClassFixture<KebabWebFactory>
     /// carrying almost no payload — the zip-bomb guard must refuse it before
     /// inflating.
     /// </summary>
-    private static byte[] ZipWithDeclaredSize(string name, long uncompressed)
+    private static byte[] ZipWithDeclaredSize(string name, long uncompressed) =>
+        ZipWithDeclaredSizes((name, uncompressed));
+
+    private static byte[] ZipWithDeclaredSizes(params (string Name, long Uncompressed)[] entries)
     {
         using var output = new MemoryStream();
-        var nameBytes = Encoding.UTF8.GetBytes(name);
         var payload = "x"u8.ToArray();
-        WriteLocal(output, nameBytes, payload, uncompressed);
-        var localLength = (int)output.Length;
-        WriteCentral(output, nameBytes, payload, uncompressed, 0);
-        var centralLength = (int)output.Length - localLength;
-        WriteEnd(output, 1, centralLength, localLength);
+        var locals = new List<(byte[] Name, long Uncompressed, int Offset)>();
+        foreach (var entry in entries)
+        {
+            var nameBytes = Encoding.UTF8.GetBytes(entry.Name);
+            var offset = (int)output.Length;
+            WriteLocal(output, nameBytes, payload, entry.Uncompressed);
+            locals.Add((nameBytes, entry.Uncompressed, offset));
+        }
+
+        var centralStart = (int)output.Length;
+        foreach (var entry in locals)
+        {
+            WriteCentral(output, entry.Name, payload, entry.Uncompressed, entry.Offset);
+        }
+
+        WriteEnd(output, locals.Count, (int)output.Length - centralStart, centralStart);
         return output.ToArray();
     }
 

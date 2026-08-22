@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+using System.Text.Json;
 
 namespace Kebab.Api;
 
@@ -42,6 +42,62 @@ public sealed record ThemeTokens(
             "#f0f2f5", "#c4c8cd", "#aab4bf", "#8b97a3", "#5cbde5", "#0d1520", "#7eccec", "#7eccec",
             "rgba(92,189,229,0.14)", "rgba(255,255,255,0.045)", "#131d2b", "#182435", "#122330", "#16293a",
             "#7eccec", "#f5b04a", "#e05bb5", "rgba(8,15,24,0.6)", "#0a1c30", "#ffffff");
+
+    public static ThemeTokens Merge(ThemeTokens defaults, string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return defaults;
+        }
+
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            throw new InvalidOperationException("Theme override must be a JSON object.");
+        }
+
+        return Merge(defaults, document.RootElement);
+    }
+
+    public static ThemeTokens Merge(ThemeTokens defaults, JsonElement overlay)
+    {
+        if (overlay.ValueKind != JsonValueKind.Object)
+        {
+            return defaults;
+        }
+
+        string Take(string name, string current) =>
+            overlay.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString() ?? current
+                : current;
+
+        return new ThemeTokens(
+            Take("bg", defaults.Bg),
+            Take("card", defaults.Card),
+            Take("line", defaults.Line),
+            Take("lineSoft", defaults.LineSoft),
+            Take("lineStrong", defaults.LineStrong),
+            Take("ink", defaults.Ink),
+            Take("body", defaults.Body),
+            Take("ink2", defaults.Ink2),
+            Take("muted", defaults.Muted),
+            Take("accent", defaults.Accent),
+            Take("accentInk", defaults.AccentInk),
+            Take("accentHover", defaults.AccentHover),
+            Take("link", defaults.Link),
+            Take("tint", defaults.Tint),
+            Take("hover", defaults.Hover),
+            Take("stripeA", defaults.StripeA),
+            Take("stripeB", defaults.StripeB),
+            Take("stripeC", defaults.StripeC),
+            Take("stripeD", defaults.StripeD),
+            Take("chipReviewInk", defaults.ChipReviewInk),
+            Take("amber", defaults.Amber),
+            Take("magenta", defaults.Magenta),
+            Take("overlay", defaults.Overlay),
+            Take("chrome", defaults.Chrome),
+            Take("chromeInk", defaults.ChromeInk));
+    }
 
     public IReadOnlyDictionary<string, string> CssProperties() =>
         new Dictionary<string, string>
