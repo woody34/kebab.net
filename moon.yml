@@ -38,7 +38,7 @@ tasks:
       - ".editorconfig"
 
   lint:
-    command: "npm run lint"
+    command: "npm --prefix web run lint"
     toolchain: "system"
     inputs:
       - "web/src/**/*"
@@ -46,21 +46,21 @@ tasks:
       - "web/package.json"
 
   web-test:
-    command: "npm test"
+    command: "npm --prefix web test"
     toolchain: "system"
     inputs:
       - "web/src/app/markdown/**/*"
       - "web/package.json"
 
   web-format:
-    command: "npm run format"
+    command: "npm --prefix web run format"
     toolchain: "system"
     inputs:
       - "web/src/**/*"
       - "web/package.json"
 
   web-build:
-    command: "npm run build"
+    command: "npm --prefix web run build"
     toolchain: "system"
     env:
       CI: "true"
@@ -76,3 +76,31 @@ tasks:
     toolchain: "system"
     options:
       cache: false
+
+  dev-api:
+    command: "dotnet run --project src/Kebab.Api --framework net10.0"
+    toolchain: "system"
+    preset: "server"
+    options:
+      cache: false
+      runInCI: false
+
+  dev-ui:
+    command: "npm --prefix web start"
+    toolchain: "system"
+    preset: "server"
+    options:
+      cache: false
+      runInCI: false
+
+  dev:
+    command: "echo kebab API http://127.0.0.1:3000 · UI http://127.0.0.1:4200"
+    toolchain: "system"
+    deps:
+      - "~:dev-api"
+      - "~:dev-ui"
+    options:
+      persistent: true
+      cache: false
+      runInCI: false
+      runDepsInParallel: true

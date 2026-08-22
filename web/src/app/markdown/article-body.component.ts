@@ -1,5 +1,6 @@
-import { Component, computed, input } from "@angular/core";
+import { Component, computed, inject, input } from "@angular/core";
 import { parseMarkdown } from "./safe-markdown";
+import { TenantStore } from "../tenant";
 
 @Component({
   selector: "kb-article-body",
@@ -11,34 +12,43 @@ import { parseMarkdown } from "./safe-markdown";
             <div [innerHTML]="block.html"></div>
           }
           @case ("video") {
-            <section class="player">
-              <video
-                #player
-                [src]="block.src"
-                controls
-                [attr.aria-label]="'Walkthrough'"
-              >
-                @if (block.captions; as track) {
-                  <track
-                    kind="captions"
-                    [src]="track.src"
-                    [srclang]="track.language"
-                    [label]="track.label"
-                    default
-                  />
-                }
-              </video>
+            <section class="walkthrough">
+              <div class="player">
+                <div class="banner-dots player-dots" aria-hidden="true"></div>
+                <span class="player-mark">{{
+                  tenant.config()?.logoText ?? "Knowledge Base"
+                }}</span>
+                <video
+                  #player
+                  [src]="block.src"
+                  controls
+                  [attr.aria-label]="'Walkthrough'"
+                >
+                  @if (block.captions; as track) {
+                    <track
+                      kind="captions"
+                      [src]="track.src"
+                      [srclang]="track.language"
+                      [label]="track.label"
+                      default
+                    />
+                  }
+                </video>
+              </div>
               @if (block.caption) {
                 <p>{{ block.caption }}</p>
               }
-              @for (chapter of block.chapters; track chapter.label) {
-                <button
-                  class="ghost"
-                  type="button"
-                  (click)="seek(player, chapter.startSec)"
-                >
-                  {{ chapter.label }}
-                </button>
+              @if (block.chapters.length) {
+                <div class="chapters">
+                  @for (chapter of block.chapters; track chapter.label) {
+                    <button
+                      type="button"
+                      (click)="seek(player, chapter.startSec)"
+                    >
+                      {{ chapter.label }}
+                    </button>
+                  }
+                </div>
               }
             </section>
           }
@@ -65,6 +75,7 @@ import { parseMarkdown } from "./safe-markdown";
   `,
 })
 export class ArticleBodyComponent {
+  readonly tenant = inject(TenantStore);
   readonly markdown = input<string | null | undefined>("");
   readonly blocks = computed(() => parseMarkdown(this.markdown() ?? ""));
 

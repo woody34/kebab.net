@@ -100,7 +100,7 @@ public sealed record ReviewDetailDto(
     IReadOnlyList<AuditDto> Audit,
     IReadOnlyList<PublishedVersionDto> Versions);
 
-public sealed record SessionDto(string Uid, string? Name, IReadOnlyList<string> Roles);
+public sealed record SessionDto(string Uid, string? Name, string? Email, IReadOnlyList<string> Roles);
 
 public sealed record ProfileDto(
     string Uid,
@@ -235,7 +235,7 @@ public static class HumanMaps
             entry.OverrideReasons)).ToList();
 
     public static SessionDto Session(Session session) =>
-        new(session.Uid, session.Name, session.Roles.Select(role => role.Label()).ToList());
+        new(session.Uid, session.Name, session.Email, session.Roles.Select(role => role.Label()).ToList());
 
     public static ProfileDto Profile(UserProfile profile, string? photoUrl = null) =>
         new(

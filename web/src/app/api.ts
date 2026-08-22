@@ -25,15 +25,13 @@ export function describeError(error: unknown): string {
 }
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
-  if (!request.url.startsWith("/api")) {
-    return next(request);
-  }
-  const token = inject(SessionStore).token();
-  if (!token) {
-    return next(request);
-  }
+  const session = inject(SessionStore);
+  const token = session.token();
   return next(
-    request.clone({ setHeaders: { Authorization: `Bearer ${token}` } }),
+    request.clone({
+      withCredentials: true,
+      setHeaders: token ? { Authorization: `Bearer ${token}` } : {},
+    }),
   );
 };
 
@@ -63,7 +61,9 @@ export class ApiService {
     body?: unknown,
   ): Promise<T> {
     try {
-      return await firstValueFrom(this.http.request<T>(method, url, { body }));
+      return await firstValueFrom(
+        this.http.request<T>(method, url, { body, withCredentials: true }),
+      );
     } catch (error) {
       throw normalize(error);
     }

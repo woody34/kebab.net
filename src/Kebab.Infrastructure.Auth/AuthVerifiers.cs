@@ -39,25 +39,48 @@ public static class MachineTokens
     }
 }
 
-public sealed class StaticTokenAuthVerifier : IAuthVerifier
+public sealed record DemoLogin(string Email, string Password, string Name, IReadOnlyList<string> Roles);
+
+/// <summary>
+/// Built-in Development accounts. Bearer tokens stay the map keys so existing
+/// tests keep working; email + password is what the login form uses.
+/// </summary>
+public static class DevAccounts
 {
-    private readonly Dictionary<string, Session> _sessions;
+    public const string TokenMap =
+        """{"dev-reader":{"uid":"u1","name":"Rhea","email":"rhea@kebab.local","password":"reader","roles":["Reader"]},"dev-reviewer":{"uid":"u2","name":"Rae","email":"rae@kebab.local","password":"reviewer","roles":["Reviewer"]},"dev-admin":{"uid":"u3","name":"Ada","email":"ada@kebab.local","password":"admin","roles":["Admin"]}}""";
+}
+
+public interface ICredentialLogin
+{
+    Task<Result<Session, AuthError>> SignIn(string identifier, string password);
+
+    IReadOnlyList<DemoLogin> DemoLogins();
+}
+
+public sealed class StaticTokenAuthVerifier : IAuthVerifier, ICredentialLogin
+{
+    private readonly List<Account> _accounts = [];
 
     public StaticTokenAuthVerifier(string jsonMap)
     {
-        _sessions = [];
         using var document = JsonDocument.Parse(jsonMap);
         foreach (var entry in document.RootElement.EnumerateObject())
         {
             var uid = entry.Value.GetProperty("uid").GetString()
                 ?? throw new InvalidOperationException("static token map is missing uid");
             var name = entry.Value.TryGetProperty("name", out var named) ? named.GetString() : null;
+            var email = entry.Value.TryGetProperty("email", out var mailed) ? mailed.GetString() : null;
+            var password = entry.Value.TryGetProperty("password", out var secret) ? secret.GetString() : null;
             var roles = entry.Value.GetProperty("roles")
                 .EnumerateArray()
                 .Select(role => Roles.Named(role.GetString() ?? string.Empty))
                 .OfType<Role>()
                 .ToList();
-            _sessions[entry.Name] = new Session(uid, name, roles);
+            _accounts.Add(new Account(
+                entry.Name,
+                password ?? entry.Name,
+                new Session(uid, name, roles, email)));
         }
     }
 
@@ -69,19 +92,71 @@ public sealed class StaticTokenAuthVerifier : IAuthVerifier
             return Task.FromResult(Result<Session, AuthError>.Err(new AuthError.MissingToken()));
         }
 
-        foreach (var (token, session) in _sessions)
+        foreach (var account in _accounts)
         {
-            if (MachineTokens.Matches(token, presented))
+            if (MachineTokens.Matches(account.Token, presented))
             {
-                return Task.FromResult(Result<Session, AuthError>.Ok(session));
+                return Task.FromResult(Result<Session, AuthError>.Ok(account.Session));
             }
         }
 
         return Task.FromResult(Result<Session, AuthError>.Err(new AuthError.InvalidToken("Invalid session token")));
     }
+
+    public Task<Result<Session, AuthError>> SignIn(string identifier, string password)
+    {
+        if (string.IsNullOrWhiteSpace(identifier) || string.IsNullOrWhiteSpace(password))
+        {
+            return Task.FromResult(Result<Session, AuthError>.Err(new AuthError.InvalidToken("Invalid email or password")));
+        }
+
+        Account? matched = null;
+        foreach (var account in _accounts)
+        {
+            if (!Identifies(account, identifier))
+            {
+                continue;
+            }
+
+            matched = account;
+            break;
+        }
+
+        // Always hash both sides so a missing identifier does not finish
+        // faster than a wrong password.
+        var configured = matched?.Password ?? identifier;
+        if (!MachineTokens.Matches(configured, password) || matched is null)
+        {
+            return Task.FromResult(Result<Session, AuthError>.Err(new AuthError.InvalidToken("Invalid email or password")));
+        }
+
+        return Task.FromResult(Result<Session, AuthError>.Ok(matched.Session));
+    }
+
+    public IReadOnlyList<DemoLogin> DemoLogins() =>
+        _accounts
+            .Select(account => new DemoLogin(
+                account.Session.Email ?? account.Token,
+                account.Password,
+                account.Session.Name ?? account.Session.Uid,
+                account.Session.Roles.Select(role => role.Label()).ToList()))
+            .ToList();
+
+    private static bool Identifies(Account account, string identifier)
+    {
+        return Equals(account.Session.Email, identifier)
+            || Equals(account.Session.Uid, identifier)
+            || Equals(account.Session.Name, identifier)
+            || Equals(account.Token, identifier);
+    }
+
+    private static bool Equals(string? left, string right) =>
+        left is not null && left.Equals(right, StringComparison.OrdinalIgnoreCase);
+
+    private sealed record Account(string Token, string Password, Session Session);
 }
 
-public sealed class JwtAuthVerifier : IAuthVerifier
+public sealed class JwtAuthVerifier : IAuthVerifier, ICredentialLogin
 {
     private readonly TokenValidationParameters _parameters;
     private readonly string _rolesClaim;
@@ -131,19 +206,28 @@ public sealed class JwtAuthVerifier : IAuthVerifier
             }
 
             var name = principal.FindFirst("name")?.Value;
+            var email = principal.FindFirst("email")?.Value;
             var roles = principal.FindAll(_rolesClaim)
                 .Select(claim => claim.Value)
                 .Select(MapRole)
                 .OfType<Role>()
                 .Distinct()
                 .ToList();
-            return Task.FromResult(Result<Session, AuthError>.Ok(new Session(uid, name, roles)));
+            return Task.FromResult(Result<Session, AuthError>.Ok(new Session(uid, name, roles, email)));
         }
         catch (Exception error)
         {
             return Task.FromResult(Result<Session, AuthError>.Err(new AuthError.InvalidToken(error.Message)));
         }
     }
+
+    public Task<Result<Session, AuthError>> SignIn(string identifier, string password)
+    {
+        _ = identifier;
+        return Verify(password);
+    }
+
+    public IReadOnlyList<DemoLogin> DemoLogins() => [];
 
     /// <summary>
     /// A configured role map is exhaustive: raw claim values it does not name

@@ -15,42 +15,140 @@ import { ApiService, describeError } from "../api";
 import { ArticlesStore } from "../articles";
 import { SearchOverlay } from "./search-overlay";
 
+type SearchMode = "results" | "request" | "sent";
+
 @Component({
   selector: "kb-search-modal",
   template: `
     @if (overlay.open()) {
-      <div class="modal" (click)="overlay.close()">
-        <div class="card" (click)="$event.stopPropagation()">
-          <h2>Search the knowledge base</h2>
-          <input
-            #query
-            [value]="term()"
-            (input)="onTerm($event)"
-            placeholder="Search articles"
-          />
-          @if (error()) {
-            <p class="error">{{ error() }}</p>
-          }
-          @if (matches().length === 0 && term().trim()) {
-            <p>No articles match that search.</p>
-            <button type="button" (click)="requestArticle()">
-              Request an article
-            </button>
-          } @else {
-            <ul class="cards">
-              @for (article of matches(); track article.slug) {
-                <li>
+      <div class="modal" (click)="close()">
+        <div
+          #panel
+          class="panel"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Search the knowledge base"
+          (click)="$event.stopPropagation()"
+        >
+          <div class="search-head">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="none"
+              width="18"
+              height="18"
+            >
+              <path
+                d="m17.5 17.5-3.5-3.5m1.667-4.167a5.833 5.833 0 1 1-11.667 0 5.833 5.833 0 0 1 11.667 0Z"
+                stroke="#3a9ccc"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <input
+              #query
+              [value]="term()"
+              (input)="onTerm($event)"
+              placeholder="Search articles…"
+              role="combobox"
+              aria-expanded="true"
+              aria-controls="search-results"
+              [attr.aria-activedescendant]="activeOptionId()"
+              aria-label="Search articles"
+              autocomplete="off"
+            />
+            <kbd>esc</kbd>
+          </div>
+          <div
+            id="search-results"
+            class="search-results"
+            role="listbox"
+            aria-label="Search results"
+          >
+            @if (error()) {
+              <p class="error">{{ error() }}</p>
+            }
+            @if (mode() === "sent") {
+              <div class="request-sent">
+                <p>Request sent</p>
+                <p class="page-lede">
+                  "{{ requestTopic() }}" is in the writing queue. You'll get a
+                  notification when it's published.
+                </p>
+              </div>
+            } @else if (mode() === "request") {
+              <form class="request-box" (submit)="submitRequest($event)">
+                <p>Request a new article</p>
+                <label class="field">
+                  <span>What should it cover?</span>
+                  <input
+                    [value]="requestTopic()"
+                    (input)="onRequestTopic($event)"
+                    required
+                  />
+                </label>
+                <label class="field">
+                  <span>
+                    Anything else that would help?
+                    <em>(optional)</em>
+                  </span>
+                  <textarea
+                    rows="3"
+                    placeholder="What were you trying to do when you searched?"
+                    [value]="requestDetails()"
+                    (input)="onRequestDetails($event)"
+                  ></textarea>
+                </label>
+                <div class="request-actions">
                   <button
                     type="button"
-                    class="ghost"
-                    (click)="openArticle(article.slug)"
+                    class="secondary"
+                    (click)="mode.set('results')"
                   >
-                    {{ article.title }}
+                    Cancel
                   </button>
-                </li>
+                  <button type="submit" class="primary">Submit request</button>
+                </div>
+              </form>
+            } @else if (matches().length === 0 && term().trim()) {
+              <div class="empty" style="text-align: center">
+                <p>No articles match "{{ term() }}".</p>
+                <button
+                  type="button"
+                  class="primary"
+                  style="margin-top: 14px"
+                  (click)="openRequest()"
+                >
+                  Request this article
+                </button>
+                <p class="page-lede">
+                  We'll write it up and notify you when it's published.
+                </p>
+              </div>
+            } @else {
+              @for (article of matches(); track article.slug; let i = $index) {
+                <button
+                  type="button"
+                  class="search-option"
+                  [class.active]="i === active()"
+                  role="option"
+                  [id]="'search-opt-' + i"
+                  [attr.aria-selected]="i === active()"
+                  (click)="openArticle(article.slug)"
+                  (mouseenter)="active.set(i)"
+                >
+                  <span>{{ article.title }}</span>
+                  <span class="eyebrow">{{ article.category }}</span>
+                </button>
               }
-            </ul>
-          }
+            }
+          </div>
+          <div class="search-foot">
+            <span><kbd>↑↓</kbd> navigate</span>
+            <span><kbd>↵</kbd> open</span>
+            <span><kbd>esc</kbd> close</span>
+          </div>
         </div>
       </div>
     }
@@ -64,9 +162,14 @@ export class SearchModalComponent {
   readonly overlay = inject(SearchOverlay);
   readonly term = signal("");
   readonly error = signal<string | null>(null);
+  readonly active = signal(0);
+  readonly mode = signal<SearchMode>("results");
+  readonly requestTopic = signal("");
+  readonly requestDetails = signal("");
 
   private readonly queryInput =
     viewChild<ElementRef<HTMLInputElement>>("query");
+  private readonly panel = viewChild<ElementRef<HTMLElement>>("panel");
 
   readonly matches = computed(() => {
     const term = this.term().trim().toLowerCase();
@@ -82,18 +185,51 @@ export class SearchModalComponent {
     );
   });
 
+  readonly activeOptionId = computed(() =>
+    this.mode() === "results" && this.matches().length
+      ? `search-opt-${this.active()}`
+      : null,
+  );
+
   constructor() {
     effect(() => {
       if (this.overlay.open()) {
+        this.term.set("");
+        this.error.set(null);
+        this.active.set(0);
+        this.mode.set("results");
         afterNextRender(() => this.queryInput()?.nativeElement.focus(), {
           injector: this.injector,
         });
       }
     });
+    effect(() => {
+      this.matches();
+      this.active.set(0);
+    });
   }
 
   onTerm(event: Event): void {
     this.term.set((event.target as HTMLInputElement).value);
+    this.mode.set("results");
+  }
+
+  onRequestTopic(event: Event): void {
+    this.requestTopic.set((event.target as HTMLInputElement).value);
+  }
+
+  onRequestDetails(event: Event): void {
+    this.requestDetails.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  openRequest(): void {
+    this.requestTopic.set(this.term().trim());
+    this.requestDetails.set("");
+    this.mode.set("request");
+  }
+
+  close(): void {
+    this.overlay.close();
   }
 
   @HostListener("document:keydown", ["$event"])
@@ -101,29 +237,80 @@ export class SearchModalComponent {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
       this.overlay.show();
+      return;
+    }
+    if (!this.overlay.open()) {
+      return;
     }
     if (event.key === "Escape") {
-      this.overlay.close();
+      event.preventDefault();
+      this.close();
+      return;
+    }
+    if (event.key === "Tab") {
+      this.trapFocus(event);
+      return;
+    }
+    if (this.mode() !== "results") {
+      return;
+    }
+    const last = this.matches().length - 1;
+    if (event.key === "ArrowDown" && last >= 0) {
+      event.preventDefault();
+      this.active.set(Math.min(last, this.active() + 1));
+    } else if (event.key === "ArrowUp" && last >= 0) {
+      event.preventDefault();
+      this.active.set(Math.max(0, this.active() - 1));
+    } else if (event.key === "Enter") {
+      const hit = this.matches()[this.active()];
+      if (hit) {
+        event.preventDefault();
+        this.openArticle(hit.slug);
+      }
     }
   }
 
   openArticle(slug: string): void {
-    this.overlay.close();
+    this.close();
     void this.router.navigate(["/articles", slug]);
   }
 
-  async requestArticle(): Promise<void> {
+  async submitRequest(event: Event): Promise<void> {
+    event.preventDefault();
+    const topic = this.requestTopic().trim();
+    if (!topic) return;
     try {
       await this.api.post("/api/kb/requests", {
-        topic: this.term(),
-        query: this.term(),
-        context: null,
+        topic,
+        query: this.term() || topic,
+        context: this.requestDetails().trim() || null,
       });
     } catch (requestError) {
       this.error.set(describeError(requestError));
       return;
     }
     this.error.set(null);
-    this.overlay.close();
+    this.mode.set("sent");
+  }
+
+  private trapFocus(event: KeyboardEvent): void {
+    const root = this.panel()?.nativeElement;
+    if (!root) return;
+    const focusable = [
+      ...root.querySelectorAll<HTMLElement>(
+        'button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((el) => !el.hasAttribute("disabled"));
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const current = document.activeElement as HTMLElement | null;
+    if (event.shiftKey && current === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && current === last) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 }

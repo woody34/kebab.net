@@ -1,0 +1,70 @@
+import {
+  Injectable,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from "@angular/core";
+import { ApiService, describeError } from "./api";
+import { InboxItem } from "./models";
+import { SessionStore } from "./session";
+
+@Injectable({ providedIn: "root" })
+export class InboxStore {
+  private readonly api = inject(ApiService);
+  private readonly session = inject(SessionStore);
+
+  readonly items = signal<InboxItem[]>([]);
+  readonly error = signal<string | null>(null);
+  readonly unread = computed(
+    () => this.items().filter((item) => !item.readAt).length,
+  );
+
+  constructor() {
+    effect(() => {
+      const uid = this.session.identity()?.uid ?? null;
+      untracked(() => void this.load(uid));
+    });
+  }
+
+  async markRead(id: string): Promise<void> {
+    try {
+      const updated = await this.api.post<InboxItem>(
+        `/api/me/inbox/${encodeURIComponent(id)}/read`,
+      );
+      this.items.update((items) =>
+        items.map((item) => (item.id === id ? updated : item)),
+      );
+    } catch (cause) {
+      this.error.set(describeError(cause));
+    }
+  }
+
+  async markAllRead(): Promise<void> {
+    try {
+      await this.api.post("/api/me/inbox/read-all");
+      const now = new Date().toISOString();
+      this.items.update((items) =>
+        items.map((item) => (item.readAt ? item : { ...item, readAt: now })),
+      );
+    } catch (cause) {
+      this.error.set(describeError(cause));
+    }
+  }
+
+  private async load(uid: string | null): Promise<void> {
+    if (!uid) {
+      this.items.set([]);
+      this.error.set(null);
+      return;
+    }
+    try {
+      this.items.set(await this.api.get<InboxItem[]>("/api/me/inbox"));
+      this.error.set(null);
+    } catch (cause) {
+      this.items.set([]);
+      this.error.set(describeError(cause));
+    }
+  }
+}

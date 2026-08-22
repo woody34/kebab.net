@@ -8,10 +8,23 @@ import {
 } from "@angular/router";
 import { AppComponent } from "./app/app.component";
 import { authInterceptor } from "./app/api";
+import {
+  adminGuard,
+  authGuard,
+  guestGuard,
+  reviewerGuard,
+} from "./app/auth/auth.guards";
 
 const routes: Routes = [
   {
+    path: "login",
+    canActivate: [guestGuard],
+    loadComponent: () =>
+      import("./app/auth/login.page").then((module) => module.LoginPage),
+  },
+  {
     path: "",
+    canActivate: [authGuard],
     loadComponent: () =>
       import("./app/reader/knowledge-base.page").then(
         (module) => module.KnowledgeBasePage,
@@ -19,11 +32,19 @@ const routes: Routes = [
   },
   {
     path: "articles/:slug",
+    canActivate: [authGuard],
     loadComponent: () =>
       import("./app/reader/article.page").then((module) => module.ArticlePage),
   },
   {
+    path: "trust",
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import("./app/reader/trust.page").then((module) => module.TrustPage),
+  },
+  {
     path: "reviews",
+    canActivate: [reviewerGuard],
     loadComponent: () =>
       import("./app/review/review-queue.page").then(
         (module) => module.ReviewQueuePage,
@@ -31,16 +52,29 @@ const routes: Routes = [
   },
   {
     path: "reviews/:articleId",
+    canActivate: [reviewerGuard],
     loadComponent: () =>
       import("./app/review/review-detail.page").then(
         (module) => module.ReviewDetailPage,
       ),
   },
   {
-    path: "account",
+    path: "settings",
+    canActivate: [authGuard],
     loadComponent: () =>
-      import("./app/account/account.page").then((module) => module.AccountPage),
+      import("./app/account/settings.page").then(
+        (module) => module.SettingsPage,
+      ),
   },
+  {
+    path: "feedback",
+    canActivate: [adminGuard],
+    loadComponent: () =>
+      import("./app/account/feedback.page").then(
+        (module) => module.FeedbackPage,
+      ),
+  },
+  { path: "account", redirectTo: "settings" },
   { path: "**", redirectTo: "" },
 ];
 

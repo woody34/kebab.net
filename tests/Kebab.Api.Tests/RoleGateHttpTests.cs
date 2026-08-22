@@ -17,7 +17,9 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
 
     [Theory]
     // Open surfaces.
-    [InlineData(null, "GET", "/config.json", 200)]
+    [InlineData(null, "GET", "/api/auth/demo", 200)]
+    [InlineData("dev-reader", "GET", "/api/auth/demo", 200)]
+    [InlineData("dev-admin", "GET", "/api/auth/demo", 200)]
     [InlineData("dev-reader", "GET", "/config.json", 200)]
     [InlineData(null, "GET", "/api/health", 200)]
     [InlineData("dev-admin", "GET", "/api/health", 200)]
@@ -78,7 +80,8 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
 
     [Theory]
     // Reviewer transitions.
-    [InlineData(null, "POST", "/api/articles/missing/approve", 401)]
+    [InlineData(null, "POST", "/api/auth/logout", 200)]
+    [InlineData("dev-reader", "POST", "/api/auth/logout", 200)]
     [InlineData("dev-reader", "POST", "/api/articles/missing/approve", 403)]
     [InlineData("dev-reviewer", "POST", "/api/articles/missing/approve", 404)]
     [InlineData("dev-admin", "POST", "/api/articles/missing/approve", 404)]
@@ -140,6 +143,10 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
     [InlineData("dev-reader", "POST", "/api/me/inbox/missing/read", 404)]
     [InlineData("dev-reviewer", "POST", "/api/me/inbox/missing/read", 404)]
     [InlineData("dev-admin", "POST", "/api/me/inbox/missing/read", 404)]
+    [InlineData(null, "POST", "/api/me/inbox/read-all", 401)]
+    [InlineData("dev-reader", "POST", "/api/me/inbox/read-all", 200)]
+    [InlineData("dev-reviewer", "POST", "/api/me/inbox/read-all", 200)]
+    [InlineData("dev-admin", "POST", "/api/me/inbox/read-all", 200)]
     // Article reactions.
     [InlineData(null, "POST", "/api/kb/articles/missing/feedback", 401)]
     [InlineData("dev-reader", "POST", "/api/kb/articles/missing/feedback", 404)]

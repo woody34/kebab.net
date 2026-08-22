@@ -1,5 +1,17 @@
 {
-  "/api": { "target": "http://127.0.0.1:3000", "secure": false },
-  "/config.json": { "target": "http://127.0.0.1:3000", "secure": false },
-  "/assets": { "target": "http://127.0.0.1:3000", "secure": false }
+  "/api": {
+    "target": "http://127.0.0.1:3000",
+    "secure": false,
+    "changeOrigin": true
+  },
+  "/config.json": {
+    "target": "http://127.0.0.1:3000",
+    "secure": false,
+    "changeOrigin": true
+  },
+  "/assets": {
+    "target": "http://127.0.0.1:3000",
+    "secure": false,
+    "changeOrigin": true
+  }
 }

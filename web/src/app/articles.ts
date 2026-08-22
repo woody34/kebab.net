@@ -6,7 +6,7 @@ import { SessionStore } from "./session";
 /**
  * The one shared copy of the published-article list: the knowledge-base page
  * and the search modal both read from here, so /api/kb/articles is fetched
- * once per session (and again whenever the session token changes).
+ * once per session (and again whenever the signed-in identity changes).
  */
 @Injectable({ providedIn: "root" })
 export class ArticlesStore {
@@ -18,13 +18,13 @@ export class ArticlesStore {
 
   constructor() {
     effect(() => {
-      const token = this.session.token();
-      untracked(() => void this.load(token));
+      const uid = this.session.identity()?.uid ?? null;
+      untracked(() => void this.load(uid));
     });
   }
 
-  private async load(token: string | null): Promise<void> {
-    if (!token) {
+  private async load(uid: string | null): Promise<void> {
+    if (!uid) {
       this.articles.set([]);
       this.error.set(null);
       return;

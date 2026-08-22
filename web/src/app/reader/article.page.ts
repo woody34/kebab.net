@@ -10,11 +10,12 @@ import {
 import { RouterLink } from "@angular/router";
 import { ApiError, ApiService, describeError } from "../api";
 import { ArticleBodyComponent } from "../markdown/article-body.component";
-import { VersionEntry } from "../models";
+import { VersionEntry, relativeWhen } from "../models";
 import { AvatarComponent } from "../shared/avatar.component";
 import { VersionHistoryComponent } from "../shared/version-history.component";
 import { SessionStore } from "../session";
 import { TenantStore } from "../tenant";
+import { SideNavComponent } from "./side-nav.component";
 
 interface Byline {
   name: string;
@@ -48,114 +49,181 @@ interface PublishedArticle {
     ArticleBodyComponent,
     AvatarComponent,
     VersionHistoryComponent,
+    SideNavComponent,
   ],
   template: `
-    <article class="page article">
-      @if (session.signedOut()) {
-        <p class="lede">
-          Paste a session token under
-          <a routerLink="/account">Account → Session</a>.
-        </p>
-      } @else if (error()) {
-        <p class="error">{{ error() }}</p>
-      } @else if (detail()) {
-        <nav class="lede">
-          <a routerLink="/">Knowledge base</a>
-          <span> / {{ detail()!.category }} / {{ detail()!.title }}</span>
-        </nav>
-        @if (actionError()) {
-          <p class="error">
-            {{ actionError() }}
-            <button type="button" class="ghost" (click)="actionError.set(null)">
-              Dismiss
-            </button>
-          </p>
-        }
-        <header>
-          <div class="chips">
-            <span class="chip">{{ documentId() }}</span>
-            <span class="chip">{{ detail()!.category }}</span>
+    <div class="kb-layout">
+      <kb-side-nav />
+      <article>
+        @if (error()) {
+          <p class="error">{{ error() }}</p>
+        } @else if (detail()) {
+          <nav class="crumb" aria-label="Breadcrumb">
+            <a routerLink="/">KB</a>
+            <span>›</span>
+            <a routerLink="/">{{ detail()!.category }}</a>
+            <span>›</span>
+            <span aria-current="page">{{ detail()!.title }}</span>
+          </nav>
+          @if (actionError()) {
+            <p class="error">
+              {{ actionError() }}
+              <button
+                type="button"
+                class="linkish"
+                (click)="actionError.set(null)"
+              >
+                Dismiss
+              </button>
+            </p>
+          }
+          <div class="article-head">
+            <a routerLink="/">← All articles</a>
+            <div class="quiet-actions">
+              <button
+                type="button"
+                class="quiet"
+                [class.on]="subscribed()"
+                (click)="toggleSubscription()"
+              >
+                {{ subscribed() ? "Following" : "Follow updates" }}
+              </button>
+              <button
+                type="button"
+                class="quiet"
+                [class.on]="bookmarked()"
+                (click)="toggleBookmark()"
+              >
+                {{ bookmarked() ? "Saved" : "☆ Save" }}
+              </button>
+              <button type="button" class="quiet" (click)="recordPrint()">
+                Print
+              </button>
+            </div>
+          </div>
+          <h1 class="article-title">{{ detail()!.title }}</h1>
+          <div class="meta-row">
+            <span class="eyebrow">{{ detail()!.category }}</span>
             @if (detail()!.version) {
-              <span class="chip">v{{ detail()!.version }}</span>
+              <span class="chip outline">Version {{ detail()!.version }}</span>
             }
             @if (detail()!.publishedAt) {
-              <span class="chip">Reviewed {{ detail()!.publishedAt }}</span>
+              <span class="chip ok">
+                Reviewed {{ relativeWhen(detail()!.publishedAt) }}
+              </span>
             }
             <span class="chip" [class.stale]="detail()!.stale">
               {{ freshness() }}
             </span>
+            <span class="chip outline">{{ documentId() }}</span>
           </div>
-          <h1>{{ detail()!.title }}</h1>
           @if (detail()!.byline; as byline) {
-            <p class="lede byline">
+            <div class="byline-card">
               <kb-avatar
                 [photoUrl]="byline.photoUrl"
                 [initials]="byline.initials"
                 [name]="byline.name"
               />
-              {{ byline.name }}
-              @if (byline.title) {
-                , {{ byline.title }}
-              }
-            </p>
+              <div>
+                <p>
+                  <strong>Reviewed &amp; approved by {{ byline.name }}</strong>
+                  @if (byline.title) {
+                    <span class="page-lede"> · {{ byline.title }}</span>
+                  }
+                </p>
+                @if (detail()!.publishedAt) {
+                  <p class="page-lede">
+                    Approved {{ relativeWhen(detail()!.publishedAt) }}
+                  </p>
+                }
+              </div>
+            </div>
           }
-        </header>
-
-        @if (detail()!.releaseChanges; as changes) {
-          <details class="card">
-            <summary>What changed in this release</summary>
-            <p>
-              {{ changes.previousVersion || "—" }} →
-              {{ changes.currentVersion || "—" }}
-            </p>
-            <ul>
-              @for (section of changes.changedSections; track section) {
-                <li>{{ section }}</li>
-              }
-            </ul>
-          </details>
-        }
-
-        <kb-version-history [versions]="detail()!.versionHistory" />
-
-        <div class="row">
-          <button type="button" class="ghost" (click)="toggleBookmark()">
-            {{ bookmarked() ? "Bookmarked" : "Bookmark" }}
-          </button>
-          <button type="button" class="ghost" (click)="toggleSubscription()">
-            {{ subscribed() ? "Following category" : "Follow category" }}
-          </button>
-          <button type="button" class="ghost" (click)="recordPrint()">
-            Record print copy
-          </button>
-        </div>
-
-        <kb-article-body [markdown]="detail()!.body" />
-
-        <section class="card">
-          <h2>Was this helpful?</h2>
-          <div class="row">
-            <button type="button" (click)="vote(true)">Yes</button>
-            <button type="button" class="ghost" (click)="vote(false)">
+          <div class="fold-stack">
+            @if (detail()!.releaseChanges; as changes) {
+              <div class="fold-card">
+                <button
+                  type="button"
+                  class="fold-btn"
+                  [attr.aria-expanded]="changedOpen()"
+                  (click)="changedOpen.set(!changedOpen())"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    width="13"
+                    height="13"
+                  >
+                    <path
+                      d="m7.5 15 5-5-5-5"
+                      stroke="#888a8b"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  <span>What changed in this release</span>
+                  <small>
+                    {{ changes.previousVersion || "—" }} →
+                    {{ changes.currentVersion || "—" }}
+                  </small>
+                </button>
+                @if (changedOpen()) {
+                  <div class="fold-body">
+                    @if (changes.changedSections.length) {
+                      <ul>
+                        @for (
+                          section of changes.changedSections;
+                          track section
+                        ) {
+                          <li>{{ section }}</li>
+                        }
+                      </ul>
+                    } @else {
+                      <p>
+                        Changes are detected automatically by comparing this
+                        article to its previous published version.
+                      </p>
+                    }
+                  </div>
+                }
+              </div>
+            }
+            <kb-version-history [versions]="detail()!.versionHistory" />
+          </div>
+          <kb-article-body [markdown]="detail()!.body" />
+          <section class="helpful">
+            <span>Was this article helpful?</span>
+            <button type="button" class="quiet" (click)="vote(true)">
+              Yes
+            </button>
+            <button type="button" class="quiet" (click)="vote(false)">
               No
             </button>
             @if (voteMessage()) {
-              <span>{{ voteMessage() }}</span>
+              <span class="page-lede">{{ voteMessage() }}</span>
             }
-          </div>
-        </section>
-
-        <section class="card">
-          <h2>Send feedback</h2>
-          <form (submit)="sendFeedback($event)">
-            <label
-              >What should change? <textarea name="message" required></textarea>
-            </label>
-            <button type="submit">Send</button>
-          </form>
-        </section>
-      }
-    </article>
+          </section>
+          <section class="surface-card pad">
+            <h2 class="page-title">Send feedback</h2>
+            <p class="page-lede">
+              Private note to the documentation team. Do not include patient
+              information.
+            </p>
+            <form (submit)="sendFeedback($event)">
+              <label class="field">
+                <span>What should change?</span>
+                <textarea name="message" rows="3" required></textarea>
+              </label>
+              <button type="submit" class="primary" style="margin-top: 14px">
+                Send
+              </button>
+            </form>
+          </section>
+        }
+      </article>
+    </div>
   `,
 })
 export class ArticlePage {
@@ -170,6 +238,8 @@ export class ArticlePage {
   readonly voteMessage = signal<string | null>(null);
   readonly bookmarked = signal(false);
   readonly subscribed = signal(false);
+  readonly changedOpen = signal(false);
+  readonly relativeWhen = relativeWhen;
 
   readonly documentId = computed(() => {
     const prefix = this.tenant.config()?.docIdPrefix ?? "KB";
@@ -181,7 +251,7 @@ export class ArticlePage {
     if (!article) return "";
     if (article.stale) return "Stale";
     if (article.verification?.outcome === "passed") return "Verified";
-    return "Unverified";
+    return "Current";
   });
 
   constructor() {
@@ -194,6 +264,7 @@ export class ArticlePage {
         this.voteMessage.set(null);
         this.bookmarked.set(false);
         this.subscribed.set(false);
+        this.changedOpen.set(false);
         void this.load(slug);
       });
     });
@@ -238,6 +309,7 @@ export class ArticlePage {
     if (!slug) return;
     try {
       await this.api.post(`/api/kb/articles/${encodeURIComponent(slug)}/print`);
+      window.print();
     } catch (cause) {
       this.actionError.set(describeError(cause));
     }
@@ -255,6 +327,7 @@ export class ArticlePage {
         { message: String(data.get("message") ?? "") },
       );
       form.reset();
+      this.voteMessage.set("Feedback sent.");
     } catch (cause) {
       this.actionError.set(describeError(cause));
     }

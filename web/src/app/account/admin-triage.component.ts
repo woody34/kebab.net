@@ -6,13 +6,16 @@ import {
   signal,
   untracked,
 } from "@angular/core";
+import { RouterLink } from "@angular/router";
 import { ApiService, describeError } from "../api";
+import { relativeWhen } from "../models";
 import { SessionStore } from "../session";
 
 interface FeedbackItem {
   id: string;
   articleSlug: string;
   body: string;
+  createdAt?: string | null;
   redactedAt?: string | null;
   resolvedAt?: string | null;
 }
@@ -33,67 +36,102 @@ interface ArticleRequest {
  */
 @Component({
   selector: "kb-admin-triage",
+  imports: [RouterLink],
   template: `
-    <section class="card">
-      <h2>Feedback triage</h2>
+    <div class="list-card" style="margin-top: 20px">
       @for (item of feedback(); track item.id) {
-        <article class="row">
+        <article class="list-row" style="align-items: flex-start">
           <div>
-            <strong>{{ item.articleSlug }}</strong>
-            <p>{{ item.body }}</p>
+            <p class="quote">{{ item.body }}</p>
+            <p class="page-lede">
+              <a [routerLink]="['/articles', item.articleSlug]">{{
+                item.articleSlug
+              }}</a>
+              @if (item.createdAt) {
+                · {{ relativeWhen(item.createdAt) }}
+              }
+              @if (item.resolvedAt) {
+                · resolved
+              }
+              @if (item.redactedAt) {
+                · redacted
+              }
+            </p>
           </div>
           @if (!item.redactedAt && !item.resolvedAt) {
-            <button
-              type="button"
-              class="ghost"
-              (click)="resolveFeedback(item.id)"
-            >
-              Resolve
-            </button>
-            <button type="button" class="ghost" (click)="redact(item.id)">
-              Redact
-            </button>
+            <div class="feedback-actions">
+              <button
+                type="button"
+                class="quiet"
+                (click)="resolveFeedback(item.id)"
+              >
+                Resolve
+              </button>
+              <button
+                type="button"
+                class="danger-quiet"
+                (click)="redact(item.id)"
+              >
+                Redact
+              </button>
+            </div>
           }
         </article>
       }
-    </section>
-    <section class="card">
-      <h2>Article requests</h2>
-      @for (item of requests(); track item.id) {
-        <article class="row">
-          <div>
-            <strong>{{ item.title }}</strong>
-            <p>{{ item.reason }} — {{ item.status }}</p>
-          </div>
-          @if (!item.redactedAt) {
-            @if (item.status === "queued") {
-              <button
-                type="button"
-                class="ghost"
-                (click)="resolveRequest(item.id, 'in_progress')"
-              >
-                Start
-              </button>
-            }
-            @if (item.status !== "fulfilled") {
-              <button
-                type="button"
-                class="ghost"
-                (click)="resolveRequest(item.id, 'fulfilled')"
-              >
-                Fulfil
-              </button>
-            }
-            <button
-              type="button"
-              class="ghost"
-              (click)="redactRequest(item.id)"
-            >
-              Redact
-            </button>
-          }
-        </article>
+      @if (feedback().length === 0) {
+        <p class="empty">No reader feedback yet.</p>
       }
+    </div>
+    <section style="margin-top: 36px">
+      <h2 class="group-label">Article requests</h2>
+      <p class="page-lede">
+        Zero-result searches where the reader asked for an article. Requesters
+        are notified on publish.
+      </p>
+      <div class="list-card" style="margin-top: 12px">
+        @for (item of requests(); track item.id) {
+          <article class="list-row" style="align-items: flex-start">
+            <div>
+              <p>
+                <strong>{{ item.title }}</strong>
+              </p>
+              <p class="page-lede">{{ item.reason }} — {{ item.status }}</p>
+            </div>
+            @if (!item.redactedAt) {
+              <div class="feedback-actions">
+                @if (item.status === "queued") {
+                  <button
+                    type="button"
+                    class="primary"
+                    (click)="resolveRequest(item.id, 'in_progress')"
+                  >
+                    Start article
+                  </button>
+                }
+                @if (item.status !== "fulfilled") {
+                  <button
+                    type="button"
+                    class="quiet"
+                    (click)="resolveRequest(item.id, 'fulfilled')"
+                  >
+                    Fulfil
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="danger-quiet"
+                  (click)="redactRequest(item.id)"
+                >
+                  Redact
+                </button>
+              </div>
+            }
+          </article>
+        }
+        @if (requests().length === 0) {
+          <p class="empty">No article requests.</p>
+        }
+      </div>
     </section>
   `,
 })
@@ -103,6 +141,7 @@ export class AdminTriageComponent {
   readonly errored = output<string>();
   readonly feedback = signal<FeedbackItem[]>([]);
   readonly requests = signal<ArticleRequest[]>([]);
+  readonly relativeWhen = relativeWhen;
 
   constructor() {
     effect(() => {

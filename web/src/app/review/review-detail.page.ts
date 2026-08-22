@@ -16,7 +16,7 @@ import { VersionHistoryComponent } from "../shared/version-history.component";
 import { SessionStore } from "../session";
 
 interface ReviewDetail {
-  article: { slug: string; title: string };
+  article: { id: string; slug: string; title: string; category: string };
   publishedBody?: string | null;
   proposedBody?: string | null;
   review?: {
@@ -30,6 +30,7 @@ interface ReviewDetail {
       createdAt: string;
     }[];
     merge: {
+      approvals: string[];
       approvalsRemaining: number;
       unmetReasons: string[];
       overrideRequired: boolean;
@@ -53,161 +54,225 @@ interface ReviewDetail {
     VersionHistoryComponent,
   ],
   template: `
-    <section class="page">
-      <p><a routerLink="/reviews">← Review queue</a></p>
-      @if (session.signedOut()) {
-        <p class="lede">
-          Paste a session token under
-          <a routerLink="/account">Account → Session</a>.
-        </p>
-      } @else if (loadError()) {
+    <main class="wide">
+      <a routerLink="/reviews">← Back to queue</a>
+      @if (loadError()) {
         <p class="error">{{ loadError() }}</p>
       } @else if (detail()) {
         @if (actionError()) {
           <p class="error">
             {{ actionError() }}
-            <button type="button" class="ghost" (click)="actionError.set(null)">
+            <button
+              type="button"
+              class="linkish"
+              (click)="actionError.set(null)"
+            >
               Dismiss
             </button>
           </p>
         }
-        <header class="page-head">
+        <div class="meta-row" style="margin-top: 14px">
+          <h1 class="page-title" style="font-size: 24px">
+            {{ detail()!.article.title }}
+          </h1>
+          <span class="chip">{{
+            detail()!.review?.state ?? "No open review"
+          }}</span>
+        </div>
+        <p class="page-lede">
+          {{ detail()!.article.category }} · {{ detail()!.article.slug }}
+        </p>
+        <div class="review-grid">
           <div>
-            <h1>{{ detail()!.article.title }}</h1>
-            <p class="lede">
-              {{ detail()!.review?.state ?? "No open review" }} ·
-              {{ detail()!.article.slug }}
-            </p>
-          </div>
-          <div class="row">
             @if (detail()!.review; as review) {
-              <button type="button" (click)="verdict('Approve')">
-                Approve
-              </button>
+              <div class="verdict-card">
+                <div class="verdict-top">
+                  <p>
+                    Needs {{ review.merge.approvalsRemaining }} more approval
+                    <span class="page-lede">
+                      ({{ review.merge.approvals.length }}/{{
+                        review.merge.approvals.length +
+                          review.merge.approvalsRemaining
+                      }})
+                    </span>
+                  </p>
+                  <div class="meter">
+                    <span [style.width.%]="approvalPercent()"></span>
+                  </div>
+                </div>
+                @if (review.merge.unmetReasons.length) {
+                  <ul>
+                    @for (reason of review.merge.unmetReasons; track reason) {
+                      <li>{{ reason }}</li>
+                    }
+                  </ul>
+                }
+                <label class="field" style="margin-top: 14px">
+                  <span>Comment</span>
+                  <textarea
+                    rows="2"
+                    placeholder="Add a comment — required when requesting changes or denying"
+                    [value]="comment()"
+                    (input)="onComment($event)"
+                  ></textarea>
+                </label>
+                <div
+                  style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap"
+                >
+                  <div style="display: flex; gap: 8px; flex-wrap: wrap">
+                    <button
+                      type="button"
+                      class="primary"
+                      (click)="verdict('Approve')"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      class="secondary"
+                      (click)="verdict('RequestChanges')"
+                    >
+                      Request changes
+                    </button>
+                    <button
+                      type="button"
+                      class="deny"
+                      (click)="drive('reject')"
+                    >
+                      Deny
+                    </button>
+                  </div>
+                  @if (session.mayAdmin()) {
+                    <button
+                      type="button"
+                      class="linkish"
+                      (click)="drive('publish')"
+                    >
+                      {{
+                        review.merge.overrideRequired
+                          ? "Override & publish…"
+                          : "Publish"
+                      }}
+                    </button>
+                  }
+                </div>
+                @if (review.verdicts.length) {
+                  <div class="chips" style="margin-top: 14px">
+                    @for (
+                      cast of review.verdicts;
+                      track cast.actor + cast.createdAt
+                    ) {
+                      <span class="chip">
+                        <kb-avatar tiny [name]="cast.actorName || cast.actor" />
+                        {{ cast.actorName || cast.actor }} · {{ cast.kind }}
+                      </span>
+                    }
+                  </div>
+                }
+              </div>
+            }
+            <div class="diff-toolbar">
+              <div class="segmented">
+                <button
+                  type="button"
+                  [class.active]="mode() === 'diff'"
+                  (click)="mode.set('diff')"
+                >
+                  Diff
+                </button>
+                <button
+                  type="button"
+                  [class.active]="mode() === 'full'"
+                  (click)="mode.set('full')"
+                >
+                  Full preview
+                </button>
+              </div>
+              <label
+                style="display: flex; align-items: center; gap: 6px; font-size: 12.5px"
+              >
+                <input
+                  type="checkbox"
+                  [checked]="changedOnly()"
+                  (change)="onChangedOnly($event)"
+                />
+                Changed sections only
+              </label>
+            </div>
+            @if (mode() === "diff") {
+              <div class="surface-card" style="margin-top: 10px">
+                <div class="split">
+                  <section>
+                    <p class="eyebrow">Published</p>
+                    @if (publishedView()) {
+                      <kb-article-body [markdown]="publishedView()!" />
+                    } @else {
+                      <p class="empty">No published revision yet.</p>
+                    }
+                  </section>
+                  <section>
+                    <p class="eyebrow">Proposed</p>
+                    @if (proposedView()) {
+                      <kb-article-body [markdown]="proposedView()!" />
+                    } @else {
+                      <p class="empty">No proposed revision.</p>
+                    }
+                  </section>
+                </div>
+              </div>
+            } @else {
+              <div class="surface-card pad" style="margin-top: 10px">
+                @if (proposedView()) {
+                  <kb-article-body [markdown]="proposedView()!" />
+                } @else {
+                  <p class="empty">No proposed revision.</p>
+                }
+              </div>
+            }
+          </div>
+          <aside class="rail">
+            <div class="surface-card">
+              <div class="section-head">
+                <h2 class="group-label">Reviewers</h2>
+                <button type="button" class="quiet" (click)="saveAssignees()">
+                  Assign
+                </button>
+              </div>
+              <label class="field" style="margin-top: 10px">
+                <span>Assignee uids</span>
+                <input
+                  [value]="assigneeDraft()"
+                  (input)="onAssignees($event)"
+                  placeholder="uid, uid"
+                />
+              </label>
+              @if (!detail()!.review?.assignees?.length) {
+                <p class="page-lede" style="margin-top: 10px">
+                  No reviewers assigned.
+                </p>
+              }
+            </div>
+            <div class="surface-card">
+              <h2 class="group-label">Versions</h2>
+              <kb-version-history
+                title="Version list"
+                [versions]="detail()!.versions"
+              />
+            </div>
+            @if (session.mayAdmin()) {
               <button
                 type="button"
-                class="ghost"
-                (click)="verdict('RequestChanges')"
+                class="danger-quiet"
+                (click)="drive('archive')"
               >
-                Request changes
-              </button>
-              <button type="button" class="ghost" (click)="drive('reject')">
-                Deny
-              </button>
-              @if (session.mayAdmin()) {
-                <button type="button" (click)="drive('publish')">
-                  {{
-                    review.merge.overrideRequired ? "Publish anyway" : "Publish"
-                  }}
-                </button>
-              }
-            }
-            @if (session.mayAdmin()) {
-              <button type="button" class="ghost" (click)="drive('archive')">
                 Archive
               </button>
             }
-          </div>
-        </header>
-        @if (detail()!.review; as review) {
-          <p>
-            {{ review.merge.approvalsRemaining }} approval(s) remaining
-            @if (review.merge.overrideRequired) {
-              · merge gate blocked
-            }
-          </p>
-          @if (review.merge.unmetReasons.length) {
-            <ul>
-              @for (reason of review.merge.unmetReasons; track reason) {
-                <li>{{ reason }}</li>
-              }
-            </ul>
-          }
-          <label>
-            Assignees
-            <input [value]="assigneeDraft()" (input)="onAssignees($event)" />
-          </label>
-          <button type="button" class="ghost" (click)="saveAssignees()">
-            Save assignees
-          </button>
-          @if (review.verdicts.length) {
-            <div class="chips">
-              @for (
-                cast of review.verdicts;
-                track cast.actor + cast.createdAt
-              ) {
-                <span class="chip">
-                  <kb-avatar tiny [name]="cast.actorName || cast.actor" />
-                  {{ cast.actorName || cast.actor }} · {{ cast.kind }}
-                </span>
-              }
-            </div>
-          }
-        }
-        <label>
-          <input
-            type="checkbox"
-            [checked]="changedOnly()"
-            (change)="onChangedOnly($event)"
-          />
-          Restrict to changed sections
-        </label>
-        <div class="split">
-          <section>
-            <h2>Proposed</h2>
-            @if (proposedView()) {
-              <kb-article-body [markdown]="proposedView()!" />
-            } @else {
-              <p>No proposed revision.</p>
-            }
-          </section>
-          <section>
-            <h2>Published</h2>
-            @if (publishedView()) {
-              <kb-article-body [markdown]="publishedView()!" />
-            } @else {
-              <p>No published revision yet.</p>
-            }
-          </section>
+          </aside>
         </div>
-        <kb-version-history
-          title="Version list"
-          [versions]="detail()!.versions"
-        />
-        <section class="card">
-          <h2>Audit timeline</h2>
-          <ul>
-            @for (
-              entry of detail()!.audit;
-              track entry.createdAt + entry.event
-            ) {
-              <li>
-                {{ entry.event }} · {{ entry.createdByName || "pipeline" }} ·
-                {{ entry.createdAt }}
-                @if (entry.overrideReasons.length) {
-                  · override: {{ entry.overrideReasons.join("; ") }}
-                }
-              </li>
-            }
-          </ul>
-        </section>
       }
-    </section>
+    </main>
   `,
-  styles: [
-    `
-      .split {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 1rem;
-      }
-      @media (max-width: 900px) {
-        .split {
-          grid-template-columns: 1fr;
-        }
-      }
-    `,
-  ],
 })
 export class ReviewDetailPage {
   readonly articleId = input.required<string>();
@@ -217,11 +282,20 @@ export class ReviewDetailPage {
   readonly detail = signal<ReviewDetail | null>(null);
   readonly loadError = signal<string | null>(null);
   readonly actionError = signal<string | null>(null);
-  readonly changedOnly = signal(false);
+  readonly changedOnly = signal(true);
+  readonly mode = signal<"diff" | "full">("diff");
   readonly assigneeDraft = signal("");
+  readonly comment = signal("");
 
   readonly proposedView = computed(() => this.visible("proposed"));
   readonly publishedView = computed(() => this.visible("published"));
+  readonly approvalPercent = computed(() => {
+    const review = this.detail()?.review;
+    if (!review) return 0;
+    const have = review.merge.approvals.length;
+    const need = have + review.merge.approvalsRemaining;
+    return need === 0 ? 100 : Math.round((have / need) * 100);
+  });
 
   constructor() {
     effect(() => {
@@ -230,8 +304,10 @@ export class ReviewDetailPage {
         this.detail.set(null);
         this.loadError.set(null);
         this.actionError.set(null);
-        this.changedOnly.set(false);
+        this.changedOnly.set(true);
+        this.mode.set("diff");
         this.assigneeDraft.set("");
+        this.comment.set("");
         void this.load(articleId);
       });
     });
@@ -243,6 +319,10 @@ export class ReviewDetailPage {
 
   onAssignees(event: Event): void {
     this.assigneeDraft.set((event.target as HTMLInputElement).value);
+  }
+
+  onComment(event: Event): void {
+    this.comment.set((event.target as HTMLTextAreaElement).value);
   }
 
   async saveAssignees(): Promise<void> {
@@ -265,6 +345,7 @@ export class ReviewDetailPage {
     try {
       await this.api.post(`/api/reviews/${this.articleId()}/verdicts`, {
         kind,
+        comment: this.comment() || null,
       });
     } catch (cause) {
       this.actionError.set(describeError(cause));

@@ -17,6 +17,7 @@ builder.Services.AddControllers();
 builder.Services.AddSingleton(Program.ResolveTenant(builder.Configuration));
 builder.Services.AddSingleton(Program.ResolveRegistries(builder.Configuration));
 builder.Services.AddSingleton(Program.ResolveAuth(builder.Configuration, builder.Environment.IsDevelopment()));
+builder.Services.AddSingleton(Program.ResolveSessionTickets(builder.Configuration, builder.Environment.IsDevelopment()));
 builder.Services.AddSingleton(Program.ResolveMergePolicy(builder.Configuration));
 Program.RegisterStores(builder.Services, builder.Configuration);
 builder.Services.AddSingleton<IEventPublisher, MemoryEventPublisher>();
@@ -192,10 +193,33 @@ public partial class Program
                     + "configure KEBAB_DEV_TOKENS or switch KEBAB_AUTH to jwt.");
             }
 
-            tokens = """{"dev-reader":{"uid":"u1","name":"Rhea","roles":["Reader"]},"dev-reviewer":{"uid":"u2","name":"Rae","roles":["Reviewer"]},"dev-admin":{"uid":"u3","name":"Ada","roles":["Admin"]}}""";
+            tokens = DevAccounts.TokenMap;
         }
 
         return new StaticTokenAuthVerifier(tokens);
+    }
+
+    public static SessionTickets ResolveSessionTickets(IConfiguration configuration, bool isDevelopment)
+    {
+        var secret = Configured(configuration, "KEBAB_SESSION_SECRET")
+            ?? Configured(configuration, "KEBAB_JWT_SECRET");
+        if (secret is null)
+        {
+            if (!isDevelopment)
+            {
+                throw new InvalidOperationException(
+                    "KEBAB_SESSION_SECRET is required outside Development so login cookies can be signed.");
+            }
+
+            secret = "kebab-dev-session-secret-change-me!!";
+        }
+
+        if (secret.Length < 32)
+        {
+            throw new InvalidOperationException("KEBAB_SESSION_SECRET must be at least 32 characters.");
+        }
+
+        return new SessionTickets(secret);
     }
 
     public static MergePolicy ResolveMergePolicy(IConfiguration configuration)

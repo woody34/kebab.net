@@ -1,12 +1,16 @@
-import { Component, computed, inject, signal } from "@angular/core";
+import { Component, inject, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { ApiError, ApiService, describeError } from "../api";
+import { relativeWhen } from "../models";
 import { SessionStore } from "../session";
 
 interface ReviewQueueItem {
   articleId: string;
+  slug: string;
   title: string;
+  category: string;
   status: string;
+  updatedAt?: string | null;
 }
 
 interface ReviewQueue {
@@ -19,47 +23,99 @@ interface ReviewQueue {
   selector: "kb-review-queue",
   imports: [RouterLink],
   template: `
-    <section class="page">
-      <header class="page-head">
+    <main class="narrow">
+      <div class="queue-head">
         <div>
-          <h1>Review queue</h1>
-          <p class="lede">
-            In review, approved drafts, and articles that need re-verification.
+          <h1 class="page-title">Review queue</h1>
+          <p class="page-lede">
+            Articles with a revision awaiting review, oldest first.
           </p>
         </div>
-        @if (session.mayAdmin()) {
-          <button type="button" (click)="publishAll()">Publish all</button>
-        }
-      </header>
-      @if (session.signedOut()) {
-        <p class="lede">
-          Paste a session token under
-          <a routerLink="/account">Account → Session</a>.
-        </p>
-      } @else {
-        @if (error()) {
-          <p class="error">{{ error() }}</p>
-        }
-        @if (message()) {
-          <p>{{ message() }}</p>
-        }
-        @for (group of groups(); track group.title) {
-          <section>
-            <h2>{{ group.title }} ({{ group.items.length }})</h2>
-            <ul>
-              @for (item of group.items; track item.articleId) {
-                <li>
-                  <a [routerLink]="['/reviews', item.articleId]" class="row">
-                    <span>{{ item.title }}</span>
-                    <span>{{ item.status }} ›</span>
-                  </a>
-                </li>
-              }
-            </ul>
-          </section>
-        }
+        <div class="counts">
+          <span class="chip">{{ queue().inReview.length }} in review</span>
+          <span class="chip ok">
+            {{ queue().awaitingPublish.length }} awaiting publish
+          </span>
+        </div>
+      </div>
+      @if (error()) {
+        <p class="error">{{ error() }}</p>
       }
-    </section>
+      @if (message()) {
+        <p class="page-lede">{{ message() }}</p>
+      }
+      <div class="list-card" style="margin-top: 20px">
+        @for (item of queue().inReview; track item.articleId) {
+          <a class="list-row" [routerLink]="['/reviews', item.articleId]">
+            <span>
+              {{ item.title }}
+              <span class="meta">
+                {{ item.category }}
+                @if (item.updatedAt) {
+                  · {{ relativeWhen(item.updatedAt) }}
+                }
+              </span>
+            </span>
+            <span class="chip">In review</span>
+          </a>
+        }
+        @if (queue().inReview.length === 0) {
+          <p class="empty">Nothing in review.</p>
+        }
+      </div>
+
+      <section style="margin-top: 36px">
+        <div class="section-head">
+          <div>
+            <h2 class="group-label">Approved — awaiting publish</h2>
+            <p class="page-lede">
+              Reviewed and cleared. Not live until an admin publishes them.
+            </p>
+          </div>
+          @if (session.mayAdmin() && queue().awaitingPublish.length) {
+            <button type="button" class="primary" (click)="publishAll()">
+              Publish all ({{ queue().awaitingPublish.length }})
+            </button>
+          }
+        </div>
+        <div class="list-card" style="margin-top: 12px">
+          @for (item of queue().awaitingPublish; track item.articleId) {
+            <a class="list-row" [routerLink]="['/reviews', item.articleId]">
+              <span>
+                {{ item.title }}
+                <span class="meta">{{ item.category }}</span>
+              </span>
+              <span class="chip ok">Approved</span>
+            </a>
+          }
+          @if (queue().awaitingPublish.length === 0) {
+            <p class="empty">No approved drafts waiting to publish.</p>
+          }
+        </div>
+      </section>
+
+      <section style="margin-top: 36px">
+        <h2 class="group-label">Needs re-verification</h2>
+        <p class="page-lede">
+          Published articles whose automated check is failing, or whose review
+          is overdue.
+        </p>
+        <div class="list-card" style="margin-top: 12px">
+          @for (item of queue().needsReverification; track item.articleId) {
+            <a class="list-row" [routerLink]="['/reviews', item.articleId]">
+              <span>
+                {{ item.title }}
+                <span class="meta">{{ item.category }}</span>
+              </span>
+              <span class="chip warn">Needs re-verification</span>
+            </a>
+          }
+          @if (queue().needsReverification.length === 0) {
+            <p class="empty">Every published article is current.</p>
+          }
+        </div>
+      </section>
+    </main>
   `,
 })
 export class ReviewQueuePage {
@@ -72,15 +128,7 @@ export class ReviewQueuePage {
   });
   readonly error = signal<string | null>(null);
   readonly message = signal<string | null>(null);
-
-  readonly groups = computed(() => {
-    const queue = this.queue();
-    return [
-      { title: "In review", items: queue.inReview },
-      { title: "Approved awaiting publish", items: queue.awaitingPublish },
-      { title: "Needs re-verification", items: queue.needsReverification },
-    ];
-  });
+  readonly relativeWhen = relativeWhen;
 
   constructor() {
     void this.load();

@@ -1,96 +1,108 @@
-import { Component, computed, inject } from "@angular/core";
+import { Component, computed, inject, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { ArticlesStore } from "../articles";
+import { ApiService } from "../api";
 import { ArticleSummary } from "../models";
-import { SearchOverlay } from "../search/search-overlay";
-import { SessionStore } from "../session";
-import { TenantStore } from "../tenant";
+import { SideNavComponent } from "./side-nav.component";
 
 @Component({
   selector: "kb-knowledge-base",
-  imports: [RouterLink],
+  imports: [RouterLink, SideNavComponent],
   template: `
-    <section>
-      <header class="hero">
-        <p class="lede">{{ tenant.config()?.logoText ?? "Knowledge Base" }}</p>
-        <h1>{{ tenant.config()?.appTitle ?? "Knowledge Base" }}</h1>
-        <input
-          placeholder="Search articles"
-          (focus)="openSearch()"
-          (click)="openSearch()"
-          readonly
-        />
-        <button type="button" class="ghost" (click)="openSearch()">
-          Search ⌘K
-        </button>
-      </header>
-
-      @if (session.signedOut()) {
-        <p class="lede">
-          Paste a session token under
-          <a routerLink="/account">Account → Session</a>.
+    <div class="kb-layout">
+      <kb-side-nav />
+      <main>
+        <h1 class="page-title">Knowledge Base</h1>
+        <p class="page-lede">
+          How-to guides generated from verified product walks.
         </p>
-      } @else if (store.error()) {
-        <p class="error">{{ store.error() }}</p>
-      } @else {
-        <div class="layout">
-          <aside>
-            <h2>Categories</h2>
-            <ul>
-              @for (group of groups(); track group.category) {
-                <li>
-                  <strong
-                    >{{ group.category }} ({{ group.articles.length }})</strong
-                  >
-                  <ul>
-                    @for (article of group.articles; track article.slug) {
-                      <li>
-                        <a [routerLink]="['/articles', article.slug]">{{
-                          article.title
-                        }}</a>
-                      </li>
-                    }
-                  </ul>
-                </li>
-              }
-            </ul>
-          </aside>
-          <div>
+        <div class="segmented" role="tablist" aria-label="Article filter">
+          <button
+            type="button"
+            role="tab"
+            [class.active]="filter() === 'all'"
+            [attr.aria-selected]="filter() === 'all'"
+            (click)="filter.set('all')"
+          >
+            All
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [class.active]="filter() === 'saved'"
+            [attr.aria-selected]="filter() === 'saved'"
+            (click)="showSaved()"
+          >
+            Saved
+          </button>
+        </div>
+        @if (store.error()) {
+          <p class="error">{{ store.error() }}</p>
+        } @else if (groups().length === 0) {
+          <p class="empty">
+            @if (filter() === "saved") {
+              No saved articles yet. Open an article and choose Save.
+            } @else {
+              No published articles yet.
+            }
+          </p>
+        } @else {
+          <div class="stack">
             @for (group of groups(); track group.category) {
               <section>
-                <h2>{{ group.category }}</h2>
-                <ul>
+                <h2 class="group-label">{{ group.category }}</h2>
+                <div class="list-card">
                   @for (article of group.articles; track article.slug) {
-                    <li>
-                      <a [routerLink]="['/articles', article.slug]" class="row">
-                        <span>
-                          {{ article.title }}
-                          @if (article.stale) {
-                            <span class="chip stale">Stale</span>
-                          }
-                        </span>
-                        <span>›</span>
-                      </a>
-                    </li>
+                    <a
+                      class="list-row"
+                      [routerLink]="['/articles', article.slug]"
+                    >
+                      <span>
+                        {{ article.title }}
+                        @if (article.stale) {
+                          <span class="chip stale">Stale</span>
+                        }
+                      </span>
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        width="15"
+                        height="15"
+                      >
+                        <path
+                          d="m7.5 15 5-5-5-5"
+                          stroke="#888a8b"
+                          stroke-width="1.5"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                      </svg>
+                    </a>
                   }
-                </ul>
+                </div>
               </section>
             }
           </div>
-        </div>
-      }
-    </section>
+        }
+      </main>
+    </div>
   `,
 })
 export class KnowledgeBasePage {
-  readonly session = inject(SessionStore);
-  readonly tenant = inject(TenantStore);
   readonly store = inject(ArticlesStore);
-  private readonly search = inject(SearchOverlay);
+  private readonly api = inject(ApiService);
+  readonly filter = signal<"all" | "saved">("all");
+  readonly saved = signal<Set<string>>(new Set());
 
   readonly groups = computed(() => {
+    const saved = this.saved();
+    const source =
+      this.filter() === "saved"
+        ? this.store.articles().filter((article) => saved.has(article.slug))
+        : this.store.articles();
     const map = new Map<string, ArticleSummary[]>();
-    for (const article of this.store.articles()) {
+    for (const article of source) {
       const list = map.get(article.category) ?? [];
       list.push(article);
       map.set(article.category, list);
@@ -100,7 +112,14 @@ export class KnowledgeBasePage {
       .map(([category, articles]) => ({ category, articles }));
   });
 
-  openSearch(): void {
-    this.search.show();
+  async showSaved(): Promise<void> {
+    this.filter.set("saved");
+    try {
+      const bookmarks =
+        await this.api.get<{ slug: string }[]>("/api/me/bookmarks");
+      this.saved.set(new Set(bookmarks.map((item) => item.slug)));
+    } catch {
+      this.saved.set(new Set());
+    }
   }
 }

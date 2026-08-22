@@ -86,19 +86,32 @@ moon run kebab:lint         # eslint web/src --max-warnings=0
 moon run kebab:web-test     # node --test  (markdown pipeline)
 moon run kebab:web-format   # prettier --check web/src
 moon run kebab:web-build    # ng build
-moon run kebab:run          # dotnet run --project src/Kebab.Api -f net10.0
+moon run kebab:run          # API only (production-style)
+moon run kebab:dev-api      # API on :3000 (long-running)
+moon run kebab:dev-ui       # Angular on :4200, proxied to the API
+moon run kebab:dev          # API + UI together
 ```
+
+From the repository root those names are unique, so `moon run dev`, `moon run dev-api`, and `moon run dev-ui` resolve to kebab as well.
 
 ## Run locally
 
 ```bash
 cp .env.example .env
-dotnet run --project src/Kebab.Api --framework net10.0
+moon run kebab:dev
 ```
 
-The API listens on `http://127.0.0.1:3000` (`ASPNETCORE_URLS` in
-`.env.example`; the checked-in launch profile matches). Machine tokens,
-accepted bare or as `Bearer <token>`:
+That starts the API on `http://127.0.0.1:3000` and the Angular app on
+`http://127.0.0.1:4200`. Open **the UI**, not the API. `kebab:dev-ui` runs
+`ng serve` with a proxy (`proxy.conf.json`) that forwards `/api`,
+`/config.json`, and `/assets` to :3000. To run one half:
+
+```bash
+moon run kebab:dev-api
+moon run kebab:dev-ui
+```
+
+Machine tokens, accepted bare or as `Bearer <token>`:
 
 - ingest / verification: `KEBAB_INGEST_TOKEN` (`dev-ingest-token` in the
   example file)
@@ -108,45 +121,57 @@ accepted bare or as `Bearer <token>`:
 With either token unset, its routes return **503**, distinguishing "not
 configured" from "bad credentials".
 
-Human sessions come from `KEBAB_AUTH`:
+Human sessions use **email + password**. `POST /api/auth/login` issues an
+HttpOnly `kebab.sid` cookie (12h, SameSite=Lax). The Angular app sends that
+cookie with every `/api` call (`withCredentials`); there is no paste-token
+field and the session is not stored in localStorage. `POST /api/auth/logout`
+clears the cookie. Bearer tokens still work for tests and machine callers —
+the `Authorization` header wins when both are present.
 
-- `static` — `KEBAB_DEV_TOKENS` maps bearer tokens to sessions. The bundled
-  `dev-reader` / `dev-reviewer` / `dev-admin` map applies **only in the
-  Development environment**; anywhere else, static auth without an explicit
-  `KEBAB_DEV_TOKENS` fails startup rather than accepting well-known tokens.
+`KEBAB_AUTH`:
+
+- `static` — `KEBAB_DEV_TOKENS` maps bearer tokens to sessions. Each entry
+  may include `email` and `password` for the login form; if `password` is
+  omitted, the map key is the password. The bundled Development accounts
+  (only when `KEBAB_DEV_TOKENS` is unset **and** `ASPNETCORE_ENVIRONMENT` is
+  Development):
+
+  | email | password | role | bearer key |
+  |---|---|---|---|
+  | rhea@kebab.local | reader | Reader | `dev-reader` |
+  | rae@kebab.local | reviewer | Reviewer | `dev-reviewer` |
+  | ada@kebab.local | admin | Admin | `dev-admin` |
+
+  `GET /api/auth/demo` lists those accounts **in Development only** so the
+  login page can offer shortcuts. It is 404 anywhere else, and passwords are
+  never placed on `/config.json`.
 - `jwt` — HS256 against `KEBAB_JWT_SECRET`; roles read from
   `KEBAB_JWT_ROLES_CLAIM` (default `roles`). When `KEBAB_JWT_ROLE_MAP` is
-  configured it is exhaustive: claim values it does not name grant nothing, so
-  an IdP that emits roles for other applications in the same claim cannot
-  accidentally mint an admin.
+  configured it is exhaustive: claim values it does not name grant nothing.
+  The login form treats the password field as the JWT.
 
-## Frontend development
+Cookie signing uses `KEBAB_SESSION_SECRET`, then `KEBAB_JWT_SECRET`, then a
+Development-only fallback. The secret must be at least 32 characters.
 
-The reader is a client-rendered Angular app served as a static bundle. Run the
-two halves side by side:
+## Frontend
 
-```bash
-dotnet run --project src/Kebab.Api --framework net10.0
-cd web && npm install && npm start
-```
+The reader is a client-rendered Angular app. Sign in at `/login`. Routes:
 
-**Open <http://localhost:4200> — the client, not the API.** `npm start` runs
-`ng serve` with a proxy (`proxy.conf.json`) that forwards `/api`,
-`/config.json`, and `/assets` to the API on :3000. Sign in on **Account →
-Session** by pasting one of the dev tokens; there is no anonymous surface, and
-a signed-out visit says exactly where to go. The session token is the only
-thing kept in local storage besides the theme choice (`kebab.theme`), which is
-per-device and survives signing out.
+- `/` — published listing, sticky category rail, All/Saved, navy search
+  banner, ⌘K palette (arrow keys, Enter, Esc, focus trap) with request-an-
+  article on zero results
+- `/articles/{slug}` — byline, collapsible what-changed / version history,
+  branded walkthrough player, follow / save / print, helpfulness, feedback
+- `/trust` — published articles with current/stale verification
+- `/reviews` and `/reviews/{articleId}` — queue, verdict card, Diff/Full,
+  changed-sections default on, reviewers rail (reviewer and admin)
+- `/feedback` — admin triage of reader feedback and article requests
+- `/settings` — profile, Light/Dark appearance, inbox
 
-Routes are lazy standalone components: `/` (published listing, category rail,
-search hero, ⌘K palette with request-an-article on zero results),
-`/articles/{slug}` (blocks, staleness badge, save / follow / print,
-helpfulness with reasons, feedback, version history), `/reviews` and
-`/reviews/{articleId}` (queue, side-by-side proposed/published, verdicts,
-assignees, audit timeline — the nav link appears only for sessions whose
-roles allow it), `/account` (session, theme, profile with byline consent,
-inbox; admins also get feedback and article-request triage with in-place
-redaction).
+There is no anonymous surface. The navy banner stays navy in both themes;
+print output is forced light and hides chrome. Branding comes from
+`/config.json` (`logoText`, palettes) — never a tenant PNG baked into the
+bundle. The only localStorage key is the theme choice (`kebab.theme`).
 
 **The markdown pipeline is escape-first.** An article body is parsed into
 typed blocks (`clio-video` / `clio-notification` / `clio-standards` fences
@@ -230,9 +255,9 @@ apply.
 Screenshots and video land in the asset store: in-memory by default,
 filesystem when `KEBAB_ASSET_DIR` is set. They are served from
 `/assets/{key}` with content types inferred from the extension. The route is
-deliberately unauthenticated — sessions are bearer tokens, and a browser
-cannot attach an `Authorization` header to an `<img>` request — so asset URLs
-are unguessable-by-construction (`{slug}/{revisionId}/{filename}`) rather
+deliberately unauthenticated — `<img>` and `<video>` cannot attach a session
+cookie's sibling `Authorization` header, and we do not gate assets on the
+session cookie either — so asset URLs are unguessable-by-construction (`{slug}/{revisionId}/{filename}`) rather
 than gated. The filesystem store resolves every key against its root and
 refuses anything that would escape it.
 
@@ -270,8 +295,9 @@ What the suites pin, beyond the usual:
 - **Zip safety** — refusal above every cap, acceptance at the limit, and
   hostile inputs: forged declared sizes, traversal paths, duplicate basenames.
 - **Auth** — timing-safe machine-token comparison, bare-vs-Bearer parsing,
-  and real HS256 tokens through the JWT verifier (wrong secret, expiry,
-  missing subject, role-map exhaustiveness).
+  real HS256 tokens through the JWT verifier (wrong secret, expiry, missing
+  subject, role-map exhaustiveness), and email/password login that issues an
+  HttpOnly session cookie.
 - **Hermeticity** — the HTTP suites configure themselves entirely in-memory;
   a developer's `.env` or exported variables cannot change their outcome.
 
@@ -300,5 +326,6 @@ Deliberate, not accidental:
   pagination, so neither does the port.
 - Events are in-process only (see above); at-least-once delivery to external
   consumers is the Rust reference's NATS integration, not ported.
-- `KEBAB_TENANT_FILE` (a single JSON file for tenant identity) is not ported;
-  the individual variables cover the same surface.
+- Descope (or another hosted IdP) as a third `KEBAB_AUTH` mode is not wired;
+  JWT verification covers an existing token issuer, and Development uses
+  email/password against the static map.

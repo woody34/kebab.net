@@ -1,5 +1,6 @@
 using Kebab.Application;
 using Kebab.Domain;
+using Kebab.Infrastructure.Auth;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Kebab.Api;
@@ -12,6 +13,7 @@ public sealed class HumanEndpoints(
     RecordService records,
     IAssetStore assets,
     IAuthVerifier auth,
+    SessionTickets tickets,
     TenantConfig tenant,
     MergePolicy policy,
     ILogger<HumanEndpoints> logger) : ControllerBase
@@ -372,6 +374,42 @@ public sealed class HumanEndpoints(
         }
 
         return Ok(((await records.Inbox.ListInbox(session!.Uid)).Value ?? []).Select(HumanMaps.Inbox));
+    }
+
+    [HttpPost("/api/me/inbox/read-all")]
+    public async Task<IActionResult> MarkInboxReadAll()
+    {
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        var listed = await records.Inbox.ListInbox(session!.Uid);
+        if (!listed.IsOk)
+        {
+            return this.StorageFailure(logger, listed.Error!.Message);
+        }
+
+        var read = 0;
+        foreach (var item in listed.Value ?? [])
+        {
+            if (!item.IsUnread())
+            {
+                continue;
+            }
+
+            item.MarkRead(Clock.Now());
+            var saved = await records.Inbox.Save(item);
+            if (!saved.IsOk)
+            {
+                return this.StorageFailure(logger, saved.Error!.Message);
+            }
+
+            read += 1;
+        }
+
+        return Ok(new { read });
     }
 
     [HttpPost("/api/me/inbox/{id}/read")]
@@ -791,13 +829,15 @@ public sealed class HumanEndpoints(
     }
 
     /// <summary>
-    /// The single authorization gate: verifies the bearer once per request and
-    /// yields either a session or the failure to return. Token verification
-    /// details are logged, never echoed to the client.
+    /// The single authorization gate: verifies the presented credential once
+    /// per request and yields either a session or the failure to return.
+    /// A Bearer header (machine tests, JWT IdP) wins over the HttpOnly session
+    /// cookie issued at login. Token verification details are logged, never
+    /// echoed to the client.
     /// </summary>
     private async Task<(Session? Session, IActionResult? Failure)> Require(Access access)
     {
-        var verified = await auth.Verify(Request.Headers.Authorization.ToString());
+        var verified = await VerifyPresented();
         if (!verified.IsOk)
         {
             return (null, AuthFailure(verified.Error!));
@@ -820,6 +860,23 @@ public sealed class HumanEndpoints(
         }
 
         return (session, null);
+    }
+
+    private async Task<Result<Session, AuthError>> VerifyPresented()
+    {
+        var header = MachineTokens.Presented(Request.Headers.Authorization.ToString());
+        if (!string.IsNullOrEmpty(header))
+        {
+            return await auth.Verify(header);
+        }
+
+        if (Request.Cookies.TryGetValue(SessionTickets.CookieName, out var ticket)
+            && !string.IsNullOrEmpty(ticket))
+        {
+            return tickets.Read(ticket);
+        }
+
+        return Result<Session, AuthError>.Err(new AuthError.MissingToken());
     }
 
     private IActionResult AuthFailure(AuthError error)

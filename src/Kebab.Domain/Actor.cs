@@ -13,7 +13,7 @@ public sealed record Actor(string Uid, string? Name, IReadOnlyList<Role> Roles)
 /// <summary>
 /// A verified caller. Identity is never taken from a request body.
 /// </summary>
-public sealed record Session(string Uid, string? Name, IReadOnlyList<Role> Roles)
+public sealed record Session(string Uid, string? Name, IReadOnlyList<Role> Roles, string? Email = null)
 {
     public Actor ToActor() => new(Uid, Name, Roles);
 

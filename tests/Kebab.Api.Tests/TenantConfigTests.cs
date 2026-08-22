@@ -1,3 +1,4 @@
+using Kebab.Domain;
 using Kebab.Infrastructure.Auth;
 using Microsoft.Extensions.Configuration;
 
@@ -136,6 +137,30 @@ public sealed class TenantConfigTests
         }
 
         Assert.Equal(expected, Program.ResolveMergePolicy(Config(settings)).BlockOnChangesRequested);
+    }
+
+    [Fact]
+    public void Session_tickets_use_a_development_secret_when_unset()
+    {
+        var tickets = Program.ResolveSessionTickets(Config(new()), isDevelopment: true);
+        var issued = tickets.Issue(new Session("u1", "Rhea", [Role.Reader], "rhea@kebab.local"));
+        Assert.True(tickets.Read(issued).IsOk);
+    }
+
+    [Fact]
+    public void Session_tickets_require_a_secret_outside_development()
+    {
+        var refusal = Assert.Throws<InvalidOperationException>(
+            () => Program.ResolveSessionTickets(Config(new()), isDevelopment: false));
+        Assert.Contains("KEBAB_SESSION_SECRET", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Session_tickets_refuse_a_short_secret()
+    {
+        var configuration = Config(new() { ["KEBAB_SESSION_SECRET"] = "too-short" });
+        Assert.Throws<InvalidOperationException>(
+            () => Program.ResolveSessionTickets(configuration, isDevelopment: true));
     }
 
     private static IConfiguration Config(Dictionary<string, string?> settings) =>
