@@ -45,6 +45,13 @@ tasks:
       - "web/eslint.config.mjs"
       - "web/package.json"
 
+  web-test:
+    command: "npm test"
+    toolchain: "system"
+    inputs:
+      - "web/src/app/markdown/**/*"
+      - "web/package.json"
+
   web-format:
     command: "npm run format"
     toolchain: "system"

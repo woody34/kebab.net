@@ -41,6 +41,8 @@ public sealed class RecordsHttpTests : IClassFixture<KebabWebFactory>
         Assert.Equal(HttpStatusCode.OK, redacted.StatusCode);
         var redactedBody = await redacted.Content.ReadFromJsonAsync<JsonObject>();
         Assert.False(string.IsNullOrEmpty(redactedBody!["redactedAt"]!.GetValue<string>()));
+        Assert.Equal(string.Empty, redactedBody["title"]!.GetValue<string>());
+        Assert.Equal(string.Empty, redactedBody["reason"]!.GetValue<string>());
     }
 
     [Fact]

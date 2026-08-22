@@ -367,6 +367,27 @@ public sealed class ArticleLifecycleTests
         Assert.False(feedback.IsReadable());
     }
 
+    [Fact]
+    public void Redacts_an_article_request_in_place_without_deleting_the_row()
+    {
+        var request = new ArticleRequest
+        {
+            Id = "req-1",
+            Topic = "Night shift filing",
+            Query = "How do I file after hours?",
+            Context = "The lobby is closed.",
+            Uid = "reader-1",
+            CreatedAt = "2026-06-25T00:00:00Z",
+        };
+        request.Redact("2026-06-26T00:00:00Z");
+        Assert.Equal(string.Empty, request.Topic);
+        Assert.Equal(string.Empty, request.Query);
+        Assert.Null(request.Context);
+        Assert.Equal("2026-06-26T00:00:00Z", request.RedactedAt);
+        Assert.Equal("reader-1", request.Uid);
+        Assert.False(request.IsReadable());
+    }
+
     private static readonly (ArticleStatus From, ArticleStatus To)[] Decisions =
     [
         (ArticleStatus.InReview, ArticleStatus.Approved),

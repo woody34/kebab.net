@@ -46,6 +46,15 @@ interface ArticleSummary {
                 <li>
                   <strong>{{ group.category }}</strong>
                   <span>{{ group.articles.length }}</span>
+                  <ul>
+                    @for (article of group.articles; track article.slug) {
+                      <li>
+                        <a [routerLink]="['/articles', article.slug]">{{
+                          article.title
+                        }}</a>
+                      </li>
+                    }
+                  </ul>
                 </li>
               }
             </ul>

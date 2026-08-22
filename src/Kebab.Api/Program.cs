@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Kebab.Api;
 using Kebab.Application;
+using Kebab.Contract;
 using Kebab.Domain;
 using Kebab.Infrastructure.Assets;
 using Kebab.Infrastructure.Auth;
@@ -24,6 +25,7 @@ builder.Services.Configure<FormOptions>(options =>
 
 builder.Services.AddControllers();
 builder.Services.AddSingleton(ResolveTenant(builder.Configuration));
+builder.Services.AddSingleton(ResolveRegistries(builder.Configuration));
 builder.Services.AddSingleton(ResolveAuth(builder.Configuration));
 builder.Services.AddSingleton(ResolveMergePolicy(builder.Configuration));
 RegisterStores(builder.Services, builder.Configuration);
@@ -129,6 +131,11 @@ public partial class Program
             Theme = new TenantTheme(light, dark),
         };
     }
+
+    public static Registries ResolveRegistries(IConfiguration configuration) =>
+        Registries.Load(
+            configuration["KEBAB_NOTIFICATION_CATALOG"],
+            configuration["KEBAB_STANDARDS_REGISTRY"]);
 
     public static IAuthVerifier ResolveAuth(IConfiguration configuration)
     {

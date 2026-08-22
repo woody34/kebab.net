@@ -63,5 +63,9 @@ public sealed class IngestServiceTests
         var outcome = await service.Ingest(new IngestRequest(steps, new Dictionary<string, byte[]> { ["other.png"] = [1] }));
         Assert.IsType<IngestError.AssetsMissing>(outcome.Error);
         Assert.Null((await articles.FindBySlug("missing-assets")).Value);
+
+        var zipMissing = await service.Ingest(new IngestRequest(steps, new Dictionary<string, byte[]>(), RequireReferencedAssets: true));
+        Assert.IsType<IngestError.AssetsMissing>(zipMissing.Error);
+        Assert.Null((await articles.FindBySlug("missing-assets")).Value);
     }
 }

@@ -6,7 +6,8 @@ namespace Kebab.Application;
 
 public sealed record IngestRequest(
     ArticleStepsJson Steps,
-    IReadOnlyDictionary<string, byte[]> Assets);
+    IReadOnlyDictionary<string, byte[]> Assets,
+    bool RequireReferencedAssets = false);
 
 public sealed record IngestOutcome(
     string ArticleId,
@@ -41,7 +42,7 @@ public sealed class IngestService(
 
     public async Task<Result<IngestOutcome, IngestError>> Ingest(IngestRequest request)
     {
-        if (request.Assets.Count > 0)
+        if (request.RequireReferencedAssets || request.Assets.Count > 0)
         {
             var missing = ReferencedMedia(request.Steps)
                 .Concat(ReferencedPayloads(request.Steps))

@@ -67,6 +67,9 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
     [InlineData("dev-admin", "POST", "/api/articles/missing/archive", 404)]
     [InlineData("dev-reader", "POST", "/api/reviews/missing/verdicts", 403)]
     [InlineData("dev-reviewer", "POST", "/api/reviews/missing/verdicts", 404)]
+    [InlineData("dev-reader", "PUT", "/api/reviews/missing/assignees", 403)]
+    [InlineData("dev-reviewer", "PUT", "/api/reviews/missing/assignees", 404)]
+    [InlineData(null, "PUT", "/api/reviews/missing/assignees", 401)]
     [InlineData("dev-reader", "POST", "/api/admin/article-requests/missing/resolve", 403)]
     [InlineData("dev-reviewer", "POST", "/api/admin/article-requests/missing/resolve", 403)]
     [InlineData("dev-admin", "POST", "/api/admin/article-requests/missing/resolve", 404)]
@@ -90,6 +93,7 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
     public async Task Session_role_is_enforced_on_writes(string? token, string method, string path, int expected)
     {
         object body = path.Contains("/verdicts", StringComparison.Ordinal) ? new { kind = "Comment" }
+            : path.Contains("/assignees", StringComparison.Ordinal) ? new { uids = new[] { "u2" } }
             : path.Contains("/resolve", StringComparison.Ordinal) ? new { status = "in_progress" }
             : path.Contains("/feedback", StringComparison.Ordinal) ? new { message = "note" }
             : path.Contains("/helpfulness", StringComparison.Ordinal) ? new { helpful = true }

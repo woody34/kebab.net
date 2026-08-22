@@ -64,6 +64,30 @@ public sealed class WorkflowService(
         }
 
         var review = (await reviews.FindOpenByArticle(article.Id, article)).Value;
+        var revision = article.Revision(revisionId);
+        if (revision is null)
+        {
+            return Result<AuditEntry, DomainError>.Err(new DomainError.RevisionNotFound(revisionId));
+        }
+
+        // Publishing is Approved → Published. An admin override still honors that
+        // machine: first approve an in-review head, then publish with the unmet
+        // merge-gate reasons recorded on the Published audit entry.
+        if (to == ArticleStatus.Published && revision.Status == ArticleStatus.InReview)
+        {
+            if (!session.ToActor().MayDrive(ArticleStatus.Published))
+            {
+                return Result<AuditEntry, DomainError>.Err(
+                    new DomainError.NotPermitted(session.ToActor().RoleLabels(), revisionId, to));
+            }
+
+            var approved = article.Transition(revisionId, ArticleStatus.Approved, session.ToActor());
+            if (!approved.IsOk)
+            {
+                return approved;
+            }
+        }
+
         Result<AuditEntry, DomainError> moved;
         if (overrideGate && review is not null)
         {
@@ -130,6 +154,31 @@ public sealed class WorkflowService(
         await reviews.Save(review);
         await _events.Announce(EventAnnouncer.Verdict(article, review, verdict));
         return Result<Verdict, DomainError>.Ok(verdict);
+    }
+
+    public async Task<Result<Review, DomainError>> Assign(string articleId, IReadOnlyList<string> uids, Session session)
+    {
+        if (!session.MayReview())
+        {
+            return Result<Review, DomainError>.Err(
+                new DomainError.NotPermitted(session.ToActor().RoleLabels(), articleId, ArticleStatus.Approved));
+        }
+
+        var article = await RequireArticle(articleId);
+        if (article is null)
+        {
+            return Result<Review, DomainError>.Err(new DomainError.RevisionNotFound(articleId));
+        }
+
+        var review = (await reviews.FindOpenByArticle(article.Id, article)).Value;
+        if (review is null)
+        {
+            return Result<Review, DomainError>.Err(new DomainError.RevisionNotFound(articleId));
+        }
+
+        review.AssignReviewers(uids);
+        await reviews.Save(review);
+        return Result<Review, DomainError>.Ok(review);
     }
 
     private async Task FanOutPublish(Article article, Session session)

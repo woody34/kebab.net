@@ -99,9 +99,13 @@ interface ReviewDetail {
             </ul>
           }
         }
-        @if (detail()!.review?.assignees?.length) {
-          <p>Assignees: {{ detail()!.review!.assignees.join(", ") }}</p>
-        }
+        <label>
+          Assignees
+          <input [value]="assigneeDraft()" (input)="onAssignees($event)" />
+        </label>
+        <button type="button" class="ghost" (click)="saveAssignees()">
+          Save assignees
+        </button>
         @if (detail()!.review?.verdicts?.length) {
           <div class="chips">
             @for (
@@ -197,6 +201,7 @@ export class ReviewDetailPage {
   readonly detail = signal<ReviewDetail | null>(null);
   readonly error = signal<string | null>(null);
   readonly changedOnly = signal(false);
+  readonly assigneeDraft = signal("");
 
   readonly proposedView = computed(() =>
     this.visible(this.detail()?.proposedBody ?? null),
@@ -211,6 +216,28 @@ export class ReviewDetailPage {
 
   onChangedOnly(event: Event): void {
     this.changedOnly.set((event.target as HTMLInputElement).checked);
+  }
+
+  onAssignees(event: Event): void {
+    this.assigneeDraft.set((event.target as HTMLInputElement).value);
+  }
+
+  async saveAssignees(): Promise<void> {
+    const articleId = this.route.snapshot.paramMap.get("articleId");
+    const uids = this.assigneeDraft()
+      .split(",")
+      .map((uid) => uid.trim())
+      .filter(Boolean);
+    const response = await fetch(`/api/reviews/${articleId}/assignees`, {
+      method: "PUT",
+      headers: this.session.headers(),
+      body: JSON.stringify({ uids }),
+    });
+    if (!response.ok) {
+      this.error.set("Could not update assignees.");
+      return;
+    }
+    await this.load();
   }
 
   initials(name: string): string {
@@ -236,7 +263,7 @@ export class ReviewDetailPage {
       await this.drive("approve");
       return;
     }
-    await this.drive("reject");
+    await this.load();
   }
 
   async drive(
@@ -278,7 +305,9 @@ export class ReviewDetailPage {
       this.error.set("Could not load this review.");
       return;
     }
-    this.detail.set(await response.json());
+    const detail = (await response.json()) as ReviewDetail;
+    this.detail.set(detail);
+    this.assigneeDraft.set(detail.review?.assignees.join(", ") ?? "");
   }
 }
 

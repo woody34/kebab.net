@@ -33,5 +33,5 @@ public interface IAssetStore
 
 public interface IAuthVerifier
 {
-    Result<Session, AuthError> Verify(string bearer);
+    Task<Result<Session, AuthError>> Verify(string bearer);
 }

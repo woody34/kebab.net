@@ -110,6 +110,17 @@ public sealed class ValidatorTests
     }
 
     [Fact]
+    public void Validator_rejects_an_explicit_null_as_present_and_wrong()
+    {
+        var capture = JsonNode.Parse(ValidCapture().GetRawText())!.AsObject();
+        capture["title"] = null;
+        AssertRejects(Parse(capture.ToJsonString()), "Field \"title\" must be a non-empty string");
+        capture = JsonNode.Parse(ValidCapture().GetRawText())!.AsObject();
+        capture["featureFlag"] = null;
+        AssertRejects(Parse(capture.ToJsonString()), "Field \"featureFlag\" must be a non-empty string");
+    }
+
+    [Fact]
     public void Validator_rejects_a_missing_or_malformed_required_field()
     {
         AssertRejects(Parse("\"not an object\""), "steps.json must be an object");

@@ -55,11 +55,14 @@ into `src/Kebab.Api/wwwroot/` when that folder exists.
 
 ```bash
 dotnet test kebab.sln
+cd web && npm test
 ```
 
 Gates: warnings-as-errors, golden Markdown files, first-offender validator
 messages, the six-status transition matrix, HTTP content-type / zip / role
-gates, and repository parity between the in-memory and Mongo adapters.
+gates, repository parity between the in-memory and Mongo adapters, and a
+frontend check that article bodies drop inline HTML before any tags are
+injected.
 
 ## Configuration
 

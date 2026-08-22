@@ -21,11 +21,11 @@ public sealed class HumanEndpoints(
     public IActionResult Config() => Ok(tenant);
 
     [HttpGet("/api/me")]
-    public IActionResult Me()
+    public async Task<IActionResult> Me()
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         return Ok(HumanMaps.Session(session));
@@ -34,7 +34,7 @@ public sealed class HumanEndpoints(
     [HttpGet("/api/kb/articles")]
     public async Task<IActionResult> ListArticles()
     {
-        var session = RequireSession(anyRole: true);
+        var session = await RequireSession(anyRole: true);
         if (session is IActionResult failure)
         {
             return failure;
@@ -54,7 +54,7 @@ public sealed class HumanEndpoints(
     [HttpGet("/api/kb/articles/{slug}")]
     public async Task<IActionResult> ReadArticle(string slug)
     {
-        var session = RequireSession(anyRole: true);
+        var session = await RequireSession(anyRole: true);
         if (session is IActionResult failure)
         {
             return failure;
@@ -75,7 +75,7 @@ public sealed class HumanEndpoints(
     [HttpGet("/api/reviews")]
     public async Task<IActionResult> ReviewQueue()
     {
-        var session = RequireReviewer();
+        var session = await RequireReviewer();
         if (session is IActionResult failure)
         {
             return failure;
@@ -103,7 +103,7 @@ public sealed class HumanEndpoints(
     [HttpGet("/api/reviews/{articleId}")]
     public async Task<IActionResult> ReviewDetail(string articleId)
     {
-        var session = RequireReviewer();
+        var session = await RequireReviewer();
         if (session is IActionResult failure)
         {
             return failure;
@@ -126,10 +126,23 @@ public sealed class HumanEndpoints(
             HumanMaps.Versions(article)));
     }
 
+    [HttpPut("/api/reviews/{articleId}/assignees")]
+    public async Task<IActionResult> Assign(string articleId, [FromBody] AssigneesBody body)
+    {
+        var session = await RequireReviewer();
+        if (session is not Session actor)
+        {
+            return (IActionResult)session;
+        }
+
+        var assigned = await workflow.Assign(articleId, body.Uids, actor);
+        return assigned.IsOk ? Ok(new { assignees = assigned.Value!.Assignees }) : MapDomain(assigned.Error!);
+    }
+
     [HttpPost("/api/reviews/{articleId}/verdicts")]
     public async Task<IActionResult> Verdict(string articleId, [FromBody] VerdictBody body)
     {
-        var session = RequireReviewer();
+        var session = await RequireReviewer();
         if (session is not Session actor)
         {
             return (IActionResult)session;
@@ -152,7 +165,7 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/articles/{articleId}/reject")]
     public async Task<IActionResult> Reject(string articleId)
     {
-        if (RequireReviewer() is IActionResult failure)
+        if (await RequireReviewer() is IActionResult failure)
         {
             return failure;
         }
@@ -170,7 +183,7 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/articles/{articleId}/resubmit")]
     public async Task<IActionResult> Resubmit(string articleId)
     {
-        if (RequireReviewer() is IActionResult failure)
+        if (await RequireReviewer() is IActionResult failure)
         {
             return failure;
         }
@@ -188,7 +201,7 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/articles/{articleId}/publish")]
     public async Task<IActionResult> Publish(string articleId)
     {
-        if (RequireAdmin() is IActionResult failure)
+        if (await RequireAdmin() is IActionResult failure)
         {
             return failure;
         }
@@ -206,7 +219,7 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/articles/{articleId}/archive")]
     public async Task<IActionResult> Archive(string articleId)
     {
-        if (RequireAdmin() is IActionResult failure)
+        if (await RequireAdmin() is IActionResult failure)
         {
             return failure;
         }
@@ -229,9 +242,9 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/me/bookmarks/{slug}")]
     public async Task<IActionResult> Bookmark(string slug)
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         var bookmark = Domain.Bookmark.Save(session.Uid, slug, RecordService.Now());
@@ -242,9 +255,9 @@ public sealed class HumanEndpoints(
     [HttpDelete("/api/me/bookmarks/{slug}")]
     public async Task<IActionResult> Unbookmark(string slug)
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         var found = (await records.Bookmarks.Find(session.Uid, slug)).Value;
@@ -260,9 +273,9 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/me/subscriptions/{category}")]
     public async Task<IActionResult> Subscribe(string category)
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         await records.Subscriptions.Save(CategorySubscription.Follow(session.Uid, category, RecordService.Now()));
@@ -272,9 +285,9 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/kb/articles/{slug}/feedback")]
     public async Task<IActionResult> Feedback(string slug, [FromBody] FeedbackBody body)
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         var article = (await reader.ReadPublished(slug))?.Article;
@@ -300,9 +313,9 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/kb/requests")]
     public async Task<IActionResult> RequestArticle([FromBody] RequestBody body)
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         await records.Requests.Save(new ArticleRequest
@@ -321,9 +334,9 @@ public sealed class HumanEndpoints(
     [HttpGet("/api/me/inbox")]
     public async Task<IActionResult> Inbox()
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         return Ok(((await records.Inbox.ListInbox(session.Uid)).Value ?? []).Select(HumanMaps.Inbox));
@@ -332,9 +345,9 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/me/inbox/{id}/read")]
     public async Task<IActionResult> MarkInboxRead(string id)
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         var item = (await records.Inbox.FindById(id)).Value;
@@ -351,9 +364,9 @@ public sealed class HumanEndpoints(
     [HttpGet("/api/me/bookmarks")]
     public async Task<IActionResult> ListBookmarks()
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         return Ok(((await records.Bookmarks.ListSaved(session.Uid)).Value ?? [])
@@ -364,9 +377,9 @@ public sealed class HumanEndpoints(
     [HttpGet("/api/me/subscriptions")]
     public async Task<IActionResult> ListSubscriptions()
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         return Ok(((await records.Subscriptions.ListFollowed(session.Uid)).Value ?? [])
@@ -377,9 +390,9 @@ public sealed class HumanEndpoints(
     [HttpDelete("/api/me/subscriptions/{category}")]
     public async Task<IActionResult> Unsubscribe(string category)
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         var found = (await records.Subscriptions.Find(session.Uid, category)).Value;
@@ -395,9 +408,9 @@ public sealed class HumanEndpoints(
     [HttpGet("/api/me/profile")]
     public async Task<IActionResult> Profile()
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         var profile = (await records.Profiles.FindByUid(session.Uid)).Value
@@ -408,9 +421,9 @@ public sealed class HumanEndpoints(
     [HttpPut("/api/me/profile")]
     public async Task<IActionResult> SaveProfile([FromBody] ProfileBody body)
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         var profile = (await records.Profiles.FindByUid(session.Uid)).Value
@@ -427,9 +440,9 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/me/profile/photo")]
     public async Task<IActionResult> SavePhoto()
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         var file = Request.Form.Files.FirstOrDefault();
@@ -468,7 +481,7 @@ public sealed class HumanEndpoints(
     [HttpGet("/api/admin/feedback")]
     public async Task<IActionResult> ListFeedback()
     {
-        var session = RequireAdmin();
+        var session = await RequireAdmin();
         if (session is IActionResult failure)
         {
             return failure;
@@ -480,7 +493,7 @@ public sealed class HumanEndpoints(
     [HttpGet("/api/admin/article-requests")]
     public async Task<IActionResult> ListRequests()
     {
-        var session = RequireAdmin();
+        var session = await RequireAdmin();
         if (session is IActionResult failure)
         {
             return failure;
@@ -492,9 +505,9 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/admin/article-requests/{id}/resolve")]
     public async Task<IActionResult> ResolveRequest(string id, [FromBody] RequestResolveBody body)
     {
-        if (RequireAdmin() is not Session actor)
+        if (await RequireAdmin() is not Session actor)
         {
-            return (IActionResult)RequireAdmin();
+            return (IActionResult)await RequireAdmin();
         }
 
         var item = (await records.Requests.FindById(id)).Value;
@@ -523,7 +536,7 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/admin/article-requests/{id}/redact")]
     public async Task<IActionResult> RedactRequest(string id)
     {
-        if (RequireAdmin() is IActionResult failure)
+        if (await RequireAdmin() is IActionResult failure)
         {
             return failure;
         }
@@ -542,9 +555,9 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/admin/feedback/{id}/resolve")]
     public async Task<IActionResult> ResolveFeedback(string id)
     {
-        if (RequireAdmin() is not Session actor)
+        if (await RequireAdmin() is not Session actor)
         {
-            return (IActionResult)RequireAdmin();
+            return (IActionResult)await RequireAdmin();
         }
 
         var item = (await records.Feedback.FindById(id)).Value;
@@ -561,7 +574,7 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/admin/feedback/{id}/redact")]
     public async Task<IActionResult> RedactFeedback(string id)
     {
-        var session = RequireAdmin();
+        var session = await RequireAdmin();
         if (session is IActionResult failure)
         {
             return failure;
@@ -581,9 +594,9 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/kb/articles/{slug}/helpfulness")]
     public async Task<IActionResult> Helpfulness(string slug, [FromBody] HelpfulnessBody body)
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         var article = (await reader.ReadPublished(slug))?.Article;
@@ -608,9 +621,9 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/kb/articles/{slug}/print")]
     public async Task<IActionResult> Print(string slug)
     {
-        if (RequireSession(true) is not Session session)
+        if (await RequireSession(true) is not Session session)
         {
-            return (IActionResult)RequireSession(true);
+            return (IActionResult)await RequireSession(true);
         }
 
         var article = (await reader.ReadPublished(slug))?.Article;
@@ -637,7 +650,7 @@ public sealed class HumanEndpoints(
         bool reviewer,
         bool overrideGate = false)
     {
-        var session = reviewer ? RequireReviewer() : RequireAdmin();
+        var session = reviewer ? await RequireReviewer() : await RequireAdmin();
         if (session is not Session actor)
         {
             return (IActionResult)session;
@@ -685,9 +698,9 @@ public sealed class HumanEndpoints(
             : string.Concat(parts[0].AsSpan(0, 1), parts[^1].AsSpan(0, 1)).ToUpperInvariant();
     }
 
-    private object RequireSession(bool anyRole)
+    private async Task<object> RequireSession(bool anyRole)
     {
-        var verified = auth.Verify(Request.Headers.Authorization.ToString());
+        var verified = await auth.Verify(Request.Headers.Authorization.ToString());
         if (!verified.IsOk)
         {
             return Status(401, verified.Error!.Message);
@@ -701,9 +714,9 @@ public sealed class HumanEndpoints(
         return verified.Value!;
     }
 
-    private object RequireReviewer()
+    private async Task<object> RequireReviewer()
     {
-        var session = RequireSession(true);
+        var session = await RequireSession(true);
         if (session is Session actor && actor.MayReview())
         {
             return actor;
@@ -712,9 +725,9 @@ public sealed class HumanEndpoints(
         return session is IActionResult result ? result : Status(403, "Forbidden");
     }
 
-    private object RequireAdmin()
+    private async Task<object> RequireAdmin()
     {
-        var session = RequireSession(true);
+        var session = await RequireSession(true);
         if (session is Session actor && actor.Roles.Contains(Role.Admin))
         {
             return actor;
@@ -735,6 +748,7 @@ public sealed class HumanEndpoints(
     private ObjectResult Status(int status, string error) => StatusCode(status, new ErrorBody(error));
 }
 
+public sealed record AssigneesBody(IReadOnlyList<string> Uids);
 public sealed record VerdictBody(string Kind, string? Comment);
 public sealed record RevisionBody(string RevisionId);
 public sealed record FeedbackBody(string Message);

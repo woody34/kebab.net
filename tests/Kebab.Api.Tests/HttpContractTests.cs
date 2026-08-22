@@ -35,8 +35,10 @@ public sealed class HttpContractTests : IClassFixture<KebabWebFactory>
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal("Knowledge Base", body!["appTitle"]!.GetValue<string>());
-        Assert.False(string.IsNullOrEmpty(body["theme"]!["light"]!["accent"]!.GetValue<string>()));
-        Assert.False(string.IsNullOrEmpty(body["theme"]!["dark"]!["accent"]!.GetValue<string>()));
+        Assert.Equal(25, body["theme"]!["light"]!.AsObject().Count);
+        Assert.Equal(25, body["theme"]!["dark"]!.AsObject().Count);
+        Assert.All(body["theme"]!["light"]!.AsObject(), token => Assert.False(string.IsNullOrWhiteSpace(token.Value!.GetValue<string>())));
+        Assert.All(body["theme"]!["dark"]!.AsObject(), token => Assert.False(string.IsNullOrWhiteSpace(token.Value!.GetValue<string>())));
     }
 
     [Fact]

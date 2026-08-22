@@ -139,6 +139,47 @@ public sealed class IngestSurfaceTests : IClassFixture<KebabWebFactory>
     }
 
     [Fact]
+    public async Task A_zip_missing_a_referenced_screenshot_is_refused_and_writes_nothing()
+    {
+        using var zip = new MemoryStream();
+        using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, true))
+        {
+            Write(archive, "steps.json", Encoding.UTF8.GetBytes(Steps("missing-shot")));
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = new ByteArrayContent(zip.ToArray()),
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-ingest-token");
+        var response = await _factory.CreateClient().SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var listed = await Authed("dev-reader").GetAsync("/api/kb/articles/missing-shot");
+        Assert.Equal(HttpStatusCode.NotFound, listed.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_zip_entry_path_collapses_to_its_basename()
+    {
+        using var zip = new MemoryStream();
+        using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, true))
+        {
+            Write(archive, "nested/steps.json", Encoding.UTF8.GetBytes(Steps("path-safe-shot", screenshot: "passwd.png")));
+            Write(archive, "../../etc/passwd.png", [1, 2, 3]);
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = new ByteArrayContent(zip.ToArray()),
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-ingest-token");
+        var response = await _factory.CreateClient().SendAsync(request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
     public async Task A_bare_ingest_token_is_accepted()
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
@@ -203,7 +244,14 @@ public sealed class IngestSurfaceTests : IClassFixture<KebabWebFactory>
         return zip.ToArray();
     }
 
-    private static string Steps(string slug, string runId = "run-1", string overview = "How to file.") =>
+    private HttpClient Authed(string token)
+    {
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    private static string Steps(string slug, string runId = "run-1", string overview = "How to file.", string screenshot = "01-list.png") =>
         $$"""
         {
           "title": "Reporting an Incident",
@@ -214,7 +262,7 @@ public sealed class IngestSurfaceTests : IClassFixture<KebabWebFactory>
           "lastReviewed": "2026-06-25",
           "overview": "{{overview}}",
           "sourceRunId": "{{runId}}",
-          "steps": [{ "label": "Open the list", "screenshotFilename": "01-list.png" }]
+          "steps": [{ "label": "Open the list", "screenshotFilename": "{{screenshot}}" }]
         }
         """;
 

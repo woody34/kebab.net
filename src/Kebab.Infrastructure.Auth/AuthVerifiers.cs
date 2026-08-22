@@ -63,23 +63,23 @@ public sealed class StaticTokenAuthVerifier : IAuthVerifier
         }
     }
 
-    public Result<Session, AuthError> Verify(string bearer)
+    public Task<Result<Session, AuthError>> Verify(string bearer)
     {
         var presented = MachineTokens.Presented(bearer);
         if (string.IsNullOrEmpty(presented))
         {
-            return Result<Session, AuthError>.Err(new AuthError.MissingToken());
+            return Task.FromResult(Result<Session, AuthError>.Err(new AuthError.MissingToken()));
         }
 
         foreach (var (token, session) in _sessions)
         {
             if (MachineTokens.Matches(token, presented))
             {
-                return Result<Session, AuthError>.Ok(session);
+                return Task.FromResult(Result<Session, AuthError>.Ok(session));
             }
         }
 
-        return Result<Session, AuthError>.Err(new AuthError.InvalidToken("Invalid session token"));
+        return Task.FromResult(Result<Session, AuthError>.Err(new AuthError.InvalidToken("Invalid session token")));
     }
 }
 
@@ -112,12 +112,12 @@ public sealed class JwtAuthVerifier : IAuthVerifier
                 $"JWT role map names unknown domain role \"{entry.Value}\""));
     }
 
-    public Result<Session, AuthError> Verify(string bearer)
+    public Task<Result<Session, AuthError>> Verify(string bearer)
     {
         var presented = MachineTokens.Presented(bearer);
         if (string.IsNullOrEmpty(presented))
         {
-            return Result<Session, AuthError>.Err(new AuthError.MissingToken());
+            return Task.FromResult(Result<Session, AuthError>.Err(new AuthError.MissingToken()));
         }
 
         try
@@ -127,7 +127,7 @@ public sealed class JwtAuthVerifier : IAuthVerifier
             var uid = principal.FindFirst("sub")?.Value ?? principal.Identity?.Name;
             if (string.IsNullOrEmpty(uid))
             {
-                return Result<Session, AuthError>.Err(new AuthError.InvalidToken("Token has no subject"));
+                return Task.FromResult(Result<Session, AuthError>.Err(new AuthError.InvalidToken("Token has no subject")));
             }
 
             var name = principal.FindFirst("name")?.Value;
@@ -137,11 +137,11 @@ public sealed class JwtAuthVerifier : IAuthVerifier
                 .OfType<Role>()
                 .Distinct()
                 .ToList();
-            return Result<Session, AuthError>.Ok(new Session(uid, name, roles));
+            return Task.FromResult(Result<Session, AuthError>.Ok(new Session(uid, name, roles)));
         }
         catch (Exception error)
         {
-            return Result<Session, AuthError>.Err(new AuthError.InvalidToken(error.Message));
+            return Task.FromResult(Result<Session, AuthError>.Err(new AuthError.InvalidToken(error.Message)));
         }
     }
 

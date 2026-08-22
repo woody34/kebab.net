@@ -90,8 +90,8 @@ public static class ArticleRequestStatuses
 public sealed class ArticleRequest
 {
     public required string Id { get; init; }
-    public required string Topic { get; init; }
-    public required string Query { get; init; }
+    public required string Topic { get; set; }
+    public required string Query { get; set; }
     public string? Context { get; set; }
     public required string Uid { get; init; }
     public string? Name { get; init; }
@@ -132,6 +132,8 @@ public sealed class ArticleRequest
 
     public void Redact(string at)
     {
+        Topic = string.Empty;
+        Query = string.Empty;
         Context = null;
         RedactedAt = at;
     }

@@ -45,7 +45,10 @@ interface PublishedArticle {
       @if (error()) {
         <p class="error">{{ error() }}</p>
       } @else if (detail()) {
-        <p><a routerLink="/">← Knowledge base</a></p>
+        <nav class="lede">
+          <a routerLink="/">Knowledge base</a>
+          <span> / {{ detail()!.category }} / {{ detail()!.title }}</span>
+        </nav>
         <header>
           <div class="chips">
             <span class="chip">{{ documentId() }}</span>

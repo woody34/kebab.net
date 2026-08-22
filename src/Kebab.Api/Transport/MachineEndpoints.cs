@@ -13,7 +13,8 @@ namespace Kebab.Api;
 public sealed class MachineEndpoints(
     IngestService ingest,
     VerificationService verification,
-    IConfiguration configuration) : ControllerBase
+    IConfiguration configuration,
+    Registries registries) : ControllerBase
 {
     [HttpGet("/api/health")]
     public IActionResult Health() => Ok(new { status = "ok" });
@@ -92,14 +93,18 @@ public sealed class MachineEndpoints(
         ArticleStepsJson capture;
         try
         {
-            capture = StepsValidator.Validate(steps);
+            capture = StepsValidator.Validate(steps, registries);
         }
         catch (StepsValidationError error)
         {
             return Status(400, error.ErrorMessage);
         }
 
-        var outcome = await ingest.Ingest(new IngestRequest(capture, assets));
+        var outcome = await ingest.Ingest(new IngestRequest(
+            capture,
+            assets,
+            RequireReferencedAssets: contentType.Contains("zip", StringComparison.OrdinalIgnoreCase)
+                || contentType.Contains("multipart/form-data", StringComparison.OrdinalIgnoreCase)));
         if (!outcome.IsOk)
         {
             return MapIngest(outcome.Error!);
