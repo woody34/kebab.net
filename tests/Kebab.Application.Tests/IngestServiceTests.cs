@@ -60,7 +60,7 @@ public sealed class IngestServiceTests
             }
             """).RootElement.Clone());
 
-        var outcome = await service.Ingest(new IngestRequest(steps, new Dictionary<string, byte[]>()));
+        var outcome = await service.Ingest(new IngestRequest(steps, new Dictionary<string, byte[]> { ["other.png"] = [1] }));
         Assert.IsType<IngestError.AssetsMissing>(outcome.Error);
         Assert.Null((await articles.FindBySlug("missing-assets")).Value);
     }

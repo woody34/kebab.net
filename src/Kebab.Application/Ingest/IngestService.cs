@@ -39,12 +39,17 @@ public sealed class IngestService(
 
     public async Task<Result<IngestOutcome, IngestError>> Ingest(IngestRequest request)
     {
-        var missing = ReferencedMedia(request.Steps)
-            .Where(filename => !request.Assets.ContainsKey(filename))
-            .ToList();
-        if (missing.Count > 0)
+        if (request.Assets.Count > 0)
         {
-            return Result<IngestOutcome, IngestError>.Err(new IngestError.AssetsMissing(missing));
+            var missing = ReferencedMedia(request.Steps)
+                .Concat(ReferencedPayloads(request.Steps))
+                .Where(filename => !request.Assets.ContainsKey(filename))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            if (missing.Count > 0)
+            {
+                return Result<IngestOutcome, IngestError>.Err(new IngestError.AssetsMissing(missing));
+            }
         }
 
         var hashes = request.Assets.ToDictionary(
@@ -429,6 +434,12 @@ public sealed class IngestService(
 
         return names;
     }
+
+    public static IReadOnlyList<string> ReferencedPayloads(ArticleStepsJson steps) =>
+        steps.Steps
+            .SelectMany(step => step.Notifications ?? [])
+            .Select(note => note.PayloadFilename)
+            .ToList();
 
     private static List<RevisionNotification> RevisionNotifications(ArticleStepsJson steps)
     {

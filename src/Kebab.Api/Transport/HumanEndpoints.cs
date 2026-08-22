@@ -147,6 +147,11 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/articles/{articleId}/reject")]
     public async Task<IActionResult> Reject(string articleId)
     {
+        if (RequireReviewer() is IActionResult failure)
+        {
+            return failure;
+        }
+
         var article = (await articles.FindById(articleId)).Value;
         var review = article is null ? null : (await reviews.FindOpenByArticle(article.Id, article)).Value;
         if (article is null || review is null)
@@ -160,6 +165,11 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/articles/{articleId}/resubmit")]
     public async Task<IActionResult> Resubmit(string articleId)
     {
+        if (RequireReviewer() is IActionResult failure)
+        {
+            return failure;
+        }
+
         var article = (await articles.FindById(articleId)).Value;
         var review = article is null ? null : (await reviews.FindByArticleId(articleId)).Value;
         if (article is null || review is null)
@@ -173,6 +183,11 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/articles/{articleId}/publish")]
     public async Task<IActionResult> Publish(string articleId)
     {
+        if (RequireAdmin() is IActionResult failure)
+        {
+            return failure;
+        }
+
         var article = (await articles.FindById(articleId)).Value;
         var review = article is null ? null : (await reviews.FindByArticleId(articleId)).Value;
         if (article is null || review is null)
@@ -186,6 +201,11 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/articles/{articleId}/archive")]
     public async Task<IActionResult> Archive(string articleId)
     {
+        if (RequireAdmin() is IActionResult failure)
+        {
+            return failure;
+        }
+
         var article = (await articles.FindById(articleId)).Value;
         if (article?.PublishedRevision() is { } live)
         {

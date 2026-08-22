@@ -53,14 +53,14 @@ public sealed class HttpContractTests : IClassFixture<KebabWebFactory>
     [Fact]
     public async Task Ingest_creates_an_article_from_bare_json()
     {
-        using var request = JsonCapture();
+        using var request = JsonCapture("reporting-from-json");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-ingest-token");
         var response = await _client.SendAsync(request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonObject>();
         Assert.True(body!["created"]!.GetValue<bool>());
         Assert.False(body["deduped"]!.GetValue<bool>());
-        Assert.Equal("reporting-an-incident", body["slug"]!.GetValue<string>());
+        Assert.Equal("reporting-from-json", body["slug"]!.GetValue<string>());
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public sealed class HttpContractTests : IClassFixture<KebabWebFactory>
         using var zip = new MemoryStream();
         using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, true))
         {
-            WriteEntry(archive, "nested/steps.json", Encoding.UTF8.GetBytes(ValidJson()));
+            WriteEntry(archive, "nested/steps.json", Encoding.UTF8.GetBytes(ValidJson("reporting-from-zip")));
             WriteEntry(archive, "01-list.png", [1, 2, 3]);
         }
 
@@ -196,21 +196,21 @@ public sealed class HttpContractTests : IClassFixture<KebabWebFactory>
         return client;
     }
 
-    private static HttpRequestMessage JsonCapture()
+    private static HttpRequestMessage JsonCapture(string slug = "reporting-an-incident")
     {
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
         {
-            Content = new StringContent(ValidJson(), Encoding.UTF8, "application/json"),
+            Content = new StringContent(ValidJson(slug), Encoding.UTF8, "application/json"),
         };
         return request;
     }
 
-    private static string ValidJson() =>
-        """
+    private static string ValidJson(string slug = "reporting-an-incident") =>
+        $$"""
         {
           "title": "Reporting an Incident",
           "audience": "Facility staff",
-          "slug": "reporting-an-incident",
+          "slug": "{{slug}}",
           "category": "incident-reporting",
           "version": "1.0",
           "lastReviewed": "2026-06-25",
