@@ -1,4 +1,5 @@
 using Kebab.Domain;
+using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver;
 
 namespace Kebab.Infrastructure.Mongo;
@@ -187,14 +188,8 @@ public sealed class MongoVerificationRepository : IVerificationRepository
 {
     private readonly IMongoCollection<VerificationDocument> _collection;
 
-    public MongoVerificationRepository(IMongoDatabase database)
-    {
+    public MongoVerificationRepository(IMongoDatabase database) =>
         _collection = database.GetCollection<VerificationDocument>("verifications");
-        _collection.Indexes.CreateOne(
-            new CreateIndexModel<VerificationDocument>(
-                Builders<VerificationDocument>.IndexKeys.Ascending(document => document.Slug),
-                new CreateIndexOptions { Unique = true }));
-    }
 
     public async Task<Result<VerificationEntry, PortError>> Record(VerificationEntry entry)
     {
@@ -303,6 +298,7 @@ public sealed class VerdictDocument
 
 public sealed class VerificationDocument
 {
+    [BsonId]
     public string Slug { get; set; } = "";
     public string Outcome { get; set; } = "";
     public string? RunId { get; set; }
