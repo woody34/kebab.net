@@ -21,8 +21,9 @@ public sealed class EventPublicationTests
         var outcome = await service.Ingest(new IngestRequest(steps, new Dictionary<string, byte[]> { ["01.png"] = [1] }));
         Assert.True(outcome.IsOk);
         Assert.Contains(events.Published(), item => item.Type == DomainEventTypes.RevisionIngested);
-        Assert.Contains(events.Published(), item => item.Type == DomainEventTypes.SubmittedForReview);
+        Assert.DoesNotContain(events.Published(), item => item.Type == DomainEventTypes.SubmittedForReview);
         Assert.All(events.Published(), item => Assert.Equal(DomainEvent.ContractVersion, item.Version));
+        Assert.All(events.Published(), item => Assert.Equal(DomainEvent.ArticleAggregate, item.AggregateType));
     }
 
     [Fact]
@@ -78,7 +79,7 @@ public sealed class EventPublicationTests
         Assert.Equal(1, recorded.Value);
         var published = Assert.Single(events.Published());
         Assert.Equal(DomainEventTypes.VerificationReported, published.Type);
-        Assert.Equal("failed", published.Payload["outcome"]);
+        Assert.Equal("failed", Assert.IsType<VerificationReportedPayload>(published.Payload).Outcome);
     }
 
     private static ArticleStepsJson Capture(string slug, string runId, string overview) =>

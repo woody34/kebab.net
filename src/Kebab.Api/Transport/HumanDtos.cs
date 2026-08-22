@@ -32,7 +32,10 @@ public sealed record PublishedArticleDto(
     VerificationDto? Verification,
     bool Stale,
     ReleaseChangesDto? ReleaseChanges,
-    IReadOnlyList<PublishedVersionDto> VersionHistory);
+    IReadOnlyList<PublishedVersionDto> VersionHistory,
+    BylineDto? Byline);
+
+public sealed record BylineDto(string Name, string? Title, string? PhotoUrl, string Initials);
 
 public sealed record ReleaseChangesDto(
     string? PreviousVersion,
@@ -92,7 +95,8 @@ public sealed record ReviewDetailDto(
     string? PublishedBody,
     string? ProposedBody,
     ReviewDto? Review,
-    IReadOnlyList<AuditDto> Audit);
+    IReadOnlyList<AuditDto> Audit,
+    IReadOnlyList<PublishedVersionDto> Versions);
 
 public sealed record SessionDto(string Uid, string? Name, IReadOnlyList<string> Roles);
 
@@ -103,7 +107,12 @@ public sealed record ProfileDto(
     string? Credentials,
     string? Bio,
     string? PhotoKey,
+    string? PhotoUrl,
     bool DisplayConsent);
+
+public sealed record BookmarkDto(string Slug);
+
+public sealed record SubscriptionDto(string Category);
 
 public sealed record InboxItemDto(
     string Id,
@@ -119,13 +128,15 @@ public sealed record FeedbackItemDto(
     string ArticleSlug,
     string Body,
     string CreatedAt,
-    string? RedactedAt);
+    string? RedactedAt,
+    string? ResolvedAt);
 
 public sealed record ArticleRequestDto(
     string Id,
     string Title,
     string Reason,
-    string Status);
+    string Status,
+    string? RedactedAt);
 
 public static class HumanMaps
 {
@@ -142,7 +153,8 @@ public static class HumanMaps
 
     public static PublishedArticleDto Published(
         Article article,
-        VerificationEntry? verification)
+        VerificationEntry? verification,
+        BylineDto? byline = null)
     {
         var live = article.PublishedRevision()!;
         var status = verification is null
@@ -165,7 +177,8 @@ public static class HumanMaps
             verification?.Outcome == VerificationOutcome.Failed,
             MapChanges(ReleaseChangeSet.Derive(article)),
             VersionHistory.Derive(article).Select(version =>
-                new PublishedVersionDto(version.Version, version.PublishedAt, version.Current)).ToList());
+                new PublishedVersionDto(version.Version, version.PublishedAt, version.Current)).ToList(),
+            byline);
     }
 
     public static ReviewQueueItemDto QueueItem(Article article, ArticleStatus status)
@@ -223,7 +236,7 @@ public static class HumanMaps
     public static SessionDto Session(Session session) =>
         new(session.Uid, session.Name, session.Roles.Select(role => role.Label()).ToList());
 
-    public static ProfileDto Profile(UserProfile profile) =>
+    public static ProfileDto Profile(UserProfile profile, string? photoUrl = null) =>
         new(
             profile.Uid,
             profile.DisplayName,
@@ -231,7 +244,12 @@ public static class HumanMaps
             profile.Credentials,
             profile.Bio,
             profile.PhotoKey,
+            photoUrl,
             profile.DisplayConsent);
+
+    public static IReadOnlyList<PublishedVersionDto> Versions(Article article) =>
+        VersionHistory.Derive(article).Select(version =>
+            new PublishedVersionDto(version.Version, version.PublishedAt, version.Current)).ToList();
 
     public static InboxItemDto Inbox(InboxNotification notification) =>
         new(
@@ -244,10 +262,10 @@ public static class HumanMaps
             notification.CreatedAt);
 
     public static FeedbackItemDto Feedback(ArticleFeedback feedback) =>
-        new(feedback.Id, feedback.Slug, feedback.Message, feedback.CreatedAt, feedback.RedactedAt);
+        new(feedback.Id, feedback.Slug, feedback.Message, feedback.CreatedAt, feedback.RedactedAt, feedback.ResolvedAt);
 
     public static ArticleRequestDto Request(ArticleRequest request) =>
-        new(request.Id, request.Topic, request.Query, request.Status.Label());
+        new(request.Id, request.Topic, request.Query, request.Status.Label(), request.RedactedAt);
 
     private static ReleaseChangesDto? MapChanges(ReleaseChanges? changes) =>
         changes is null

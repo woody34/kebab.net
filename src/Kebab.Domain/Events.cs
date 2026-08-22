@@ -1,39 +1,47 @@
 namespace Kebab.Domain;
 
-/// <summary>
-/// Who caused a published fact. Roles stay off the bus.
-/// </summary>
 public sealed record EventActor(string Uid, string? Name);
 
 /// <summary>
-/// Versioned envelope published at domain seams. Consumers are idempotent on event id.
-/// Assets travel as a claim check in <see cref="Payload"/>, never as bytes.
+/// Versioned envelope published at domain seams. The JSON shape — not these
+/// types — is the third-party contract. Consumers are idempotent on event id.
+/// Assets travel as a claim check, never as bytes.
 /// </summary>
 public sealed record DomainEvent(
     string EventId,
-    string Type,
     int Version,
+    string AggregateType,
     string AggregateId,
+    ulong Sequence,
     string OccurredAt,
     EventActor? Actor,
-    IReadOnlyDictionary<string, string> Payload)
+    string Type,
+    object Payload)
 {
     public const int ContractVersion = 1;
+    public const string ArticleAggregate = "article";
+    public const string VerificationAggregate = "verification";
 
     public static DomainEvent Record(
         string type,
+        string aggregateType,
         string aggregateId,
         string occurredAt,
         EventActor? actor,
-        IReadOnlyDictionary<string, string>? payload = null) =>
+        object payload,
+        ulong sequence = 0) =>
         new(
             Guid.NewGuid().ToString(),
-            type,
             ContractVersion,
+            aggregateType,
             aggregateId,
+            sequence,
             occurredAt,
             actor,
-            payload ?? new Dictionary<string, string>());
+            type,
+            payload);
+
+    public DomainEvent WithSequence(ulong sequence) => this with { Sequence = sequence };
 }
 
 public static class DomainEventTypes
@@ -48,6 +56,59 @@ public static class DomainEventTypes
     public const string VerdictRecorded = "review.verdict-recorded";
     public const string VerificationReported = "verification.reported";
 }
+
+public sealed record AssetClaim(string Key, string Sha256, string ContentType);
+
+public sealed record StatusChangedPayload(
+    string RevisionId,
+    string? FromStatus,
+    string ToStatus,
+    string? Version,
+    string? PublishedRevisionId);
+
+public sealed record PublishedNotification(
+    uint StepIndex,
+    string Channel,
+    string? TemplateId,
+    string? Subject,
+    string RecipientRole,
+    string PayloadFilename,
+    string? PreviewHtml,
+    string? TemplateVersion);
+
+public sealed record PublishedStandard(
+    string Reference,
+    string Claim,
+    string? Note,
+    uint? StepIndex);
+
+public sealed record RevisionIngestedPayload(
+    string Slug,
+    string Category,
+    string Title,
+    string RevisionId,
+    string Body,
+    string? SourceRunId,
+    string? FeatureFlag,
+    IReadOnlyList<string> Tags,
+    IReadOnlyList<string> RelatedSlugs,
+    IReadOnlyList<AssetClaim> Assets,
+    IReadOnlyList<PublishedNotification> Notifications,
+    IReadOnlyList<PublishedStandard> Standards,
+    string CreatedAt,
+    string CreatedBy);
+
+public sealed record VerdictRecordedPayload(
+    string ReviewId,
+    string RevisionId,
+    string Kind,
+    string? Comment);
+
+public sealed record VerificationReportedPayload(
+    string Slug,
+    string Outcome,
+    string? RunId,
+    string ReportedAt);
 
 public interface IEventPublisher
 {

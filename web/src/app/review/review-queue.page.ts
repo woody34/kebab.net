@@ -1,7 +1,7 @@
-import { CommonModule } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { SessionStore } from '../session';
+import { CommonModule } from "@angular/common";
+import { Component, inject, signal } from "@angular/core";
+import { RouterLink } from "@angular/router";
+import { SessionStore } from "../session";
 
 interface ReviewQueueItem {
   articleId: string;
@@ -19,7 +19,7 @@ interface ReviewQueue {
 }
 
 @Component({
-  selector: 'kb-review-queue',
+  selector: "kb-review-queue",
   standalone: true,
   imports: [CommonModule, RouterLink],
   template: `
@@ -27,7 +27,9 @@ interface ReviewQueue {
       <header class="page-head">
         <div>
           <h1>Review queue</h1>
-          <p class="lede">In review, approved drafts, and articles that need re-verification.</p>
+          <p class="lede">
+            In review, approved drafts, and articles that need re-verification.
+          </p>
         </div>
         @if (session.mayAdmin()) {
           <button type="button" (click)="publishAll()">Publish all</button>
@@ -59,7 +61,11 @@ interface ReviewQueue {
 })
 export class ReviewQueuePage {
   readonly session = inject(SessionStore);
-  readonly queue = signal<ReviewQueue>({ inReview: [], awaitingPublish: [], needsReverification: [] });
+  readonly queue = signal<ReviewQueue>({
+    inReview: [],
+    awaitingPublish: [],
+    needsReverification: [],
+  });
   readonly error = signal<string | null>(null);
   readonly message = signal<string | null>(null);
 
@@ -70,9 +76,9 @@ export class ReviewQueuePage {
   groups(): { title: string; items: ReviewQueueItem[] }[] {
     const queue = this.queue();
     return [
-      { title: 'In review', items: queue.inReview },
-      { title: 'Approved awaiting publish', items: queue.awaitingPublish },
-      { title: 'Needs re-verification', items: queue.needsReverification },
+      { title: "In review", items: queue.inReview },
+      { title: "Approved awaiting publish", items: queue.awaitingPublish },
+      { title: "Needs re-verification", items: queue.needsReverification },
     ];
   }
 
@@ -80,7 +86,7 @@ export class ReviewQueuePage {
     let published = 0;
     for (const item of this.queue().awaitingPublish) {
       const response = await fetch(`/api/articles/${item.articleId}/publish`, {
-        method: 'POST',
+        method: "POST",
         headers: this.session.headers(),
       });
       if (response.ok) published += 1;
@@ -90,9 +96,11 @@ export class ReviewQueuePage {
   }
 
   private async load(): Promise<void> {
-    const response = await fetch('/api/reviews', { headers: this.session.headers() });
+    const response = await fetch("/api/reviews", {
+      headers: this.session.headers(),
+    });
     if (!response.ok) {
-      this.error.set('Review queue is restricted to reviewers and admins.');
+      this.error.set("Review queue is restricted to reviewers and admins.");
       return;
     }
     this.queue.set(await response.json());

@@ -1,5 +1,5 @@
-import { Injectable, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { Injectable, signal } from "@angular/core";
+import { HttpClient } from "@angular/common/http";
 
 export interface ThemeTokens {
   bg: string;
@@ -37,24 +37,24 @@ export interface TenantConfig {
   theme: { light: ThemeTokens; dark: ThemeTokens };
 }
 
-@Injectable({ providedIn: 'root' })
+@Injectable({ providedIn: "root" })
 export class TenantStore {
   readonly config = signal<TenantConfig | null>(null);
-  readonly mode = signal<'light' | 'dark' | 'system'>('system');
+  readonly mode = signal<"light" | "dark" | "system">("system");
 
   constructor(private readonly http: HttpClient) {
-    this.http.get<TenantConfig>('/config.json').subscribe((config) => {
+    this.http.get<TenantConfig>("/config.json").subscribe((config) => {
       this.config.set(config);
       this.apply();
     });
   }
 
-  choose(mode: 'light' | 'dark' | 'system'): void {
+  choose(mode: "light" | "dark" | "system"): void {
     this.mode.set(mode);
     this.apply();
   }
 
-  setTheme(mode: 'light' | 'dark' | 'system'): void {
+  setTheme(mode: "light" | "dark" | "system"): void {
     this.choose(mode);
   }
 
@@ -63,38 +63,40 @@ export class TenantStore {
     if (!config) {
       return;
     }
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const prefersDark = window.matchMedia(
+      "(prefers-color-scheme: dark)",
+    ).matches;
     const palette =
-      this.mode() === 'dark' || (this.mode() === 'system' && prefersDark)
+      this.mode() === "dark" || (this.mode() === "system" && prefersDark)
         ? config.theme.dark
         : config.theme.light;
     const root = document.documentElement;
     const entries: [string, string][] = [
-      ['--kb-bg', palette.bg],
-      ['--kb-card', palette.card],
-      ['--kb-line', palette.line],
-      ['--kb-line-soft', palette.lineSoft],
-      ['--kb-line-strong', palette.lineStrong],
-      ['--kb-ink', palette.ink],
-      ['--kb-body', palette.body],
-      ['--kb-ink2', palette.ink2],
-      ['--kb-muted', palette.muted],
-      ['--kb-accent', palette.accent],
-      ['--kb-accent-ink', palette.accentInk],
-      ['--kb-accent-hover', palette.accentHover],
-      ['--kb-link', palette.link],
-      ['--kb-tint', palette.tint],
-      ['--kb-hover', palette.hover],
-      ['--kb-stripe-a', palette.stripeA],
-      ['--kb-stripe-b', palette.stripeB],
-      ['--kb-stripe-c', palette.stripeC],
-      ['--kb-stripe-d', palette.stripeD],
-      ['--kb-chip-review-ink', palette.chipReviewInk],
-      ['--kb-amber', palette.amber],
-      ['--kb-magenta', palette.magenta],
-      ['--kb-overlay', palette.overlay],
-      ['--kb-chrome', palette.chrome],
-      ['--kb-chrome-ink', palette.chromeInk],
+      ["--kb-bg", palette.bg],
+      ["--kb-card", palette.card],
+      ["--kb-line", palette.line],
+      ["--kb-line-soft", palette.lineSoft],
+      ["--kb-line-strong", palette.lineStrong],
+      ["--kb-ink", palette.ink],
+      ["--kb-body", palette.body],
+      ["--kb-ink2", palette.ink2],
+      ["--kb-muted", palette.muted],
+      ["--kb-accent", palette.accent],
+      ["--kb-accent-ink", palette.accentInk],
+      ["--kb-accent-hover", palette.accentHover],
+      ["--kb-link", palette.link],
+      ["--kb-tint", palette.tint],
+      ["--kb-hover", palette.hover],
+      ["--kb-stripe-a", palette.stripeA],
+      ["--kb-stripe-b", palette.stripeB],
+      ["--kb-stripe-c", palette.stripeC],
+      ["--kb-stripe-d", palette.stripeD],
+      ["--kb-chip-review-ink", palette.chipReviewInk],
+      ["--kb-amber", palette.amber],
+      ["--kb-magenta", palette.magenta],
+      ["--kb-overlay", palette.overlay],
+      ["--kb-chrome", palette.chrome],
+      ["--kb-chrome-ink", palette.chromeInk],
     ];
     for (const [name, value] of entries) {
       root.style.setProperty(name, value);

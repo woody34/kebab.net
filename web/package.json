@@ -6,7 +6,8 @@
     "start": "ng serve --proxy-config proxy.conf.json",
     "build": "ng build",
     "test": "ng test --watch=false",
-    "lint": "ng lint"
+    "lint": "eslint src --max-warnings=0",
+    "format": "prettier --check src"
   },
   "dependencies": {
     "@angular/common": "^19.2.0",
@@ -23,7 +24,10 @@
     "@angular/build": "^19.2.0",
     "@angular/cli": "^19.2.0",
     "@angular/compiler-cli": "^19.2.0",
+    "@eslint/js": "^9.24.0",
+    "eslint": "^9.24.0",
     "prettier": "^3.5.3",
-    "typescript": "~5.8.2"
+    "typescript": "~5.8.2",
+    "typescript-eslint": "^8.29.0"
   }
 }

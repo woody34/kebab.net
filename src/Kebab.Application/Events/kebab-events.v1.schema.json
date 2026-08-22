@@ -1,0 +1,251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kebab.invalid/schemas/kebab-events.v1.schema.json",
+  "title": "Kebab domain event, contract version 1",
+  "description": "One durable fact kebab publishes. Consumers in any language project these into their own persistence. Events for one aggregate arrive on one subject (kebab.events.article.<articleId> or kebab.events.verification.<slug>, with any dot in the identifier escaped to ~) and carry a per-aggregate 0-based sequence.",
+  "type": "object",
+  "required": [
+    "eventId",
+    "version",
+    "aggregateType",
+    "aggregateId",
+    "sequence",
+    "occurredAt",
+    "actor",
+    "type",
+    "payload"
+  ],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "version": { "type": "integer", "const": 1 },
+    "aggregateType": { "enum": ["article", "verification"] },
+    "aggregateId": { "type": "string", "minLength": 1 },
+    "sequence": { "type": "integer", "minimum": 0 },
+    "occurredAt": { "type": "string" },
+    "actor": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["uid", "name"],
+          "properties": {
+            "uid": { "type": "string" },
+            "name": { "type": ["string", "null"] }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "type": {
+      "enum": [
+        "article.revision-ingested",
+        "article.submitted-for-review",
+        "article.approved",
+        "article.rejected",
+        "article.published",
+        "article.archived",
+        "article.superseded",
+        "review.verdict-recorded",
+        "verification.reported"
+      ]
+    },
+    "payload": { "type": "object" }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "article.revision-ingested" } } },
+      "then": {
+        "properties": {
+          "aggregateType": { "const": "article" },
+          "payload": { "$ref": "#/$defs/revisionIngested" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "enum": [
+              "article.submitted-for-review",
+              "article.approved",
+              "article.rejected",
+              "article.published",
+              "article.archived",
+              "article.superseded"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "aggregateType": { "const": "article" },
+          "payload": { "$ref": "#/$defs/statusChanged" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "review.verdict-recorded" } } },
+      "then": {
+        "properties": {
+          "aggregateType": { "const": "article" },
+          "payload": { "$ref": "#/$defs/verdictRecorded" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "verification.reported" } } },
+      "then": {
+        "properties": {
+          "aggregateType": { "const": "verification" },
+          "payload": { "$ref": "#/$defs/verificationReported" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "articleStatus": {
+      "enum": [
+        "In Review",
+        "Approved",
+        "Published",
+        "Rejected",
+        "Archived",
+        "Superseded"
+      ]
+    },
+    "assetClaim": {
+      "description": "A stored asset named rather than carried. Bytes never ride the bus.",
+      "type": "object",
+      "required": ["key", "sha256", "contentType"],
+      "properties": {
+        "key": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "contentType": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "notificationRecord": {
+      "description": "A notification the capture observed. The captured payload itself is internal to kebab and is never published.",
+      "type": "object",
+      "required": [
+        "stepIndex",
+        "channel",
+        "templateId",
+        "subject",
+        "recipientRole",
+        "payloadFilename",
+        "previewHtml",
+        "templateVersion"
+      ],
+      "properties": {
+        "stepIndex": { "type": "integer", "minimum": 1 },
+        "channel": { "enum": ["Email", "Sms", "Slack"] },
+        "templateId": { "type": ["string", "null"] },
+        "subject": { "type": ["string", "null"] },
+        "recipientRole": { "type": "string" },
+        "payloadFilename": { "type": "string" },
+        "previewHtml": { "type": ["string", "null"] },
+        "templateVersion": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "standardsCitation": {
+      "type": "object",
+      "required": ["reference", "claim", "note", "stepIndex"],
+      "properties": {
+        "reference": { "type": "string" },
+        "claim": { "enum": ["Supports", "Enables", "provides-evidence-for"] },
+        "note": { "type": ["string", "null"] },
+        "stepIndex": { "type": ["integer", "null"], "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "revisionIngested": {
+      "description": "A capture became a new immutable revision, landing in the review queue. This is the whole of an ingest: it stands for the revision and for the single Submitted For Review audit entry the aggregate recorded, so no article.submitted-for-review accompanies it.",
+      "type": "object",
+      "required": [
+        "slug",
+        "category",
+        "title",
+        "revisionId",
+        "body",
+        "sourceRunId",
+        "featureFlag",
+        "tags",
+        "relatedSlugs",
+        "assets",
+        "notifications",
+        "standards",
+        "createdAt",
+        "createdBy"
+      ],
+      "properties": {
+        "slug": { "type": "string" },
+        "category": { "type": "string" },
+        "title": { "type": "string" },
+        "revisionId": { "type": "string" },
+        "body": { "type": "string" },
+        "sourceRunId": { "type": ["string", "null"] },
+        "featureFlag": { "type": ["string", "null"] },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "relatedSlugs": { "type": "array", "items": { "type": "string" } },
+        "assets": { "type": "array", "items": { "$ref": "#/$defs/assetClaim" } },
+        "notifications": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/notificationRecord" }
+        },
+        "standards": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/standardsCitation" }
+        },
+        "createdAt": { "type": "string" },
+        "createdBy": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "statusChanged": {
+      "description": "A revision moved to a new lifecycle status. fromStatus is null only for a first landing; version is set by a publish and kept thereafter; publishedRevisionId is the article's live pointer after the move.",
+      "type": "object",
+      "required": [
+        "revisionId",
+        "fromStatus",
+        "toStatus",
+        "version",
+        "publishedRevisionId"
+      ],
+      "properties": {
+        "revisionId": { "type": "string" },
+        "fromStatus": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/articleStatus" }]
+        },
+        "toStatus": { "$ref": "#/$defs/articleStatus" },
+        "version": { "type": ["string", "null"] },
+        "publishedRevisionId": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "verdictRecorded": {
+      "type": "object",
+      "required": ["reviewId", "revisionId", "kind", "comment"],
+      "properties": {
+        "reviewId": { "type": "string" },
+        "revisionId": { "type": "string" },
+        "kind": { "enum": ["Approve", "Request Changes", "Comment"] },
+        "comment": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "verificationReported": {
+      "type": "object",
+      "required": ["slug", "outcome", "runId", "reportedAt"],
+      "properties": {
+        "slug": { "type": "string" },
+        "outcome": { "enum": ["passed", "failed", "skipped"] },
+        "runId": { "type": ["string", "null"] },
+        "reportedAt": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -32,60 +32,83 @@ public sealed class EventAnnouncer(IEventPublisher publisher)
     public static DomainEvent StatusChanged(
         string type,
         Article article,
-        AuditEntry entry) =>
-        DomainEvent.Record(
+        AuditEntry entry)
+    {
+        var revision = article.Revision(entry.RevisionId);
+        return DomainEvent.Record(
             type,
+            DomainEvent.ArticleAggregate,
             article.Id,
             entry.CreatedAt,
             new EventActor(entry.CreatedBy, entry.CreatedByName),
-            new Dictionary<string, string>
-            {
-                ["revisionId"] = entry.RevisionId,
-                ["slug"] = article.Slug,
-                ["from"] = entry.FromStatus?.Label() ?? "",
-                ["to"] = entry.ToStatus.Label(),
-            });
+            new StatusChangedPayload(
+                entry.RevisionId,
+                entry.FromStatus?.Label(),
+                entry.ToStatus.Label(),
+                revision?.Version,
+                article.PublishedRevisionId));
+    }
 
-    public static DomainEvent Ingested(Article article, ArticleRevision revision, string at) =>
+    public static DomainEvent Ingested(
+        Article article,
+        ArticleRevision revision,
+        IReadOnlyDictionary<string, string> hashes,
+        string at) =>
         DomainEvent.Record(
             DomainEventTypes.RevisionIngested,
+            DomainEvent.ArticleAggregate,
             article.Id,
             at,
             new EventActor(revision.CreatedBy, "Docs pipeline"),
-            new Dictionary<string, string>
-            {
-                ["revisionId"] = revision.Id,
-                ["slug"] = article.Slug,
-                ["category"] = article.Category,
-                ["title"] = article.Title,
-                ["assets"] = string.Join(",", revision.AssetKeys),
-            });
+            new RevisionIngestedPayload(
+                article.Slug,
+                article.Category,
+                article.Title,
+                revision.Id,
+                revision.Body,
+                revision.SourceRunId,
+                revision.FeatureFlag,
+                revision.Tags,
+                revision.RelatedSlugs,
+                revision.AssetKeys.Select(key => new AssetClaim(
+                    key,
+                    HashFor(key, hashes),
+                    ContentTypeFor(key))).ToList(),
+                revision.Notifications.Select(PublishedNotificationFor).ToList(),
+                revision.Standards.Select(PublishedStandardFor).ToList(),
+                revision.CreatedAt,
+                revision.CreatedBy));
 
     public static DomainEvent Verdict(Article article, Review review, Verdict verdict) =>
         DomainEvent.Record(
             DomainEventTypes.VerdictRecorded,
+            DomainEvent.ArticleAggregate,
             article.Id,
             verdict.CreatedAt,
             new EventActor(verdict.Actor.Uid, verdict.Actor.Name),
-            new Dictionary<string, string>
-            {
-                ["reviewId"] = review.Id,
-                ["revisionId"] = verdict.RevisionId,
-                ["kind"] = verdict.Kind.ToString(),
-            });
+            new VerdictRecordedPayload(
+                review.Id,
+                verdict.RevisionId,
+                verdict.Kind switch
+                {
+                    VerdictType.Approve => "Approve",
+                    VerdictType.RequestChanges => "Request Changes",
+                    _ => "Comment",
+                },
+                verdict.Comment));
 
     public static DomainEvent Verification(VerificationEntry entry) =>
         DomainEvent.Record(
             DomainEventTypes.VerificationReported,
+            DomainEvent.VerificationAggregate,
             entry.Slug,
             entry.ReportedAt,
             null,
-            new Dictionary<string, string>
-            {
-                ["slug"] = entry.Slug,
-                ["outcome"] = entry.Outcome.Label(),
-                ["runId"] = entry.RunId ?? "",
-            });
+            new VerificationReportedPayload(
+                entry.Slug,
+                entry.Outcome.Label(),
+                entry.RunId,
+                entry.ReportedAt));
 
     public static string TypeFor(ArticleStatus status) =>
         status switch
@@ -97,5 +120,59 @@ public sealed class EventAnnouncer(IEventPublisher publisher)
             ArticleStatus.Archived => DomainEventTypes.Archived,
             ArticleStatus.Superseded => DomainEventTypes.Superseded,
             _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
+        };
+
+    private static PublishedNotification PublishedNotificationFor(RevisionNotification note) =>
+        new(
+            note.StepIndex,
+            note.Channel switch
+            {
+                NotificationChannel.Email => "Email",
+                NotificationChannel.Sms => "Sms",
+                NotificationChannel.Slack => "Slack",
+                _ => throw new ArgumentOutOfRangeException(nameof(note), note.Channel, null),
+            },
+            note.TemplateId,
+            note.Subject,
+            note.RecipientRole,
+            note.PayloadFilename,
+            note.PreviewHtml,
+            note.TemplateVersion);
+
+    private static PublishedStandard PublishedStandardFor(StandardCitation citation) =>
+        new(
+            citation.Reference,
+            citation.Claim switch
+            {
+                StandardClaim.Supports => "Supports",
+                StandardClaim.Enables => "Enables",
+                StandardClaim.ProvidesEvidenceFor => "provides-evidence-for",
+                _ => throw new ArgumentOutOfRangeException(nameof(citation), citation.Claim, null),
+            },
+            citation.Note,
+            citation.StepIndex);
+
+    private static string HashFor(string key, IReadOnlyDictionary<string, string> hashes)
+    {
+        var filename = key.Contains('/', StringComparison.Ordinal) ? key[(key.LastIndexOf('/') + 1)..] : key;
+        if (hashes.TryGetValue(filename, out var digest) && digest.StartsWith("sha256:", StringComparison.Ordinal))
+        {
+            return digest;
+        }
+
+        return digest is null ? "sha256:" + new string('0', 64) : "sha256:" + digest;
+    }
+
+    private static string ContentTypeFor(string key) =>
+        Path.GetExtension(key).ToLowerInvariant() switch
+        {
+            ".png" => "image/png",
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".webp" => "image/webp",
+            ".gif" => "image/gif",
+            ".mp4" => "video/mp4",
+            ".webm" => "video/webm",
+            ".vtt" => "text/vtt",
+            _ => "application/octet-stream",
         };
 }

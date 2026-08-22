@@ -1,8 +1,8 @@
-import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { SessionStore } from '../session';
-import { TenantStore } from '../tenant';
+import { CommonModule } from "@angular/common";
+import { Component, computed, inject, signal } from "@angular/core";
+import { RouterLink } from "@angular/router";
+import { SessionStore } from "../session";
+import { TenantStore } from "../tenant";
 
 interface ArticleSummary {
   articleId: string;
@@ -16,21 +16,23 @@ interface ArticleSummary {
 }
 
 @Component({
-  selector: 'kb-knowledge-base',
+  selector: "kb-knowledge-base",
   standalone: true,
   imports: [CommonModule, RouterLink],
   template: `
     <section>
       <header class="hero">
-        <p class="lede">{{ tenant.config()?.logoText ?? 'Knowledge Base' }}</p>
-        <h1>{{ tenant.config()?.appTitle ?? 'Knowledge Base' }}</h1>
+        <p class="lede">{{ tenant.config()?.logoText ?? "Knowledge Base" }}</p>
+        <h1>{{ tenant.config()?.appTitle ?? "Knowledge Base" }}</h1>
         <input
           placeholder="Search articles"
           (focus)="openSearch()"
           (click)="openSearch()"
           readonly
         />
-        <button type="button" class="ghost" (click)="openSearch()">Search ⌘K</button>
+        <button type="button" class="ghost" (click)="openSearch()">
+          Search ⌘K
+        </button>
       </header>
 
       @if (error()) {
@@ -98,13 +100,15 @@ export class KnowledgeBasePage {
   }
 
   openSearch(): void {
-    window.dispatchEvent(new CustomEvent('kb:search'));
+    window.dispatchEvent(new CustomEvent("kb:search"));
   }
 
   private async load(): Promise<void> {
-    const response = await fetch('/api/kb/articles', { headers: this.session.headers() });
+    const response = await fetch("/api/kb/articles", {
+      headers: this.session.headers(),
+    });
     if (!response.ok) {
-      this.error.set('Could not load articles.');
+      this.error.set("Could not load articles.");
       return;
     }
     const body = (await response.json()) as { articles: ArticleSummary[] };

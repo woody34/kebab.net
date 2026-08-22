@@ -139,7 +139,7 @@ public sealed class IngestService(
             return Result<IngestOutcome, IngestError>.Err(recorded.Error!);
         }
 
-        await AnnounceIngest(saved.Value!, revisionId, at, open.Value is not null);
+        await AnnounceIngest(saved.Value!, revisionId, hashes, at, open.Value is not null);
         return Result<IngestOutcome, IngestError>.Ok(Written(saved.Value!, revisionId, unresolved, created: false));
     }
 
@@ -186,7 +186,7 @@ public sealed class IngestService(
             return Result<IngestOutcome, IngestError>.Err(recorded.Error!);
         }
 
-        await AnnounceIngest(saved.Value!, revisionId, at, superseded: false);
+        await AnnounceIngest(saved.Value!, revisionId, hashes, at, superseded: false);
         return Result<IngestOutcome, IngestError>.Ok(Written(saved.Value!, revisionId, unresolved, created: true));
     }
 
@@ -535,7 +535,12 @@ public sealed class IngestService(
             _ => "application/octet-stream",
         };
 
-    private async Task AnnounceIngest(Article article, string revisionId, string at, bool superseded)
+    private async Task AnnounceIngest(
+        Article article,
+        string revisionId,
+        IReadOnlyDictionary<string, string> hashes,
+        string at,
+        bool superseded)
     {
         var revision = article.Revision(revisionId);
         if (revision is null)
@@ -553,12 +558,8 @@ public sealed class IngestService(
             }
         }
 
-        var submitted = article.Audit().LastOrDefault(candidate => candidate.RevisionId == revisionId);
         await _events.Announce(
             supersededEvent,
-            EventAnnouncer.Ingested(article, revision, at),
-            submitted is null
-                ? null
-                : EventAnnouncer.StatusChanged(DomainEventTypes.SubmittedForReview, article, submitted));
+            EventAnnouncer.Ingested(article, revision, hashes, at));
     }
 }

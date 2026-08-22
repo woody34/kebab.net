@@ -37,6 +37,21 @@ tasks:
       - "kebab.sln"
       - ".editorconfig"
 
+  lint:
+    command: "npm run lint"
+    toolchain: "system"
+    inputs:
+      - "web/src/**/*"
+      - "web/eslint.config.mjs"
+      - "web/package.json"
+
+  web-format:
+    command: "npm run format"
+    toolchain: "system"
+    inputs:
+      - "web/src/**/*"
+      - "web/package.json"
+
   web-build:
     command: "npm run build"
     toolchain: "system"

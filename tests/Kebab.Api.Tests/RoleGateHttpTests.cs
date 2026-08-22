@@ -25,6 +25,8 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
     [InlineData("dev-admin", "/api/admin/article-requests", HttpStatusCode.OK)]
     [InlineData("dev-reader", "/api/me/profile", HttpStatusCode.OK)]
     [InlineData("dev-reader", "/api/me/inbox", HttpStatusCode.OK)]
+    [InlineData("dev-reader", "/api/me/bookmarks", HttpStatusCode.OK)]
+    [InlineData("dev-reader", "/api/me/subscriptions", HttpStatusCode.OK)]
     public async Task Session_role_is_enforced_on_read_surfaces(string token, string path, HttpStatusCode expected)
     {
         var client = _factory.CreateClient();
@@ -42,6 +44,11 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
     [InlineData("dev-reader", "/api/articles/missing/archive", HttpStatusCode.Forbidden)]
     [InlineData("dev-reviewer", "/api/articles/missing/archive", HttpStatusCode.Forbidden)]
     [InlineData("dev-admin", "/api/articles/missing/archive", HttpStatusCode.NotFound)]
+    [InlineData("dev-reader", "/api/admin/article-requests/missing/resolve", HttpStatusCode.Forbidden)]
+    [InlineData("dev-reviewer", "/api/admin/article-requests/missing/resolve", HttpStatusCode.Forbidden)]
+    [InlineData("dev-admin", "/api/admin/article-requests/missing/resolve", HttpStatusCode.NotFound)]
+    [InlineData("dev-reader", "/api/admin/feedback/missing/resolve", HttpStatusCode.Forbidden)]
+    [InlineData("dev-admin", "/api/admin/feedback/missing/resolve", HttpStatusCode.NotFound)]
     public async Task Session_role_is_enforced_on_workflow_writes(string token, string path, HttpStatusCode expected)
     {
         var client = _factory.CreateClient();

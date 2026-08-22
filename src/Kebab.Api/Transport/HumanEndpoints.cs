@@ -12,6 +12,7 @@ public sealed class HumanEndpoints(
     IReviewRepository reviews,
     IVerificationRepository verifications,
     RecordService records,
+    IAssetStore assets,
     IAuthVerifier auth,
     TenantConfig tenant,
     MergePolicy policy) : ControllerBase
@@ -65,7 +66,10 @@ public sealed class HumanEndpoints(
             return Status(404, "Article not found");
         }
 
-        return Ok(HumanMaps.Published(found.Value.Article, found.Value.Verification));
+        return Ok(HumanMaps.Published(
+            found.Value.Article,
+            found.Value.Verification,
+            await BylineFor(found.Value.Article)));
     }
 
     [HttpGet("/api/reviews")]
@@ -118,7 +122,8 @@ public sealed class HumanEndpoints(
             article.PublishedRevision()?.Body,
             head?.Body,
             HumanMaps.Review(review, article, policy),
-            HumanMaps.Audit(article)));
+            HumanMaps.Audit(article),
+            HumanMaps.Versions(article)));
     }
 
     [HttpPost("/api/reviews/{articleId}/verdicts")]
@@ -324,6 +329,69 @@ public sealed class HumanEndpoints(
         return Ok(((await records.Inbox.ListInbox(session.Uid)).Value ?? []).Select(HumanMaps.Inbox));
     }
 
+    [HttpPost("/api/me/inbox/{id}/read")]
+    public async Task<IActionResult> MarkInboxRead(string id)
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        var item = (await records.Inbox.FindById(id)).Value;
+        if (item is null || item.RecipientUid != session.Uid)
+        {
+            return Status(404, "Notification not found");
+        }
+
+        item.MarkRead(RecordService.Now());
+        await records.Inbox.Save(item);
+        return Ok(HumanMaps.Inbox(item));
+    }
+
+    [HttpGet("/api/me/bookmarks")]
+    public async Task<IActionResult> ListBookmarks()
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        return Ok(((await records.Bookmarks.ListSaved(session.Uid)).Value ?? [])
+            .Select(bookmark => new BookmarkDto(bookmark.Slug))
+            .ToList());
+    }
+
+    [HttpGet("/api/me/subscriptions")]
+    public async Task<IActionResult> ListSubscriptions()
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        return Ok(((await records.Subscriptions.ListFollowed(session.Uid)).Value ?? [])
+            .Select(subscription => new SubscriptionDto(subscription.Category))
+            .ToList());
+    }
+
+    [HttpDelete("/api/me/subscriptions/{category}")]
+    public async Task<IActionResult> Unsubscribe(string category)
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        var found = (await records.Subscriptions.Find(session.Uid, category)).Value;
+        if (found is not null)
+        {
+            found.Redact(RecordService.Now());
+            await records.Subscriptions.Save(found);
+        }
+
+        return Ok(new { followed = false });
+    }
+
     [HttpGet("/api/me/profile")]
     public async Task<IActionResult> Profile()
     {
@@ -334,7 +402,7 @@ public sealed class HumanEndpoints(
 
         var profile = (await records.Profiles.FindByUid(session.Uid)).Value
             ?? UserProfile.New(session.Uid, session.Name ?? session.Uid);
-        return Ok(HumanMaps.Profile(profile));
+        return Ok(HumanMaps.Profile(profile, PhotoUrl(profile)));
     }
 
     [HttpPut("/api/me/profile")]
@@ -353,7 +421,48 @@ public sealed class HumanEndpoints(
         profile.Bio = body.Bio;
         profile.DisplayConsent = body.DisplayConsent;
         await records.Profiles.Save(profile);
-        return Ok(HumanMaps.Profile(profile));
+        return Ok(HumanMaps.Profile(profile, PhotoUrl(profile)));
+    }
+
+    [HttpPost("/api/me/profile/photo")]
+    public async Task<IActionResult> SavePhoto()
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        var file = Request.Form.Files.FirstOrDefault();
+        if (file is null || file.Length == 0)
+        {
+            return Status(400, "Photo is required");
+        }
+
+        if (file.Length > 2 * 1024 * 1024)
+        {
+            return Status(413, "Photo is too large");
+        }
+
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if (extension is not (".png" or ".jpg" or ".jpeg" or ".webp"))
+        {
+            return Status(400, "Photo must be png, jpeg, or webp");
+        }
+
+        await using var buffer = new MemoryStream();
+        await file.CopyToAsync(buffer);
+        var key = $"profiles/{session.Uid}/photo{extension}";
+        var stored = await assets.Put(key, buffer.ToArray(), file.ContentType ?? "application/octet-stream");
+        if (!stored.IsOk)
+        {
+            return Status(400, stored.Error!.Message);
+        }
+
+        var profile = (await records.Profiles.FindByUid(session.Uid)).Value
+            ?? UserProfile.New(session.Uid, session.Name ?? session.Uid);
+        profile.PhotoKey = key;
+        await records.Profiles.Save(profile);
+        return Ok(HumanMaps.Profile(profile, PhotoUrl(profile)));
     }
 
     [HttpGet("/api/admin/feedback")]
@@ -378,6 +487,75 @@ public sealed class HumanEndpoints(
         }
 
         return Ok(((await records.Requests.ListForTriage()).Value ?? []).Select(HumanMaps.Request));
+    }
+
+    [HttpPost("/api/admin/article-requests/{id}/resolve")]
+    public async Task<IActionResult> ResolveRequest(string id, [FromBody] RequestResolveBody body)
+    {
+        if (RequireAdmin() is not Session actor)
+        {
+            return (IActionResult)RequireAdmin();
+        }
+
+        var item = (await records.Requests.FindById(id)).Value;
+        if (item is null)
+        {
+            return Status(404, "Request not found");
+        }
+
+        switch (body.Status)
+        {
+            case "in_progress":
+                item.StartTriage(actor.Uid, body.ArticleId ?? item.ArticleId ?? "");
+                break;
+            case "fulfilled":
+                item.TriagedByUid = actor.Uid;
+                item.Fulfil();
+                break;
+            default:
+                return Status(400, "Unknown request status");
+        }
+
+        await records.Requests.Save(item);
+        return Ok(HumanMaps.Request(item));
+    }
+
+    [HttpPost("/api/admin/article-requests/{id}/redact")]
+    public async Task<IActionResult> RedactRequest(string id)
+    {
+        if (RequireAdmin() is IActionResult failure)
+        {
+            return failure;
+        }
+
+        var item = (await records.Requests.FindById(id)).Value;
+        if (item is null)
+        {
+            return Status(404, "Request not found");
+        }
+
+        item.Redact(RecordService.Now());
+        await records.Requests.Save(item);
+        return Ok(HumanMaps.Request(item));
+    }
+
+    [HttpPost("/api/admin/feedback/{id}/resolve")]
+    public async Task<IActionResult> ResolveFeedback(string id)
+    {
+        if (RequireAdmin() is not Session actor)
+        {
+            return (IActionResult)RequireAdmin();
+        }
+
+        var item = (await records.Feedback.FindById(id)).Value;
+        if (item is null)
+        {
+            return Status(404, "Feedback not found");
+        }
+
+        item.Resolve(actor.Uid, RecordService.Now());
+        await records.Feedback.Save(item);
+        return Ok(HumanMaps.Feedback(item));
     }
 
     [HttpPost("/api/admin/feedback/{id}/redact")]
@@ -469,6 +647,44 @@ public sealed class HumanEndpoints(
         return moved.IsOk ? Ok(new { revisionId, to = to.Label() }) : MapDomain(moved.Error!);
     }
 
+    private async Task<BylineDto?> BylineFor(Article article)
+    {
+        var published = article.Audit().LastOrDefault(entry => entry.Event == ArticleEventType.Published);
+        if (published is null)
+        {
+            return null;
+        }
+
+        var profile = (await records.Profiles.FindByUid(published.CreatedBy)).Value;
+        if (profile is null || !profile.MayAppearOnByline())
+        {
+            var fallback = published.CreatedByName ?? published.CreatedBy;
+            return new BylineDto(fallback, null, null, Initials(fallback));
+        }
+
+        return new BylineDto(
+            profile.DisplayName,
+            profile.Title,
+            PhotoUrl(profile),
+            Initials(profile.DisplayName));
+    }
+
+    private string? PhotoUrl(UserProfile profile) =>
+        profile.PhotoKey is null ? null : assets.UrlFor(profile.PhotoKey);
+
+    private static string Initials(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0)
+        {
+            return "?";
+        }
+
+        return parts.Length == 1
+            ? parts[0][..1].ToUpperInvariant()
+            : string.Concat(parts[0].AsSpan(0, 1), parts[^1].AsSpan(0, 1)).ToUpperInvariant();
+    }
+
     private object RequireSession(bool anyRole)
     {
         var verified = auth.Verify(Request.Headers.Authorization.ToString());
@@ -524,4 +740,5 @@ public sealed record RevisionBody(string RevisionId);
 public sealed record FeedbackBody(string Message);
 public sealed record RequestBody(string Topic, string Query, string? Context);
 public sealed record ProfileBody(string DisplayName, string? Title, string? Credentials, string? Bio, bool DisplayConsent);
+public sealed record RequestResolveBody(string Status, string? ArticleId);
 public sealed record HelpfulnessBody(bool Helpful, UnhelpfulReason? Reason);

@@ -1,16 +1,16 @@
-import { Component, inject } from '@angular/core';
-import { RouterLink, RouterOutlet } from '@angular/router';
-import { SearchModalComponent } from './search/search-modal.component';
-import { SessionStore } from './session';
-import { TenantStore } from './tenant';
+import { Component, inject } from "@angular/core";
+import { RouterLink, RouterOutlet } from "@angular/router";
+import { SearchModalComponent } from "./search/search-modal.component";
+import { SessionStore } from "./session";
+import { TenantStore } from "./tenant";
 
 @Component({
-  selector: 'kb-root',
+  selector: "kb-root",
   standalone: true,
   imports: [RouterOutlet, RouterLink, SearchModalComponent],
   template: `
     <nav class="shell-nav">
-      <strong>{{ tenant.config()?.logoText ?? 'Knowledge Base' }}</strong>
+      <strong>{{ tenant.config()?.logoText ?? "Knowledge Base" }}</strong>
       <a routerLink="/">Knowledge base</a>
       @if (session.mayReview()) {
         <a routerLink="/reviews">Reviews</a>
