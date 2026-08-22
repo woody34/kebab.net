@@ -13,6 +13,7 @@
           "builder": "@angular/build:application",
           "options": {
             "browser": "src/main.ts",
+            "polyfills": ["zone.js"],
             "index": "src/index.html",
             "tsConfig": "tsconfig.app.json",
             "assets": [{ "glob": "**/*", "input": "public" }],
@@ -41,5 +42,8 @@
         }
       }
     }
+  },
+  "cli": {
+    "analytics": false
   }
 }
