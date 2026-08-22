@@ -1,0 +1,39 @@
+{
+  "title": "Closing the Loop",
+  "audience": "Reviewers",
+  "slug": "closing-the-loop",
+  "category": "incident-reporting",
+  "version": "2.0",
+  "lastReviewed": "2026-06-25",
+  "overview": "How to close out an incident review.",
+  "video": {
+    "filename": "closing-the-loop.mp4",
+    "narrated": true,
+    "captionsFilename": "closing-the-loop.vtt",
+    "captionsLanguage": "en-US",
+    "captionsLabel": "English",
+    "provenance": {
+      "adapterVersion": "1.0.0",
+      "argoVersion": "0.38.1",
+      "ttsEngine": "kokoro",
+      "ttsModel": "kokoro-v1.0",
+      "voice": "af_heart",
+      "sourceFilename": "closing-the-loop.raw.webm",
+      "sourceSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  },
+  "steps": [
+    {
+      "label": "Open the review queue",
+      "screenshotFilename": "01-queue.png",
+      "narration": "Open the review queue.",
+      "startMs": 0
+    },
+    {
+      "label": "Approve the report",
+      "screenshotFilename": "02-approve.png",
+      "narration": "Approve the report.",
+      "startMs": 12500
+    }
+  ]
+}

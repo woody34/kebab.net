@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kebab.Domain\Kebab.Domain.csproj" />
+    <ProjectReference Include="..\Kebab.Contract\Kebab.Contract.csproj" />
+    <ProjectReference Include="..\Kebab.Application\Kebab.Application.csproj" />
+    <ProjectReference Include="..\Kebab.Infrastructure.Memory\Kebab.Infrastructure.Memory.csproj" />
+    <ProjectReference Include="..\Kebab.Infrastructure.Mongo\Kebab.Infrastructure.Mongo.csproj" />
+    <ProjectReference Include="..\Kebab.Infrastructure.Assets\Kebab.Infrastructure.Assets.csproj" />
+    <ProjectReference Include="..\Kebab.Infrastructure.Auth\Kebab.Infrastructure.Auth.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.22.0" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

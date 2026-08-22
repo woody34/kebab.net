@@ -1,0 +1,32 @@
+{
+  "title": "Reporting an Incident",
+  "audience": "Facility staff and incident reporters",
+  "slug": "reporting-an-incident",
+  "category": "incident-reporting",
+  "version": "1.0",
+  "lastReviewed": "2026-06-25",
+  "overview": "This guide walks you through filing an incident report from start to finish.",
+  "prerequisites": ["Access to the Incidents module", "A facility-configured event type"],
+  "complianceNote": "Incident reports are retained per your facility AAAHC retention policy.",
+  "whatsNext": "After submitting, facility leadership reviews the report during management review.",
+  "sourceRunId": "run-123",
+  "video": {
+    "filename": "reporting-an-incident.webm",
+    "caption": "Watch the full workflow."
+  },
+  "steps": [
+    {
+      "label": "Open the Incidents list",
+      "screenshotFilename": "01-incidents-list.png",
+      "caption": "Select Report Incident to begin a new report.",
+      "startMs": 0
+    },
+    {
+      "label": "Enter event information",
+      "screenshotFilename": "02-info.png",
+      "caption": "Fill in the date, location, and event type.",
+      "complianceNote": "Patient-type incidents reveal additional demographic fields.",
+      "startMs": 8000
+    }
+  ]
+}

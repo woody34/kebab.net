@@ -1,0 +1,627 @@
+{
+  "disclaimer": "These citations identify product capabilities that support your compliance program. Compliance determinations are made by accrediting bodies based on your organization’s implementation and records.",
+  "programs": [
+    {
+      "id": "soc2-2017",
+      "body": "AICPA",
+      "program": "SOC 2 Trust Services Criteria",
+      "edition": "2017 TSC (2022 revised points of focus)",
+      "sourceUrl": "https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2"
+    },
+    {
+      "id": "hipaa-security",
+      "body": "HHS",
+      "program": "HIPAA Security Rule (45 CFR Part 164, Subpart C)",
+      "edition": "Current eCFR",
+      "sourceUrl": "https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-C/part-164/subpart-C"
+    },
+    {
+      "id": "ncqa-cra-2025",
+      "body": "NCQA",
+      "program": "Credentialing Accreditation",
+      "edition": "2025 standards year (eff. 2025-07-01)",
+      "sourceUrl": "https://www.ncqa.org/programs/health-plans/credentialing-accreditation/"
+    },
+    {
+      "id": "ncqa-cvo-2025",
+      "body": "NCQA",
+      "program": "Credentials Verification Organization (CVO) Certification",
+      "edition": "2025 standards year (eff. 2025-07-01)",
+      "sourceUrl": "https://www.ncqa.org/programs/health-plans/credentials-verification-organization-cvo/"
+    },
+    {
+      "id": "urac-cvo-4-1",
+      "body": "URAC",
+      "program": "Credentials Verification Organization Accreditation",
+      "edition": "v4.1",
+      "sourceUrl": "https://www.urac.org/accreditation-cert/credentials-verification-organization-accreditation/"
+    },
+    {
+      "id": "cfr-42-422",
+      "body": "CMS",
+      "program": "Medicare Advantage provider selection (42 CFR Part 422)",
+      "edition": "Current eCFR",
+      "sourceUrl": "https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-422/subpart-E/section-422.204"
+    },
+    {
+      "id": "cfr-42-438",
+      "body": "CMS",
+      "program": "Medicaid managed care provider selection (42 CFR Part 438)",
+      "edition": "Current eCFR",
+      "sourceUrl": "https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-C/part-438/subpart-D/section-438.214"
+    },
+    {
+      "id": "cfr-45-60",
+      "body": "HHS/HRSA",
+      "program": "National Practitioner Data Bank (45 CFR Part 60)",
+      "edition": "Current eCFR",
+      "sourceUrl": "https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-A/part-60"
+    },
+    {
+      "id": "tjc-hospital-ms",
+      "body": "The Joint Commission",
+      "program": "Hospital Accreditation — Medical Staff (MS) standards",
+      "edition": "Current E-dition",
+      "sourceUrl": "https://www.jointcommission.org/standards/"
+    },
+    {
+      "id": "aaahc-2025",
+      "body": "AAAHC",
+      "program": "Accreditation Handbook for Ambulatory Health Care",
+      "edition": "2025 Handbook",
+      "sourceUrl": "https://www.aaahc.org/accreditation/"
+    },
+    {
+      "id": "ahrq-cfer",
+      "body": "AHRQ",
+      "program": "Common Formats for Event Reporting (CFER)",
+      "edition": "CFER-H Version 2.0",
+      "sourceUrl": "https://pso.ahrq.gov/common-formats/about"
+    },
+    {
+      "id": "psqia-42cfr3",
+      "body": "HHS / AHRQ",
+      "program": "Patient Safety and Quality Improvement Act — Patient Safety Organizations (42 CFR Part 3)",
+      "edition": "Current eCFR",
+      "sourceUrl": "https://www.ecfr.gov/current/title-42/chapter-I/subchapter-A/part-3"
+    },
+    {
+      "id": "cms-asc-416",
+      "body": "CMS",
+      "program": "Ambulatory Surgical Center Conditions for Coverage (42 CFR Part 416, Subpart C)",
+      "edition": "Current eCFR",
+      "sourceUrl": "https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-B/part-416/subpart-C"
+    },
+    {
+      "id": "tjc-sentinel",
+      "body": "The Joint Commission",
+      "program": "Sentinel Event Policy",
+      "edition": "Current E-dition (CAMH)",
+      "sourceUrl": "https://www.jointcommission.org/en-us/knowledge-library/support-center/standards-interpretation/sentinel-event-policy-and-procedures"
+    },
+    {
+      "id": "hipaa-npi",
+      "body": "HHS",
+      "program": "HIPAA Administrative Simplification — Standard Unique Health Identifier for Health Care Providers (45 CFR Part 162, Subpart D)",
+      "edition": "Current eCFR",
+      "sourceUrl": "https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-B/part-162/subpart-D"
+    },
+    {
+      "id": "cfr-29-1630",
+      "body": "EEOC",
+      "program": "ADA Title I — medical examinations and inquiries (29 CFR Part 1630)",
+      "edition": "Current eCFR",
+      "sourceUrl": "https://www.ecfr.gov/current/title-29/subtitle-B/chapter-XIV/part-1630/section-1630.14"
+    },
+    {
+      "id": "osha-1910-records",
+      "body": "OSHA",
+      "program": "Occupational safety and health — employee medical and exposure records (29 CFR Part 1910, Subpart Z)",
+      "edition": "Current eCFR",
+      "sourceUrl": "https://www.ecfr.gov/current/title-29/subtitle-B/chapter-XVII/part-1910/subpart-Z"
+    }
+  ],
+  "provisions": [
+    {
+      "ref": "soc2-2017:CC6.1",
+      "programId": "soc2-2017",
+      "provisionId": "CC6.1",
+      "level": "criterion",
+      "title": "Logical access security",
+      "summary": "The organization restricts logical access to systems and data to authorized users through access-control software and infrastructure.",
+      "status": "current"
+    },
+    {
+      "ref": "soc2-2017:CC6.3",
+      "programId": "soc2-2017",
+      "provisionId": "CC6.3",
+      "level": "criterion",
+      "title": "Role-based access management",
+      "summary": "The organization authorizes, modifies, and removes access to systems and data based on roles and responsibilities.",
+      "status": "current"
+    },
+    {
+      "ref": "soc2-2017:CC8.1",
+      "programId": "soc2-2017",
+      "provisionId": "CC8.1",
+      "level": "criterion",
+      "title": "Change management",
+      "summary": "The organization authorizes, designs, develops, tests, approves, and documents changes to infrastructure, data, and software before deployment.",
+      "status": "current"
+    },
+    {
+      "ref": "hipaa-security:164.316(a)",
+      "programId": "hipaa-security",
+      "provisionId": "164.316(a)",
+      "level": "section",
+      "title": "Policies and procedures",
+      "summary": "Covered entities and business associates must implement reasonable and appropriate written policies and procedures for the Security Rule safeguards, and may change them at any time provided changes are documented.",
+      "status": "current"
+    },
+    {
+      "ref": "hipaa-security:164.316(b)(1)",
+      "programId": "hipaa-security",
+      "provisionId": "164.316(b)(1)",
+      "level": "section",
+      "title": "Documentation requirement",
+      "summary": "Policies, procedures, and required actions, activities, and assessments must be maintained in written form, which may be electronic.",
+      "status": "current"
+    },
+    {
+      "ref": "hipaa-security:164.316(b)(2)(i)",
+      "programId": "hipaa-security",
+      "provisionId": "164.316(b)(2)(i)",
+      "level": "section",
+      "title": "Documentation retention",
+      "summary": "Security Rule documentation must be retained for six years from the date of its creation or the date it was last in effect, whichever is later.",
+      "parameters": {
+        "retentionYears": 6
+      },
+      "status": "current"
+    },
+    {
+      "ref": "hipaa-security:164.312(b)",
+      "programId": "hipaa-security",
+      "provisionId": "164.312(b)",
+      "level": "section",
+      "title": "Audit controls",
+      "summary": "Systems that contain or use electronic protected health information must implement mechanisms that record and examine activity.",
+      "status": "current"
+    },
+    {
+      "ref": "ncqa-cra-2025:CR-2.C",
+      "programId": "ncqa-cra-2025",
+      "provisionId": "CR-2.C",
+      "level": "element",
+      "title": "Routine reporting to clients",
+      "summary": "The organization provides its clients routine reports on credentialing activity at the frequency agreed in the client agreement.",
+      "status": "current"
+    },
+    {
+      "ref": "ncqa-cra-2025:CR-3",
+      "programId": "ncqa-cra-2025",
+      "provisionId": "CR-3",
+      "level": "standard",
+      "title": "Credentialing information integrity",
+      "summary": "The organization protects the integrity of credentialing information: it defines the protected information set, limits who may modify it, records when, what, why, and who for every update, trains staff, and audits files on a defined cycle with corrective action.",
+      "predecessorRefs": [
+        "ncqa-cra-2025:CR-1.C-system-controls-pre-2025"
+      ],
+      "status": "current"
+    },
+    {
+      "ref": "ncqa-cra-2025:CR-1.C-system-controls-pre-2025",
+      "programId": "ncqa-cra-2025",
+      "provisionId": "CR 1, Element C (Credentialing System Controls)",
+      "level": "element",
+      "title": "Credentialing system controls (pre-2025 numbering)",
+      "summary": "Pre-2025 numbering for the credentialing information-integrity requirements, retained so older citations keep a resolvable lineage.",
+      "status": "superseded"
+    },
+    {
+      "ref": "ncqa-cra-2025:CRA-4.A",
+      "programId": "ncqa-cra-2025",
+      "provisionId": "CRA-4.A",
+      "level": "element",
+      "title": "Verification of licensure",
+      "summary": "A current, valid license to practice is verified against the primary source within the permitted time limit before the credentialing decision.",
+      "parameters": {
+        "psvLimitDays": 120
+      },
+      "status": "current"
+    },
+    {
+      "ref": "ncqa-cra-2025:CRA-5",
+      "programId": "ncqa-cra-2025",
+      "provisionId": "CRA-5",
+      "level": "standard",
+      "title": "Ongoing monitoring and interventions",
+      "summary": "Between credentialing cycles the organization monitors sanctions, exclusions, license actions, and complaints on a defined cadence and acts on findings.",
+      "parameters": {
+        "monitoringCadence": "monthly"
+      },
+      "status": "current"
+    },
+    {
+      "ref": "ncqa-cra-2025:CRA-6",
+      "programId": "ncqa-cra-2025",
+      "provisionId": "CRA-6",
+      "level": "standard",
+      "title": "Recredentialing cycle length",
+      "summary": "Practitioners are recredentialed at least every 36 months, measured to the month.",
+      "parameters": {
+        "recredentialingCycleMonths": 36
+      },
+      "status": "current"
+    },
+    {
+      "ref": "ncqa-cvo-2025:CRC-1",
+      "programId": "ncqa-cvo-2025",
+      "provisionId": "CRC-1",
+      "level": "standard",
+      "title": "Written policies and procedures",
+      "summary": "The CVO maintains written credentialing policies and procedures reviewed and approved by a governing body.",
+      "status": "current"
+    },
+    {
+      "ref": "ncqa-cvo-2025:CRC-12",
+      "programId": "ncqa-cvo-2025",
+      "provisionId": "CRC-12",
+      "level": "standard",
+      "title": "Ongoing monitoring of sanctions and exclusions",
+      "summary": "The CVO monitors practitioner sanctions and Medicare/Medicaid exclusions on a defined cadence and reports findings to clients.",
+      "predecessorRefs": [
+        "ncqa-cvo-2025:CVO-pre-2025"
+      ],
+      "status": "current"
+    },
+    {
+      "ref": "ncqa-cvo-2025:CVO-pre-2025",
+      "programId": "ncqa-cvo-2025",
+      "provisionId": "CVO 1–14 (pre-2025 numbering)",
+      "level": "standard",
+      "title": "CVO certification standards (pre-2025 numbering)",
+      "summary": "Pre-2025 numbering for the CVO certification standards (CVO 1–14), restructured to CRC 1–12 effective 2025-07-01. Retained for citation lineage.",
+      "status": "superseded"
+    },
+    {
+      "ref": "urac-cvo-4-1:CORE-3",
+      "programId": "urac-cvo-4-1",
+      "provisionId": "CORE 3",
+      "level": "standard",
+      "title": "Policy and procedure maintenance, review and approval",
+      "summary": "The organization maintains its policies and procedures under document control: reviewed on a defined cycle, approved, and versioned.",
+      "status": "current"
+    },
+    {
+      "ref": "urac-cvo-4-1:CVO-7",
+      "programId": "urac-cvo-4-1",
+      "provisionId": "CVO 7",
+      "level": "standard",
+      "title": "Primary source verification",
+      "summary": "Credentials are verified against primary sources as defined by the program.",
+      "status": "current"
+    },
+    {
+      "ref": "urac-cvo-4-1:CVO-9",
+      "programId": "urac-cvo-4-1",
+      "provisionId": "CVO 9",
+      "level": "standard",
+      "title": "Data integrity",
+      "summary": "The organization protects the integrity of credentials data through defined controls.",
+      "status": "current"
+    },
+    {
+      "ref": "urac-cvo-4-1:CVO-10",
+      "programId": "urac-cvo-4-1",
+      "provisionId": "CVO 10",
+      "level": "standard",
+      "title": "Credentials verification reporting",
+      "summary": "Verification results are reported to clients within defined time frames.",
+      "status": "current"
+    },
+    {
+      "ref": "cfr-42-422:422.204",
+      "programId": "cfr-42-422",
+      "provisionId": "§ 422.204",
+      "level": "section",
+      "title": "Provider selection and credentialing (Medicare Advantage)",
+      "summary": "MA organizations must have written policies and procedures for provider selection and evaluation, including initial credentialing with primary source verification and recredentialing at specified intervals.",
+      "status": "current"
+    },
+    {
+      "ref": "cfr-42-438:438.214",
+      "programId": "cfr-42-438",
+      "provisionId": "§ 438.214",
+      "level": "section",
+      "title": "Provider selection (Medicaid managed care)",
+      "summary": "Managed care plans must follow a documented process for credentialing and recredentialing consistent with the state’s uniform credentialing policy, without discrimination, and may not employ or contract with excluded providers.",
+      "status": "current"
+    },
+    {
+      "ref": "cfr-45-60:part-60",
+      "programId": "cfr-45-60",
+      "provisionId": "45 CFR Part 60",
+      "level": "section",
+      "title": "National Practitioner Data Bank reporting and querying",
+      "summary": "Defines the reporting obligations to, and query rights against, the National Practitioner Data Bank used in credentialing and privileging decisions.",
+      "status": "current"
+    },
+    {
+      "ref": "tjc-hospital-ms:MS.06.01.03",
+      "programId": "tjc-hospital-ms",
+      "provisionId": "MS.06.01.03",
+      "level": "standard",
+      "title": "Collecting credentialing information",
+      "summary": "The hospital collects and verifies information about each practitioner’s licensure, education, training, and competence when granting privileges.",
+      "status": "current"
+    },
+    {
+      "ref": "tjc-hospital-ms:MS.08.01.01",
+      "programId": "tjc-hospital-ms",
+      "provisionId": "MS.08.01.01",
+      "level": "standard",
+      "title": "Focused professional practice evaluation (FPPE)",
+      "summary": "The organized medical staff evaluates the privilege-specific competence of practitioners new to the staff or to a privilege.",
+      "status": "current"
+    },
+    {
+      "ref": "tjc-hospital-ms:MS.08.01.03",
+      "programId": "tjc-hospital-ms",
+      "provisionId": "MS.08.01.03",
+      "level": "standard",
+      "title": "Ongoing professional practice evaluation (OPPE)",
+      "summary": "The organized medical staff continuously evaluates each practitioner’s professional practice.",
+      "status": "current"
+    },
+    {
+      "ref": "aaahc-2025:credentialing-privileging",
+      "programId": "aaahc-2025",
+      "provisionId": "Credentialing and privileging",
+      "level": "standard",
+      "title": "Credentialing and privileging (chapter-level)",
+      "summary": "Ambulatory organizations credential and privilege providers per the Accreditation Handbook. Cited at chapter level pending element-level ids from the purchased current handbook.",
+      "status": "current"
+    },
+    {
+      "ref": "aaahc-2025:quality-management",
+      "programId": "aaahc-2025",
+      "provisionId": "Quality management and improvement",
+      "level": "standard",
+      "title": "Quality management and improvement (chapter-level)",
+      "summary": "Ambulatory organizations maintain a quality management and improvement program, including identifying, documenting, and acting on adverse incidents. Cited at chapter level pending element-level ids from the purchased current handbook.",
+      "status": "current"
+    },
+    {
+      "ref": "ahrq-cfer:event-classification",
+      "programId": "ahrq-cfer",
+      "provisionId": "Generic — event type",
+      "level": "element",
+      "title": "Event classification: incident, near miss, or unsafe condition",
+      "summary": "Standardized national definitions classify a reported patient-safety concern as an incident (reached the patient, with or without harm), a near miss (did not reach the patient), or an unsafe condition (a circumstance that increases the probability of an event).",
+      "status": "current"
+    },
+    {
+      "ref": "ahrq-cfer:harm-scale",
+      "programId": "ahrq-cfer",
+      "provisionId": "Generic — harm scale",
+      "level": "element",
+      "title": "Harm level",
+      "summary": "A reported event is assigned a harm level, from no harm through death, on a standardized scale so severity is recorded and compared consistently across reports.",
+      "status": "current"
+    },
+    {
+      "ref": "psqia-42cfr3:3.20",
+      "programId": "psqia-42cfr3",
+      "provisionId": "§ 3.20",
+      "level": "section",
+      "title": "Patient safety work product",
+      "summary": "Information assembled or developed within a patient safety evaluation system for reporting to a listed Patient Safety Organization may qualify as patient safety work product — a defined category of protected safety information. Whether a given record qualifies depends on the organization’s implementation.",
+      "status": "current"
+    },
+    {
+      "ref": "psqia-42cfr3:3.206",
+      "programId": "psqia-42cfr3",
+      "provisionId": "§ 3.206",
+      "level": "section",
+      "title": "Confidentiality of patient safety work product",
+      "summary": "Patient safety work product is confidential and may not be disclosed except as expressly permitted by the enumerated exceptions.",
+      "status": "current"
+    },
+    {
+      "ref": "cms-asc-416:416.43",
+      "programId": "cms-asc-416",
+      "provisionId": "§ 416.43",
+      "level": "section",
+      "title": "Quality assessment and performance improvement (QAPI)",
+      "summary": "An ambulatory surgical center must maintain an ongoing, data-driven quality program that tracks adverse patient events, analyzes their causes, and implements and sustains preventive actions.",
+      "status": "current"
+    },
+    {
+      "ref": "tjc-sentinel:policy",
+      "programId": "tjc-sentinel",
+      "provisionId": "Sentinel Event Policy",
+      "level": "standard",
+      "title": "Sentinel event review and corrective action",
+      "summary": "Accredited organizations review serious safety events through a comprehensive systematic analysis and produce a corrective action plan, completed within the policy time frame. Cited at policy level.",
+      "parameters": {
+        "analysisWindowBusinessDays": 45
+      },
+      "status": "current"
+    },
+    {
+      "ref": "hipaa-npi:162.406",
+      "programId": "hipaa-npi",
+      "provisionId": "162.406",
+      "level": "section",
+      "title": "NPI as the standard provider identifier",
+      "summary": "Federal rules name the National Provider Identifier (NPI) — a 10-digit number carrying no embedded meaning about the provider — as the single standard identifier for health care providers, used wherever HIPAA standard transactions call for a provider identifier.",
+      "status": "current"
+    },
+    {
+      "ref": "hipaa-npi:162.410(a)(1)",
+      "programId": "hipaa-npi",
+      "provisionId": "162.410(a)(1)",
+      "level": "section",
+      "title": "Obtain an NPI from the enumerator",
+      "summary": "A covered health care provider must obtain an NPI from the federal enumerator (the National Provider System) — for itself and for any subpart of it that would qualify as a covered health care provider if it were a separate legal entity.",
+      "status": "current"
+    },
+    {
+      "ref": "hipaa-npi:162.410(a)(3)",
+      "programId": "hipaa-npi",
+      "provisionId": "162.410(a)(3)",
+      "level": "section",
+      "title": "Disclose the NPI on request",
+      "summary": "When another entity needs a covered health care provider’s NPI to identify that provider in a standard transaction, the provider must disclose its NPI on request.",
+      "status": "current"
+    },
+    {
+      "ref": "hipaa-npi:162.410(a)(4)",
+      "programId": "hipaa-npi",
+      "provisionId": "162.410(a)(4)",
+      "level": "section",
+      "title": "Report data changes within 30 days",
+      "summary": "A covered health care provider must report any change to its required data elements on file with the federal enumerator (the National Provider System) within 30 days of the change.",
+      "parameters": {
+        "changeReportingDays": 30
+      },
+      "status": "current"
+    },
+    {
+      "ref": "hipaa-npi:162.410(b)",
+      "programId": "hipaa-npi",
+      "provisionId": "162.410(b)",
+      "level": "section",
+      "title": "Organization duty for non-covered prescribers",
+      "summary": "An organization covered health care provider that has as a member, employs, or contracts with an individual prescriber who is not itself a covered entity must require that prescriber to obtain an NPI, and — for prescriptions written within the scope of the relationship with the organization — to disclose the NPI on request to any entity that needs it to identify the prescriber in a standard transaction.",
+      "status": "current"
+    },
+    {
+      "ref": "cms-asc-416:416.41",
+      "programId": "cms-asc-416",
+      "provisionId": "§ 416.41",
+      "level": "section",
+      "title": "Governing body and management",
+      "summary": "The ambulatory surgical center must have a governing body that takes full legal responsibility for determining, implementing, and monitoring the policies governing the center’s total operation, including oversight and accountability for the QAPI program and a disaster-preparedness plan.",
+      "status": "current"
+    },
+    {
+      "ref": "cms-asc-416:416.45",
+      "programId": "cms-asc-416",
+      "provisionId": "§ 416.45",
+      "level": "section",
+      "title": "Medical staff",
+      "summary": "The ambulatory surgical center’s medical staff must be accountable to the center’s governing body.",
+      "status": "current"
+    },
+    {
+      "ref": "cms-asc-416:416.45(a)",
+      "programId": "cms-asc-416",
+      "provisionId": "§ 416.45(a)",
+      "level": "section",
+      "title": "Membership and clinical privileges",
+      "summary": "Medical staff members must be legally and professionally qualified for the positions they are appointed to and for the privileges granted to them, and the center grants privileges in accordance with recommendations from qualified medical personnel.",
+      "status": "current"
+    },
+    {
+      "ref": "cms-asc-416:416.45(b)",
+      "programId": "cms-asc-416",
+      "provisionId": "§ 416.45(b)",
+      "level": "section",
+      "title": "Reappraisals",
+      "summary": "The center must periodically reappraise medical staff privileges, and must periodically review the scope of procedures performed at the center and amend it as appropriate.",
+      "status": "current"
+    },
+    {
+      "ref": "cms-asc-416:416.45(c)",
+      "programId": "cms-asc-416",
+      "provisionId": "§ 416.45(c)",
+      "level": "section",
+      "title": "Other practitioners",
+      "summary": "If the center assigns patient-care responsibilities to practitioners other than physicians, it must have established policies and procedures — approved by the governing body — for overseeing and evaluating those practitioners’ clinical activities.",
+      "status": "current"
+    },
+    {
+      "ref": "cms-asc-416:416.51",
+      "programId": "cms-asc-416",
+      "provisionId": "§ 416.51",
+      "level": "section",
+      "title": "Infection control",
+      "summary": "The ambulatory surgical center must maintain an infection control program that seeks to minimize infections and communicable diseases.",
+      "status": "current"
+    },
+    {
+      "ref": "cms-asc-416:416.51(a)",
+      "programId": "cms-asc-416",
+      "provisionId": "§ 416.51(a)",
+      "level": "section",
+      "title": "Sanitary environment",
+      "summary": "The center must provide a functional and sanitary environment for the provision of surgical services by adhering to professionally acceptable standards of practice.",
+      "status": "current"
+    },
+    {
+      "ref": "cms-asc-416:416.51(b)",
+      "programId": "cms-asc-416",
+      "provisionId": "§ 416.51(b)",
+      "level": "section",
+      "title": "Infection control program",
+      "summary": "The center must maintain an ongoing program, under qualified professional direction and integrated with its quality improvement efforts, designed to prevent, control, and investigate infections and communicable diseases, following nationally recognized guidelines.",
+      "status": "current"
+    },
+    {
+      "ref": "cfr-29-1630:1630.14(b)(1)",
+      "programId": "cfr-29-1630",
+      "provisionId": "1630.14(b)(1)",
+      "level": "section",
+      "title": "Confidentiality of post-offer entrance examination records",
+      "summary": "Medical information an employer obtains from a post-offer, pre-employment examination or disability-related inquiry must be kept on separate forms and in separate medical files — apart from the general personnel file — and treated as a confidential medical record, shared only with those the rule permits (e.g. supervisors needing restriction or accommodation information, first aid and safety personnel, and government officials investigating ADA compliance).",
+      "status": "current"
+    },
+    {
+      "ref": "cfr-29-1630:1630.14(c)(1)",
+      "programId": "cfr-29-1630",
+      "provisionId": "1630.14(c)(1)",
+      "level": "section",
+      "title": "Confidentiality of current-employee examination records",
+      "summary": "The same separate-file, confidential-record treatment applies to medical information an employer obtains from a job-related, business-necessity examination or disability-related inquiry of a current employee.",
+      "status": "current"
+    },
+    {
+      "ref": "osha-1910-records:1910.1030(h)(1)(i)",
+      "programId": "osha-1910-records",
+      "provisionId": "1910.1030(h)(1)(i)",
+      "level": "section",
+      "title": "Medical record for each exposed employee",
+      "summary": "The employer establishes and maintains an accurate medical record for each employee with occupational exposure to blood or other potentially infectious material, in accordance with the access-to-records rule.",
+      "status": "current"
+    },
+    {
+      "ref": "osha-1910-records:1910.1030(h)(1)(iii)",
+      "programId": "osha-1910-records",
+      "provisionId": "1910.1030(h)(1)(iii)",
+      "level": "section",
+      "title": "Confidentiality of the exposure medical record",
+      "summary": "The employer keeps each exposed employee’s medical record confidential and does not disclose or report it to anyone inside or outside the workplace without the employee’s express written consent, except as required by this rule or by law.",
+      "status": "current"
+    },
+    {
+      "ref": "osha-1910-records:1910.1030(h)(1)(iv)",
+      "programId": "osha-1910-records",
+      "provisionId": "1910.1030(h)(1)(iv)",
+      "level": "section",
+      "title": "Retention of the exposure medical record",
+      "summary": "The employer retains each exposed employee’s medical record for at least the duration of employment plus 30 years, in accordance with the access-to-records rule.",
+      "status": "current"
+    },
+    {
+      "ref": "osha-1910-records:1910.1020(e)(2)(ii)(B)",
+      "programId": "osha-1910-records",
+      "provisionId": "1910.1020(e)(2)(ii)(B)",
+      "level": "section",
+      "title": "Designated-representative access requires specific written consent",
+      "summary": "A designated representative may access an employee’s medical records only where the employee has given that representative specific written consent; on such a request the employer must assure the access.",
+      "status": "current"
+    }
+  ]
+}

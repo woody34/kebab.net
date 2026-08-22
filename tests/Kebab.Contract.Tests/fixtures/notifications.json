@@ -1,0 +1,40 @@
+{
+  "title": "Closing the Loop",
+  "audience": "Reviewers",
+  "slug": "closing-the-loop",
+  "category": "incident-reporting",
+  "version": "2.0",
+  "lastReviewed": "2026-06-25",
+  "overview": "How to close out an incident review.",
+  "steps": [
+    {
+      "label": "Submit the report",
+      "screenshotFilename": "01-submit.png",
+      "notifications": [
+        {
+          "channel": "email",
+          "templateId": "incident-report-new",
+          "subject": "A new incident report was submitted",
+          "recipientRole": "the review team",
+          "payloadFilename": "01-1-email-incident-report-new.json"
+        },
+        {
+          "channel": "sms",
+          "recipientRole": "the on-call reviewer",
+          "payloadFilename": "01-2-sms.json"
+        }
+      ]
+    },
+    {
+      "label": "Assign the follow-up task",
+      "screenshotFilename": "02-assign.png",
+      "notifications": [
+        {
+          "channel": "slack",
+          "recipientRole": "the quality | safety channel",
+          "payloadFilename": "02-1-slack.json"
+        }
+      ]
+    }
+  ]
+}

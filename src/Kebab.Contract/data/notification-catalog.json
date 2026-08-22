@@ -1,0 +1,229 @@
+{
+  "templates": {
+    "delegateinvite": {
+      "name": "Delegate invitation",
+      "purpose": "Invites a delegate to the provider portal to act on behalf of a provider.",
+      "timing": "immediate"
+    },
+    "delegatereject": {
+      "name": "Delegate request declined",
+      "purpose": "Tells a requester that a delegate request was declined.",
+      "timing": "immediate"
+    },
+    "delegate-request-2025-06": {
+      "name": "Delegate request",
+      "purpose": "Asks a contact to confirm or act on a delegate relationship.",
+      "timing": "immediate"
+    },
+    "requestforsignature": {
+      "name": "Signature request",
+      "purpose": "Asks the recipient to review and sign a document.",
+      "timing": "immediate"
+    },
+    "signaturebatchdigest": {
+      "name": "Outstanding requests summary",
+      "purpose": "Lists everything currently awaiting a provider in one message, sent a short while after a burst of requests instead of a separate email for each.",
+      "timing": "digest"
+    },
+    "peerrequest": {
+      "name": "Peer reference request",
+      "purpose": "Asks a peer to provide a professional reference for a provider.",
+      "timing": "immediate"
+    },
+    "hospitalaffiliationrequest": {
+      "name": "Hospital affiliation verification request",
+      "purpose": "Asks a hospital contact to verify a provider’s affiliation history.",
+      "timing": "immediate"
+    },
+    "claimshistoryrequest": {
+      "name": "Claims history request",
+      "purpose": "Asks a carrier or contact to provide a provider’s malpractice claims history.",
+      "timing": "immediate"
+    },
+    "documentrequest": {
+      "name": "Document request",
+      "purpose": "Invites the recipient to upload requested documents through the provider portal.",
+      "timing": "immediate"
+    },
+    "checklistrequest": {
+      "name": "Checklist request",
+      "purpose": "Invites the recipient to complete a credentialing checklist in the provider portal.",
+      "timing": "immediate"
+    },
+    "privilegeinvite": {
+      "name": "Privileges invitation",
+      "purpose": "Invites the recipient to review and act on a privileges request.",
+      "timing": "immediate"
+    },
+    "checklistcompleted": {
+      "name": "Checklist completed",
+      "purpose": "Confirms that a requested checklist was completed.",
+      "timing": "immediate"
+    },
+    "documentuploaded": {
+      "name": "Document uploaded",
+      "purpose": "Notifies staff that a requested document was uploaded.",
+      "timing": "immediate"
+    },
+    "documentuploadedsummary": {
+      "name": "Document upload summary",
+      "purpose": "Summarizes recently uploaded documents for staff.",
+      "timing": "digest"
+    },
+    "documentrejected": {
+      "name": "Document rejected",
+      "purpose": "Tells the uploader a submitted document was rejected and needs to be re-submitted.",
+      "timing": "immediate"
+    },
+    "welcome": {
+      "name": "Welcome",
+      "purpose": "Welcomes a new user and explains how to sign in.",
+      "timing": "immediate"
+    },
+    "courserequest": {
+      "name": "Course request",
+      "purpose": "Asks the recipient to complete an assigned course.",
+      "timing": "immediate"
+    },
+    "courserequestmultiple": {
+      "name": "Course request (multiple)",
+      "purpose": "Asks the recipient to complete multiple assigned courses.",
+      "timing": "immediate"
+    },
+    "licensescancomplete": {
+      "name": "License scan complete",
+      "purpose": "Notifies staff that an automated license scan finished.",
+      "timing": "immediate"
+    },
+    "state-license-maintenance-resolved": {
+      "name": "State license maintenance resolved",
+      "purpose": "Notifies staff that a state-license maintenance issue was resolved.",
+      "timing": "immediate"
+    },
+    "sanctionsreport": {
+      "name": "Sanctions report",
+      "purpose": "Delivers a scheduled sanctions-monitoring report to staff.",
+      "timing": "digest"
+    },
+    "internalsanctionsreport": {
+      "name": "Sanctions report (internal)",
+      "purpose": "Delivers an internal sanctions-monitoring report.",
+      "timing": "digest"
+    },
+    "providerweeklyreport": {
+      "name": "Provider weekly report",
+      "purpose": "Weekly summary of provider credentialing activity.",
+      "timing": "digest"
+    },
+    "supervisorinactive": {
+      "name": "Supervising provider inactivated",
+      "purpose": "Alerts facility administrators that a supervising provider was set inactive, and names the active providers who still list them as supervisor so their supervision can be reassigned.",
+      "timing": "immediate"
+    },
+    "committeeactions": {
+      "name": "Committee actions",
+      "purpose": "Tells committee members that items await their action.",
+      "timing": "digest"
+    },
+    "committeeupdate": {
+      "name": "Committee update",
+      "purpose": "Notifies committee members of an update to a committee review.",
+      "timing": "immediate"
+    },
+    "committeefinalize": {
+      "name": "Committee finalize",
+      "purpose": "Asks a committee member to finalize a committee review.",
+      "timing": "immediate"
+    },
+    "committeecompleted": {
+      "name": "Committee completed",
+      "purpose": "Confirms a committee review was completed.",
+      "timing": "immediate"
+    },
+    "committeesignatureupload": {
+      "name": "Committee signature upload",
+      "purpose": "Asks a committee member to upload their signature.",
+      "timing": "immediate"
+    },
+    "committeesignaturecompleted": {
+      "name": "Committee signature completed",
+      "purpose": "Confirms a committee signature was recorded.",
+      "timing": "immediate"
+    },
+    "contractnotification": {
+      "name": "Contract notification",
+      "purpose": "Notifies staff about contract activity requiring attention.",
+      "timing": "digest"
+    },
+    "contracttermination": {
+      "name": "Contract termination",
+      "purpose": "Notifies staff that a contract was terminated.",
+      "timing": "immediate"
+    },
+    "bindersweekly": {
+      "name": "Binders weekly report",
+      "purpose": "Weekly summary of binder document activity.",
+      "timing": "digest"
+    },
+    "binderzipcomplete": {
+      "name": "Binder export ready",
+      "purpose": "Tells the requester their binder export finished and is ready to download.",
+      "timing": "immediate"
+    },
+    "binderzipfailed": {
+      "name": "Binder export failed",
+      "purpose": "Tells the requester their binder export failed.",
+      "timing": "immediate"
+    },
+    "logsexpiration": {
+      "name": "Log expiration notice",
+      "purpose": "Warns the recipient that tracked items are approaching expiration.",
+      "timing": "digest"
+    },
+    "logsexpiringitems": {
+      "name": "Expiring items notice",
+      "purpose": "Lists tracked items that are about to expire.",
+      "timing": "digest"
+    },
+    "logsoverdue": {
+      "name": "Overdue items notice",
+      "purpose": "Lists tracked items that are overdue.",
+      "timing": "digest"
+    },
+    "incident-report-new": {
+      "name": "New incident report",
+      "purpose": "Notifies the review team that a new incident report was submitted.",
+      "timing": "immediate"
+    },
+    "incident-report-review": {
+      "name": "Incident ready for loop closure",
+      "purpose": "Notifies the loop-closure team that an incident has cleared management review and is ready for corrective-action follow-up.",
+      "timing": "immediate"
+    },
+    "incident-report-completed": {
+      "name": "Incident report completed",
+      "purpose": "Confirms an incident report was completed and closed.",
+      "timing": "immediate"
+    },
+    "incident-report-new-task-assigned": {
+      "name": "Incident task assigned",
+      "purpose": "Tells the assignee a new incident-report task was assigned to them.",
+      "timing": "immediate"
+    },
+    "incident-report-task-completed": {
+      "name": "Incident task completed",
+      "purpose": "Notifies the report owner that an incident task was completed.",
+      "timing": "immediate"
+    },
+    "incident-report-task-rejected": {
+      "name": "Incident task rejected",
+      "purpose": "Notifies the report owner that an incident task was rejected.",
+      "timing": "immediate"
+    },
+    "otp-verify": {
+      "name": "Verification code",
+      "purpose": "Delivers a one-time verification code for sign-in.",
+      "timing": "immediate"
+    }
+  }
+}

@@ -1,0 +1,507 @@
+using Kebab.Application;
+using Kebab.Domain;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Kebab.Api;
+
+[ApiController]
+public sealed class HumanEndpoints(
+    ReaderService reader,
+    WorkflowService workflow,
+    IArticleRepository articles,
+    IReviewRepository reviews,
+    IVerificationRepository verifications,
+    RecordService records,
+    IAuthVerifier auth,
+    TenantConfig tenant,
+    MergePolicy policy) : ControllerBase
+{
+    [HttpGet("/config.json")]
+    public IActionResult Config() => Ok(tenant);
+
+    [HttpGet("/api/me")]
+    public IActionResult Me()
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        return Ok(HumanMaps.Session(session));
+    }
+
+    [HttpGet("/api/kb/articles")]
+    public async Task<IActionResult> ListArticles()
+    {
+        var session = RequireSession(anyRole: true);
+        if (session is IActionResult failure)
+        {
+            return failure;
+        }
+
+        var published = await reader.ListPublished();
+        var summaries = new List<ArticleSummaryDto>();
+        foreach (var article in published)
+        {
+            var verification = (await verifications.FindBySlug(article.Slug)).Value;
+            summaries.Add(HumanMaps.Summary(article, verification));
+        }
+
+        return Ok(new ArticleListDto(summaries));
+    }
+
+    [HttpGet("/api/kb/articles/{slug}")]
+    public async Task<IActionResult> ReadArticle(string slug)
+    {
+        var session = RequireSession(anyRole: true);
+        if (session is IActionResult failure)
+        {
+            return failure;
+        }
+
+        var found = await reader.ReadPublished(slug);
+        if (found is null)
+        {
+            return Status(404, "Article not found");
+        }
+
+        return Ok(HumanMaps.Published(found.Value.Article, found.Value.Verification));
+    }
+
+    [HttpGet("/api/reviews")]
+    public async Task<IActionResult> ReviewQueue()
+    {
+        var session = RequireReviewer();
+        if (session is IActionResult failure)
+        {
+            return failure;
+        }
+
+        var inReview = (await articles.FindByRevisionStatus(ArticleStatus.InReview)).Value ?? [];
+        var approved = (await articles.FindByRevisionStatus(ArticleStatus.Approved)).Value ?? [];
+        var published = (await articles.FindPublished()).Value ?? [];
+        var stale = new List<ReviewQueueItemDto>();
+        foreach (var article in published)
+        {
+            var verification = (await verifications.FindBySlug(article.Slug)).Value;
+            if (verification?.Outcome == VerificationOutcome.Failed)
+            {
+                stale.Add(HumanMaps.QueueItem(article, ArticleStatus.Published));
+            }
+        }
+
+        return Ok(new ReviewQueueDto(
+            inReview.Select(article => HumanMaps.QueueItem(article, ArticleStatus.InReview)).ToList(),
+            approved.Select(article => HumanMaps.QueueItem(article, ArticleStatus.Approved)).ToList(),
+            stale));
+    }
+
+    [HttpGet("/api/reviews/{articleId}")]
+    public async Task<IActionResult> ReviewDetail(string articleId)
+    {
+        var session = RequireReviewer();
+        if (session is IActionResult failure)
+        {
+            return failure;
+        }
+
+        var article = (await articles.FindById(articleId)).Value;
+        if (article is null)
+        {
+            return Status(404, "Article not found");
+        }
+
+        var review = (await reviews.FindByArticleId(articleId)).Value;
+        var head = review is null ? null : article.Revision(review.HeadRevisionId);
+        return Ok(new ReviewDetailDto(
+            new { article.Id, article.Slug, article.Title, article.Category },
+            article.PublishedRevision()?.Body,
+            head?.Body,
+            HumanMaps.Review(review, article, policy),
+            HumanMaps.Audit(article)));
+    }
+
+    [HttpPost("/api/reviews/{articleId}/verdicts")]
+    public async Task<IActionResult> Verdict(string articleId, [FromBody] VerdictBody body)
+    {
+        var session = RequireReviewer();
+        if (session is not Session actor)
+        {
+            return (IActionResult)session;
+        }
+
+        var kind = body.Kind switch
+        {
+            "Approve" => VerdictType.Approve,
+            "RequestChanges" or "Request Changes" => VerdictType.RequestChanges,
+            _ => VerdictType.Comment,
+        };
+        var recorded = await workflow.RecordVerdict(articleId, kind, body.Comment, actor);
+        return recorded.IsOk ? Ok(new { recorded = true }) : MapDomain(recorded.Error!);
+    }
+
+    [HttpPost("/api/articles/{articleId}/approve")]
+    public Task<IActionResult> Approve(string articleId, [FromBody] RevisionBody body) =>
+        Drive(articleId, body.RevisionId, ArticleStatus.Approved, reviewer: true);
+
+    [HttpPost("/api/articles/{articleId}/reject")]
+    public async Task<IActionResult> Reject(string articleId)
+    {
+        var article = (await articles.FindById(articleId)).Value;
+        var review = article is null ? null : (await reviews.FindOpenByArticle(article.Id, article)).Value;
+        if (article is null || review is null)
+        {
+            return Status(404, "Article not found");
+        }
+
+        return await Drive(articleId, review.HeadRevisionId, ArticleStatus.Rejected, reviewer: true);
+    }
+
+    [HttpPost("/api/articles/{articleId}/resubmit")]
+    public async Task<IActionResult> Resubmit(string articleId)
+    {
+        var article = (await articles.FindById(articleId)).Value;
+        var review = article is null ? null : (await reviews.FindByArticleId(articleId)).Value;
+        if (article is null || review is null)
+        {
+            return Status(404, "Article not found");
+        }
+
+        return await Drive(articleId, review.HeadRevisionId, ArticleStatus.InReview, reviewer: true);
+    }
+
+    [HttpPost("/api/articles/{articleId}/publish")]
+    public async Task<IActionResult> Publish(string articleId)
+    {
+        var article = (await articles.FindById(articleId)).Value;
+        var review = article is null ? null : (await reviews.FindByArticleId(articleId)).Value;
+        if (article is null || review is null)
+        {
+            return Status(404, "Article not found");
+        }
+
+        return await Drive(articleId, review.HeadRevisionId, ArticleStatus.Published, reviewer: false, overrideGate: true);
+    }
+
+    [HttpPost("/api/articles/{articleId}/archive")]
+    public async Task<IActionResult> Archive(string articleId)
+    {
+        var article = (await articles.FindById(articleId)).Value;
+        if (article?.PublishedRevision() is { } live)
+        {
+            return await Drive(articleId, live.Id, ArticleStatus.Archived, reviewer: false);
+        }
+
+        var review = article is null ? null : (await reviews.FindByArticleId(articleId)).Value;
+        if (article is null || review is null)
+        {
+            return Status(404, "Article not found");
+        }
+
+        return await Drive(articleId, review.HeadRevisionId, ArticleStatus.Archived, reviewer: false);
+    }
+
+    [HttpPost("/api/me/bookmarks/{slug}")]
+    public async Task<IActionResult> Bookmark(string slug)
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        var bookmark = Domain.Bookmark.Save(session.Uid, slug, RecordService.Now());
+        await records.Bookmarks.Save(bookmark);
+        return Ok(new { saved = true });
+    }
+
+    [HttpDelete("/api/me/bookmarks/{slug}")]
+    public async Task<IActionResult> Unbookmark(string slug)
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        var found = (await records.Bookmarks.Find(session.Uid, slug)).Value;
+        if (found is not null)
+        {
+            found.Redact(RecordService.Now());
+            await records.Bookmarks.Save(found);
+        }
+
+        return Ok(new { saved = false });
+    }
+
+    [HttpPost("/api/me/subscriptions/{category}")]
+    public async Task<IActionResult> Subscribe(string category)
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        await records.Subscriptions.Save(CategorySubscription.Follow(session.Uid, category, RecordService.Now()));
+        return Ok(new { followed = true });
+    }
+
+    [HttpPost("/api/kb/articles/{slug}/feedback")]
+    public async Task<IActionResult> Feedback(string slug, [FromBody] FeedbackBody body)
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        var article = (await reader.ReadPublished(slug))?.Article;
+        if (article?.PublishedRevision() is null)
+        {
+            return Status(404, "Article not found");
+        }
+
+        await records.Feedback.Save(new ArticleFeedback
+        {
+            Id = Guid.NewGuid().ToString(),
+            Slug = slug,
+            ArticleId = article.Id,
+            RevisionId = article.PublishedRevision()!.Id,
+            Message = body.Message,
+            Uid = session.Uid,
+            Name = session.Name,
+            CreatedAt = RecordService.Now(),
+        });
+        return Ok(new { recorded = true });
+    }
+
+    [HttpPost("/api/kb/requests")]
+    public async Task<IActionResult> RequestArticle([FromBody] RequestBody body)
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        await records.Requests.Save(new ArticleRequest
+        {
+            Id = Guid.NewGuid().ToString(),
+            Topic = body.Topic.Trim().ToLowerInvariant(),
+            Query = body.Query,
+            Context = body.Context,
+            Uid = session.Uid,
+            Name = session.Name,
+            CreatedAt = RecordService.Now(),
+        });
+        return Ok(new { recorded = true });
+    }
+
+    [HttpGet("/api/me/inbox")]
+    public async Task<IActionResult> Inbox()
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        return Ok(((await records.Inbox.ListInbox(session.Uid)).Value ?? []).Select(HumanMaps.Inbox));
+    }
+
+    [HttpGet("/api/me/profile")]
+    public async Task<IActionResult> Profile()
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        var profile = (await records.Profiles.FindByUid(session.Uid)).Value
+            ?? UserProfile.New(session.Uid, session.Name ?? session.Uid);
+        return Ok(HumanMaps.Profile(profile));
+    }
+
+    [HttpPut("/api/me/profile")]
+    public async Task<IActionResult> SaveProfile([FromBody] ProfileBody body)
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        var profile = (await records.Profiles.FindByUid(session.Uid)).Value
+            ?? UserProfile.New(session.Uid, body.DisplayName);
+        profile.DisplayName = body.DisplayName;
+        profile.Title = body.Title;
+        profile.Credentials = body.Credentials;
+        profile.Bio = body.Bio;
+        profile.DisplayConsent = body.DisplayConsent;
+        await records.Profiles.Save(profile);
+        return Ok(HumanMaps.Profile(profile));
+    }
+
+    [HttpGet("/api/admin/feedback")]
+    public async Task<IActionResult> ListFeedback()
+    {
+        var session = RequireAdmin();
+        if (session is IActionResult failure)
+        {
+            return failure;
+        }
+
+        return Ok(((await records.Feedback.ListForTriage()).Value ?? []).Select(HumanMaps.Feedback));
+    }
+
+    [HttpGet("/api/admin/article-requests")]
+    public async Task<IActionResult> ListRequests()
+    {
+        var session = RequireAdmin();
+        if (session is IActionResult failure)
+        {
+            return failure;
+        }
+
+        return Ok(((await records.Requests.ListForTriage()).Value ?? []).Select(HumanMaps.Request));
+    }
+
+    [HttpPost("/api/admin/feedback/{id}/redact")]
+    public async Task<IActionResult> RedactFeedback(string id)
+    {
+        var session = RequireAdmin();
+        if (session is IActionResult failure)
+        {
+            return failure;
+        }
+
+        var item = (await records.Feedback.FindById(id)).Value;
+        if (item is null)
+        {
+            return Status(404, "Feedback not found");
+        }
+
+        item.Redact(RecordService.Now());
+        await records.Feedback.Save(item);
+        return Ok(new { redacted = true });
+    }
+
+    [HttpPost("/api/kb/articles/{slug}/helpfulness")]
+    public async Task<IActionResult> Helpfulness(string slug, [FromBody] HelpfulnessBody body)
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        var article = (await reader.ReadPublished(slug))?.Article;
+        if (article?.PublishedRevision() is null)
+        {
+            return Status(404, "Article not found");
+        }
+
+        await records.Helpfulness.Record(new HelpfulnessVote(
+            Guid.NewGuid().ToString(),
+            slug,
+            article.Id,
+            article.PublishedRevision()!.Id,
+            body.Helpful,
+            body.Reason,
+            session.Uid,
+            session.Name,
+            RecordService.Now()));
+        return Ok(new { recorded = true });
+    }
+
+    [HttpPost("/api/kb/articles/{slug}/print")]
+    public async Task<IActionResult> Print(string slug)
+    {
+        if (RequireSession(true) is not Session session)
+        {
+            return (IActionResult)RequireSession(true);
+        }
+
+        var article = (await reader.ReadPublished(slug))?.Article;
+        if (article?.PublishedRevision() is null)
+        {
+            return Status(404, "Article not found");
+        }
+
+        await records.Prints.Record(new PrintAudit(
+            Guid.NewGuid().ToString(),
+            article.Id,
+            article.PublishedRevision()!.Id,
+            DistributionKind.Print,
+            session.Uid,
+            session.Name,
+            RecordService.Now()));
+        return Ok(new { recorded = true });
+    }
+
+    private async Task<IActionResult> Drive(
+        string articleId,
+        string revisionId,
+        ArticleStatus to,
+        bool reviewer,
+        bool overrideGate = false)
+    {
+        var session = reviewer ? RequireReviewer() : RequireAdmin();
+        if (session is not Session actor)
+        {
+            return (IActionResult)session;
+        }
+
+        var moved = await workflow.Drive(articleId, revisionId, to, actor, overrideGate);
+        return moved.IsOk ? Ok(new { revisionId, to = to.Label() }) : MapDomain(moved.Error!);
+    }
+
+    private object RequireSession(bool anyRole)
+    {
+        var verified = auth.Verify(Request.Headers.Authorization.ToString());
+        if (!verified.IsOk)
+        {
+            return Status(401, verified.Error!.Message);
+        }
+
+        if (anyRole && !verified.Value!.HasKbAccess())
+        {
+            return Status(403, "Forbidden");
+        }
+
+        return verified.Value!;
+    }
+
+    private object RequireReviewer()
+    {
+        var session = RequireSession(true);
+        if (session is Session actor && actor.MayReview())
+        {
+            return actor;
+        }
+
+        return session is IActionResult result ? result : Status(403, "Forbidden");
+    }
+
+    private object RequireAdmin()
+    {
+        var session = RequireSession(true);
+        if (session is Session actor && actor.Roles.Contains(Role.Admin))
+        {
+            return actor;
+        }
+
+        return session is IActionResult result ? result : Status(403, "Forbidden");
+    }
+
+    private IActionResult MapDomain(DomainError error) =>
+        error switch
+        {
+            DomainError.RevisionNotFound => Status(404, error.Message),
+            DomainError.NotPermitted => Status(403, error.Message),
+            DomainError.IllegalTransition => Status(409, error.Message),
+            _ => Status(400, error.Message),
+        };
+
+    private ObjectResult Status(int status, string error) => StatusCode(status, new ErrorBody(error));
+}
+
+public sealed record VerdictBody(string Kind, string? Comment);
+public sealed record RevisionBody(string RevisionId);
+public sealed record FeedbackBody(string Message);
+public sealed record RequestBody(string Topic, string Query, string? Context);
+public sealed record ProfileBody(string DisplayName, string? Title, string? Credentials, string? Bio, bool DisplayConsent);
+public sealed record HelpfulnessBody(bool Helpful, UnhelpfulReason? Reason);

@@ -1,0 +1,28 @@
+{
+  "title": "Closing the Loop",
+  "audience": "Reviewers",
+  "slug": "closing-the-loop",
+  "category": "incident-reporting",
+  "version": "2.0",
+  "lastReviewed": "2026-06-25",
+  "overview": "How to close out an incident review.",
+  "standards": [{ "ref": "hipaa-security:164.316(b)(1)", "claim": "supports" }],
+  "steps": [
+    {
+      "label": "Verify the license",
+      "screenshotFilename": "01-verify.png",
+      "standards": [
+        {
+          "ref": "ncqa-cra-2025:CRA-4.A",
+          "claim": "provides-evidence-for",
+          "note": "Shows the primary-source verification screen."
+        }
+      ]
+    },
+    {
+      "label": "Click [Save]",
+      "screenshotFilename": "02-save.png",
+      "standards": [{ "ref": "soc2-2017:CC8.1", "claim": "enables" }]
+    }
+  ]
+}

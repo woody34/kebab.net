@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+layer: "application"
+language: "typescript"
+
+project:
+  name: "kebab"
+  description: "Kebab: a white-label living-documentation knowledge base (.NET backend, Angular frontend)"
+  owner: "infra.platform"
+  maintainers: ["woody34"]
+
+tasks:
+  build:
+    command: "dotnet build kebab.sln --nologo"
+    toolchain: "system"
+    inputs:
+      - "src/**/*"
+      - "tests/**/*"
+      - "kebab.sln"
+      - "Directory.Build.props"
+
+  test:
+    command: "dotnet test kebab.sln --nologo --no-restore"
+    toolchain: "system"
+    deps:
+      - "~:build"
+    inputs:
+      - "src/**/*"
+      - "tests/**/*"
+      - "kebab.sln"
+
+  format:
+    command: "dotnet format kebab.sln --verify-no-changes"
+    toolchain: "system"
+    inputs:
+      - "src/**/*"
+      - "tests/**/*"
+      - "kebab.sln"
+      - ".editorconfig"
+
+  web-build:
+    command: "npm run build"
+    toolchain: "system"
+    env:
+      CI: "true"
+    inputs:
+      - "web/src/**/*"
+      - "web/angular.json"
+      - "web/package.json"
+    outputs:
+      - "web/dist"
+
+  run:
+    command: "dotnet run --project src/Kebab.Api"
+    toolchain: "system"
+    options:
+      cache: false

@@ -1,0 +1,157 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Kebab.Domain;
+using Microsoft.IdentityModel.Tokens;
+
+namespace Kebab.Infrastructure.Auth;
+
+public static class MachineTokens
+{
+    public static bool Matches(string? configured, string presented)
+    {
+        if (configured is null)
+        {
+            return false;
+        }
+
+        var left = Encoding.UTF8.GetBytes(configured);
+        var right = Encoding.UTF8.GetBytes(presented);
+        var max = Math.Max(left.Length, right.Length);
+        var paddedLeft = new byte[max];
+        var paddedRight = new byte[max];
+        Buffer.BlockCopy(left, 0, paddedLeft, 0, left.Length);
+        Buffer.BlockCopy(right, 0, paddedRight, 0, right.Length);
+        return CryptographicOperations.FixedTimeEquals(paddedLeft, paddedRight)
+            && left.Length == right.Length;
+    }
+
+    public static string? Presented(string? authorization)
+    {
+        if (string.IsNullOrWhiteSpace(authorization))
+        {
+            return null;
+        }
+
+        var value = authorization.Trim();
+        return value.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? value["Bearer ".Length..].Trim()
+            : value;
+    }
+}
+
+public sealed class StaticTokenAuthVerifier : IAuthVerifier
+{
+    private readonly Dictionary<string, Session> _sessions;
+
+    public StaticTokenAuthVerifier(string jsonMap)
+    {
+        _sessions = [];
+        using var document = JsonDocument.Parse(jsonMap);
+        foreach (var entry in document.RootElement.EnumerateObject())
+        {
+            var uid = entry.Value.GetProperty("uid").GetString()
+                ?? throw new InvalidOperationException("static token map is missing uid");
+            var name = entry.Value.TryGetProperty("name", out var named) ? named.GetString() : null;
+            var roles = entry.Value.GetProperty("roles")
+                .EnumerateArray()
+                .Select(role => Roles.Named(role.GetString() ?? string.Empty))
+                .OfType<Role>()
+                .ToList();
+            _sessions[entry.Name] = new Session(uid, name, roles);
+        }
+    }
+
+    public Result<Session, AuthError> Verify(string bearer)
+    {
+        var presented = MachineTokens.Presented(bearer);
+        if (string.IsNullOrEmpty(presented))
+        {
+            return Result<Session, AuthError>.Err(new AuthError.MissingToken());
+        }
+
+        foreach (var (token, session) in _sessions)
+        {
+            if (MachineTokens.Matches(token, presented))
+            {
+                return Result<Session, AuthError>.Ok(session);
+            }
+        }
+
+        return Result<Session, AuthError>.Err(new AuthError.InvalidToken("Invalid session token"));
+    }
+}
+
+public sealed class JwtAuthVerifier : IAuthVerifier
+{
+    private readonly TokenValidationParameters _parameters;
+    private readonly string _rolesClaim;
+    private readonly Dictionary<string, Role> _roleMap;
+
+    public JwtAuthVerifier(string secret, string rolesClaim, IReadOnlyDictionary<string, string> roleMap)
+    {
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            throw new InvalidOperationException("JWT auth is selected but no secret is configured.");
+        }
+
+        _parameters = new TokenValidationParameters
+        {
+            ValidateIssuer = false,
+            ValidateAudience = false,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)),
+            ClockSkew = TimeSpan.FromMinutes(1),
+        };
+        _rolesClaim = rolesClaim;
+        _roleMap = roleMap.ToDictionary(
+            entry => entry.Key,
+            entry => Roles.Named(entry.Value) ?? throw new InvalidOperationException(
+                $"JWT role map names unknown domain role \"{entry.Value}\""));
+    }
+
+    public Result<Session, AuthError> Verify(string bearer)
+    {
+        var presented = MachineTokens.Presented(bearer);
+        if (string.IsNullOrEmpty(presented))
+        {
+            return Result<Session, AuthError>.Err(new AuthError.MissingToken());
+        }
+
+        try
+        {
+            var handler = new JwtSecurityTokenHandler();
+            var principal = handler.ValidateToken(presented, _parameters, out _);
+            var uid = principal.FindFirst("sub")?.Value ?? principal.Identity?.Name;
+            if (string.IsNullOrEmpty(uid))
+            {
+                return Result<Session, AuthError>.Err(new AuthError.InvalidToken("Token has no subject"));
+            }
+
+            var name = principal.FindFirst("name")?.Value;
+            var roles = principal.FindAll(_rolesClaim)
+                .Select(claim => claim.Value)
+                .Select(MapRole)
+                .OfType<Role>()
+                .Distinct()
+                .ToList();
+            return Result<Session, AuthError>.Ok(new Session(uid, name, roles));
+        }
+        catch (Exception error)
+        {
+            return Result<Session, AuthError>.Err(new AuthError.InvalidToken(error.Message));
+        }
+    }
+
+    private Role? MapRole(string providerName)
+    {
+        if (_roleMap.TryGetValue(providerName, out var mapped))
+        {
+            return mapped;
+        }
+
+        return Roles.Named(providerName);
+    }
+}
