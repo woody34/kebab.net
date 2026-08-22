@@ -4,14 +4,25 @@ namespace Kebab.Infrastructure.Assets;
 
 public sealed class FileSystemAssetStore(string rootDirectory, string publicBaseUrl) : IAssetStore
 {
-    public async Task<Result<string, PortError>> Put(string key, byte[] bytes, string contentType)
+    public async Task<Result<string, PortError>> Put(string key, byte[] bytes)
     {
+        if (!AssetKeys.IsPathSafe(key))
+        {
+            return Result<string, PortError>.Err(
+                new PortError.Backend($"Asset key \"{key}\" is not path-safe"));
+        }
+
         try
         {
-            var path = Path.Combine(rootDirectory, key.Replace('/', Path.DirectorySeparatorChar));
+            var path = Resolve(key);
+            if (path is null)
+            {
+                return Result<string, PortError>.Err(
+                    new PortError.Backend($"Asset key \"{key}\" escapes the asset root"));
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await File.WriteAllBytesAsync(path, bytes);
-            _ = contentType;
             return Result<string, PortError>.Ok(UrlFor(key));
         }
         catch (Exception error)
@@ -24,8 +35,10 @@ public sealed class FileSystemAssetStore(string rootDirectory, string publicBase
     {
         try
         {
-            var path = Path.Combine(rootDirectory, key.Replace('/', Path.DirectorySeparatorChar));
-            if (!File.Exists(path))
+            // A key that resolves outside the root is treated as not found rather
+            // than an error, so probing yields nothing distinguishable.
+            var path = Resolve(key);
+            if (path is null || !File.Exists(path))
             {
                 return Result<byte[]?, PortError>.Ok(null);
             }
@@ -39,30 +52,20 @@ public sealed class FileSystemAssetStore(string rootDirectory, string publicBase
     }
 
     public string UrlFor(string key) => $"{publicBaseUrl.TrimEnd('/')}/{key.TrimStart('/')}";
-}
 
-public sealed class InMemoryAssetStore(string publicBaseUrl = "/assets") : IAssetStore
-{
-    private readonly Dictionary<string, byte[]> _store = [];
-    private readonly object _gate = new();
-
-    public Task<Result<string, PortError>> Put(string key, byte[] bytes, string contentType)
+    /// <summary>
+    /// Resolves a key to a full path and requires the result to stay under the
+    /// store root; rooted keys and dot-segment keys resolve elsewhere and yield
+    /// null. Path.Combine alone is not a defense: a rooted second argument
+    /// replaces the root entirely.
+    /// </summary>
+    private string? Resolve(string key)
     {
-        lock (_gate)
-        {
-            _store[key] = bytes;
-            _ = contentType;
-            return Task.FromResult(Result<string, PortError>.Ok(UrlFor(key)));
-        }
+        var root = Path.GetFullPath(rootDirectory);
+        var candidate = Path.GetFullPath(
+            Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar)));
+        return candidate.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            ? candidate
+            : null;
     }
-
-    public Task<Result<byte[]?, PortError>> Get(string key)
-    {
-        lock (_gate)
-        {
-            return Task.FromResult(Result<byte[]?, PortError>.Ok(_store.TryGetValue(key, out var bytes) ? bytes : null));
-        }
-    }
-
-    public string UrlFor(string key) => $"{publicBaseUrl.TrimEnd('/')}/{key.TrimStart('/')}";
 }

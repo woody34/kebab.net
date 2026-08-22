@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Kebab.Domain;
 
 public sealed record AuditEntry(
@@ -79,7 +81,7 @@ public sealed class Article
     public ArticleState ToState() =>
         new(Id, Slug, Category, Title, PublishedRevisionId, [.. _revisions], [.. _audit]);
 
-    public Result<AuditEntry, DomainError> AddRevision(NewRevision revision, Actor actor)
+    public Result<AuditEntry, DomainError> AddRevision(NewRevision revision, Actor actor, string? at = null)
     {
         if (Revision(revision.Id) is not null)
         {
@@ -87,43 +89,56 @@ public sealed class Article
         }
 
         var ingested = revision.ToRevision();
-        var entry = CreateEntry(ingested.Id, null, ingested.Status, actor, []);
+        var entry = CreateEntry(ingested.Id, null, ingested.Status, actor, [], at);
         _revisions.Add(ingested);
         _audit.Add(entry);
         return Result<AuditEntry, DomainError>.Ok(entry);
     }
 
-    public Result<AuditEntry, DomainError> Transition(string revisionId, ArticleStatus to, Actor actor) =>
-        Decide(revisionId, to, actor, []);
+    public Result<AuditEntry, DomainError> Transition(
+        string revisionId,
+        ArticleStatus to,
+        Actor actor,
+        string? at = null) =>
+        Decide(revisionId, to, actor, [], at);
 
     public Result<AuditEntry, DomainError> OverrideMergeGate(
         string revisionId,
         ArticleStatus to,
         Actor actor,
-        MergeReadiness readiness) =>
-        Decide(revisionId, to, actor, readiness.UnmetReasons);
+        MergeReadiness readiness,
+        string? at = null) =>
+        Decide(revisionId, to, actor, readiness.UnmetReasons, at);
 
     private Result<AuditEntry, DomainError> Decide(
         string revisionId,
         ArticleStatus to,
         Actor actor,
-        IReadOnlyList<string> overrideReasons)
+        IReadOnlyList<string> overrideReasons,
+        string? at)
     {
-        var from = CheckMove(revisionId, to, actor);
+        var revision = Revision(revisionId);
+        var from = CheckMove(revision, revisionId, to, actor);
         if (!from.IsOk)
         {
             return Result<AuditEntry, DomainError>.Err(from.Error!);
         }
 
-        var version = VersionOnPublish(revisionId, to);
+        var version = to == ArticleStatus.Published
+            ? Versioning.NextPublishedVersion(this, revision!.Body)
+            : null;
         PublishedRevisionId = NextPublishedRevisionId(revisionId, to);
-        Apply(revisionId, to, version);
-        var entry = CreateEntry(revisionId, from.Value, to, actor, overrideReasons);
+        revision!.MoveTo(to, version);
+        var entry = CreateEntry(revisionId, from.Value, to, actor, overrideReasons, at);
         _audit.Add(entry);
         return Result<AuditEntry, DomainError>.Ok(entry);
     }
 
-    private Result<ArticleStatus, DomainError> CheckMove(string revisionId, ArticleStatus to, Actor actor)
+    private static Result<ArticleStatus, DomainError> CheckMove(
+        ArticleRevision? revision,
+        string revisionId,
+        ArticleStatus to,
+        Actor actor)
     {
         if (!actor.MayDrive(to))
         {
@@ -131,7 +146,6 @@ public sealed class Article
                 new DomainError.NotPermitted(actor.RoleLabels(), revisionId, to));
         }
 
-        var revision = Revision(revisionId);
         if (revision is null)
         {
             return Result<ArticleStatus, DomainError>.Err(new DomainError.RevisionNotFound(revisionId));
@@ -146,17 +160,6 @@ public sealed class Article
         return Result<ArticleStatus, DomainError>.Ok(revision.Status);
     }
 
-    private string? VersionOnPublish(string revisionId, ArticleStatus to)
-    {
-        if (to != ArticleStatus.Published)
-        {
-            return null;
-        }
-
-        var revision = Revision(revisionId);
-        return revision is null ? null : Versioning.NextPublishedVersion(this, revision.Body);
-    }
-
     private string? NextPublishedRevisionId(string revisionId, ArticleStatus to) =>
         to switch
         {
@@ -165,29 +168,19 @@ public sealed class Article
             _ => PublishedRevisionId,
         };
 
-    private void Apply(string revisionId, ArticleStatus to, string? version)
-    {
-        var revision = _revisions.FirstOrDefault(candidate => candidate.Id == revisionId);
-        if (revision is null)
-        {
-            return;
-        }
-
-        revision.MoveTo(to, version);
-    }
-
     private static AuditEntry CreateEntry(
         string revisionId,
         ArticleStatus? fromStatus,
         ArticleStatus toStatus,
         Actor actor,
-        IReadOnlyList<string> overrideReasons) =>
+        IReadOnlyList<string> overrideReasons,
+        string? at) =>
         new(
             revisionId,
             toStatus.Event(),
             fromStatus,
             toStatus,
-            DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+            at ?? DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
             actor.Uid,
             actor.Name,
             overrideReasons);

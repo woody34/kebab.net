@@ -10,7 +10,7 @@ public enum UnhelpfulReason
 
 public static class UnhelpfulReasons
 {
-    public static string Label(this UnhelpfulReason reason) =>
+    public static string Wire(this UnhelpfulReason reason) =>
         reason switch
         {
             UnhelpfulReason.OutOfDate => "out_of_date",
@@ -35,7 +35,7 @@ public sealed record HelpfulnessVote(
 public interface IHelpfulnessRepository
 {
     Task<Result<HelpfulnessVote, PortError>> Record(HelpfulnessVote vote);
-    Task<Result<IReadOnlyList<HelpfulnessVote>, PortError>> ListForArticle(string slug);
+    Task<Result<IReadOnlyList<HelpfulnessVote>, PortError>> ListForSlug(string slug);
 }
 
 public enum DistributionKind
@@ -46,7 +46,7 @@ public enum DistributionKind
 
 public static class DistributionKinds
 {
-    public static string Label(this DistributionKind kind) =>
+    public static string Wire(this DistributionKind kind) =>
         kind switch
         {
             DistributionKind.Print => "print",

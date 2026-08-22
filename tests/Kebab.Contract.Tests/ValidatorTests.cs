@@ -64,7 +64,7 @@ public sealed class ValidatorTests
     private static string RejectionOf(JsonElement capture)
     {
         var error = Assert.Throws<StepsValidationError>(() => StepsValidator.Validate(capture));
-        return error.ErrorMessage;
+        return error.Message;
     }
 
     private static void AssertRejects(JsonElement capture, string expected) =>

@@ -73,7 +73,7 @@ public sealed class EventAnnouncer(IEventPublisher publisher)
                 revision.AssetKeys.Select(key => new AssetClaim(
                     key,
                     HashFor(key, hashes),
-                    ContentTypeFor(key))).ToList(),
+                    AssetFiles.ContentTypeFor(key))).ToList(),
                 revision.Notifications.Select(PublishedNotificationFor).ToList(),
                 revision.Standards.Select(PublishedStandardFor).ToList(),
                 revision.CreatedAt,
@@ -106,7 +106,7 @@ public sealed class EventAnnouncer(IEventPublisher publisher)
             null,
             new VerificationReportedPayload(
                 entry.Slug,
-                entry.Outcome.Label(),
+                entry.Outcome.Wire(),
                 entry.RunId,
                 entry.ReportedAt));
 
@@ -122,6 +122,10 @@ public sealed class EventAnnouncer(IEventPublisher publisher)
             _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
         };
 
+    // The channel and claim spellings below are pinned by
+    // kebab-events.v1.schema.json — the third-party contract — and are written
+    // here exactly once. They intentionally differ from the domain Wire()
+    // vocabulary (lowercase steps.json input) and must not drift toward it.
     private static PublishedNotification PublishedNotificationFor(RevisionNotification note) =>
         new(
             note.StepIndex,
@@ -154,25 +158,14 @@ public sealed class EventAnnouncer(IEventPublisher publisher)
 
     private static string HashFor(string key, IReadOnlyDictionary<string, string> hashes)
     {
-        var filename = key.Contains('/', StringComparison.Ordinal) ? key[(key.LastIndexOf('/') + 1)..] : key;
-        if (hashes.TryGetValue(filename, out var digest) && digest.StartsWith("sha256:", StringComparison.Ordinal))
+        if (hashes.TryGetValue(AssetFiles.BasenameOf(key), out var digest))
         {
-            return digest;
+            return digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest : "sha256:" + digest;
         }
 
-        return digest is null ? "sha256:" + new string('0', 64) : "sha256:" + digest;
+        // The schema requires assetClaim.sha256, so a claim for an asset whose
+        // digest was not part of this ingest carries an explicit all-zeros
+        // sentinel rather than omitting the field or inventing a hash.
+        return "sha256:" + new string('0', 64);
     }
-
-    private static string ContentTypeFor(string key) =>
-        Path.GetExtension(key).ToLowerInvariant() switch
-        {
-            ".png" => "image/png",
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".webp" => "image/webp",
-            ".gif" => "image/gif",
-            ".mp4" => "video/mp4",
-            ".webm" => "video/webm",
-            ".vtt" => "text/vtt",
-            _ => "application/octet-stream",
-        };
 }

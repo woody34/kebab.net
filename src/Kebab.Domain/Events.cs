@@ -28,14 +28,13 @@ public sealed record DomainEvent(
         string aggregateId,
         string occurredAt,
         EventActor? actor,
-        object payload,
-        ulong sequence = 0) =>
+        object payload) =>
         new(
             Guid.NewGuid().ToString(),
             ContractVersion,
             aggregateType,
             aggregateId,
-            sequence,
+            Sequence: 0,
             occurredAt,
             actor,
             type,

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Kebab.Domain;
 
 namespace Kebab.Domain.Tests;
@@ -167,6 +168,39 @@ public sealed class ArticleLifecycleTests
     }
 
     [Fact]
+    public void Stamps_every_entry_with_an_invariant_iso8601_utc_timestamp_in_any_culture()
+    {
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("fi-FI");
+        try
+        {
+            var article = ArticleWithRevisionAt(ArticleStatus.InReview);
+            Assert.True(article.Transition(Revision, ArticleStatus.Approved, Admin()).IsOk);
+            foreach (var entry in article.Audit())
+            {
+                Assert.Matches(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$", entry.CreatedAt);
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public void Accepts_an_injected_timestamp_for_every_entry_creating_path()
+    {
+        const string At = "2026-06-25T12:34:56.789Z";
+        var article = new Article("a1", "reporting-an-incident", "incidents", "Incidents");
+        Assert.Equal(At, article.AddRevision(NewRev(Revision, BodyWithSteps(2)), Admin(), At).Value!.CreatedAt);
+        Assert.Equal(At, article.Transition(Revision, ArticleStatus.Approved, Admin(), At).Value!.CreatedAt);
+        var readiness = new MergeReadiness([], [], 1, ["Needs 1 more approval (0/1)."]);
+        Assert.Equal(
+            At,
+            article.OverrideMergeGate(Revision, ArticleStatus.Published, Admin(), readiness, At).Value!.CreatedAt);
+    }
+
+    [Fact]
     public void Attributes_every_entry_to_who_acted_and_when()
     {
         var article = ArticleWithRevisionAt(ArticleStatus.InReview);
@@ -294,8 +328,7 @@ public sealed class ArticleLifecycleTests
         Assert.True(article.Transition(Revision, ArticleStatus.Superseded, Admin()).IsOk);
         Assert.True(article.AddRevision(NewRev("rev-2", BodyWithSteps(2)), Admin()).IsOk);
         var review = ReviewOf(Revision, [VerdictOf(VerdictType.RequestChanges, Revision)]);
-        review.HeadRevisionId = "rev-2";
-        review.CommitRevisionIds.Add("rev-2");
+        review.AddCommit("rev-2");
         Assert.Equal(ReviewState.Open, Reviews.DeriveState(review, article));
     }
 
@@ -340,26 +373,28 @@ public sealed class ArticleLifecycleTests
     [Fact]
     public void Lets_every_role_read_published_articles()
     {
-        foreach (var actor in new[] { Reader(), Reviewer(), Admin() })
+        foreach (var role in new[] { Role.Reader, Role.Reviewer, Role.Admin })
         {
-            Assert.True(actor.MayReadPublished());
+            Assert.True(new Session("uid-1", null, [role]).HasKbAccess());
         }
     }
 
     [Fact]
+    public void Refuses_kb_access_to_a_session_with_no_roles() =>
+        Assert.False(new Session("uid-1", null, []).HasKbAccess());
+
+    [Fact]
     public void Redacts_feedback_in_place_without_deleting_the_row()
     {
-        var feedback = new ArticleFeedback
-        {
-            Id = "fb-1",
-            Slug = "reporting-an-incident",
-            ArticleId = "a1",
-            RevisionId = Revision,
-            Message = "please clarify step 2",
-            Uid = "reader-1",
-            Name = "Rhea",
-            CreatedAt = "2026-06-25T00:00:00Z",
-        };
+        var feedback = ArticleFeedback.New(
+            "fb-1",
+            "reporting-an-incident",
+            "a1",
+            Revision,
+            "please clarify step 2",
+            "reader-1",
+            "Rhea",
+            "2026-06-25T00:00:00Z");
         feedback.Redact("2026-06-26T00:00:00Z");
         Assert.Equal(string.Empty, feedback.Message);
         Assert.Equal("2026-06-26T00:00:00Z", feedback.RedactedAt);
@@ -370,15 +405,14 @@ public sealed class ArticleLifecycleTests
     [Fact]
     public void Redacts_an_article_request_in_place_without_deleting_the_row()
     {
-        var request = new ArticleRequest
-        {
-            Id = "req-1",
-            Topic = "Night shift filing",
-            Query = "How do I file after hours?",
-            Context = "The lobby is closed.",
-            Uid = "reader-1",
-            CreatedAt = "2026-06-25T00:00:00Z",
-        };
+        var request = ArticleRequest.New(
+            "req-1",
+            "Night shift filing",
+            "How do I file after hours?",
+            "The lobby is closed.",
+            "reader-1",
+            null,
+            "2026-06-25T00:00:00Z");
         request.Redact("2026-06-26T00:00:00Z");
         Assert.Equal(string.Empty, request.Topic);
         Assert.Equal(string.Empty, request.Query);
@@ -408,17 +442,17 @@ public sealed class ArticleLifecycleTests
         Reviews.DeriveState(ReviewOf(Revision, []), ArticleWithRevisionAt(head));
 
     private static Review ReviewOf(string headRevisionId, IEnumerable<Verdict> verdicts) =>
-        new()
-        {
-            Id = "review-1",
-            ArticleId = "a1",
-            Slug = "reporting-an-incident",
-            HeadRevisionId = headRevisionId,
-            CommitRevisionIds = [headRevisionId],
-            Verdicts = [.. verdicts],
-            CreatedAt = "2026-06-25T00:00:00Z",
-            CreatedBy = "author-1",
-        };
+        Review.Rehydrate(
+            "review-1",
+            "a1",
+            "reporting-an-incident",
+            null,
+            headRevisionId,
+            [headRevisionId],
+            [],
+            [.. verdicts],
+            "2026-06-25T00:00:00Z",
+            "author-1");
 
     private static Verdict VerdictOf(VerdictType kind, string revisionId) =>
         new(kind, Reviewer(), revisionId, "Please tighten step 2.", "2026-06-26T00:00:00Z");

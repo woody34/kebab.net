@@ -98,36 +98,6 @@ public sealed record ThemeTokens(
             Take("chrome", defaults.Chrome),
             Take("chromeInk", defaults.ChromeInk));
     }
-
-    public IReadOnlyDictionary<string, string> CssProperties() =>
-        new Dictionary<string, string>
-        {
-            ["--kb-bg"] = Bg,
-            ["--kb-card"] = Card,
-            ["--kb-line"] = Line,
-            ["--kb-line-soft"] = LineSoft,
-            ["--kb-line-strong"] = LineStrong,
-            ["--kb-ink"] = Ink,
-            ["--kb-body"] = Body,
-            ["--kb-ink2"] = Ink2,
-            ["--kb-muted"] = Muted,
-            ["--kb-accent"] = Accent,
-            ["--kb-accent-ink"] = AccentInk,
-            ["--kb-accent-hover"] = AccentHover,
-            ["--kb-link"] = Link,
-            ["--kb-tint"] = Tint,
-            ["--kb-hover"] = Hover,
-            ["--kb-stripe-a"] = StripeA,
-            ["--kb-stripe-b"] = StripeB,
-            ["--kb-stripe-c"] = StripeC,
-            ["--kb-stripe-d"] = StripeD,
-            ["--kb-chip-review-ink"] = ChipReviewInk,
-            ["--kb-amber"] = Amber,
-            ["--kb-magenta"] = Magenta,
-            ["--kb-overlay"] = Overlay,
-            ["--kb-chrome"] = Chrome,
-            ["--kb-chrome-ink"] = ChromeInk,
-        };
 }
 
 public sealed record TenantTheme(ThemeTokens Light, ThemeTokens Dark);

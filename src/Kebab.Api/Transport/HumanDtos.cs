@@ -90,8 +90,10 @@ public sealed record AuditDto(
     string? CreatedByName,
     IReadOnlyList<string> OverrideReasons);
 
+public sealed record ArticleRefDto(string Id, string Slug, string Title, string Category);
+
 public sealed record ReviewDetailDto(
-    object Article,
+    ArticleRefDto Article,
     string? PublishedBody,
     string? ProposedBody,
     ReviewDto? Review,
@@ -159,7 +161,7 @@ public static class HumanMaps
         var live = article.PublishedRevision()!;
         var status = verification is null
             ? null
-            : new VerificationDto(verification.Outcome.Label(), verification.RunId, verification.ReportedAt);
+            : new VerificationDto(verification.Outcome.Wire(), verification.RunId, verification.ReportedAt);
         return new PublishedArticleDto(
             article.Id,
             article.Slug,
@@ -176,8 +178,7 @@ public static class HumanMaps
             status,
             verification?.Outcome == VerificationOutcome.Failed,
             MapChanges(ReleaseChangeSet.Derive(article)),
-            VersionHistory.Derive(article).Select(version =>
-                new PublishedVersionDto(version.Version, version.PublishedAt, version.Current)).ToList(),
+            Versions(article),
             byline);
     }
 
@@ -254,7 +255,7 @@ public static class HumanMaps
     public static InboxItemDto Inbox(InboxNotification notification) =>
         new(
             notification.Id,
-            notification.Kind.Label(),
+            notification.Kind.Wire(),
             notification.ArticleTitle,
             notification.Summary,
             $"/articles/{notification.Slug}",
@@ -265,7 +266,7 @@ public static class HumanMaps
         new(feedback.Id, feedback.Slug, feedback.Message, feedback.CreatedAt, feedback.RedactedAt, feedback.ResolvedAt);
 
     public static ArticleRequestDto Request(ArticleRequest request) =>
-        new(request.Id, request.Topic, request.Query, request.Status.Label(), request.RedactedAt);
+        new(request.Id, request.Topic, request.Query, request.Status.Wire(), request.RedactedAt);
 
     private static ReleaseChangesDto? MapChanges(ReleaseChanges? changes) =>
         changes is null

@@ -117,32 +117,52 @@ public sealed class StandardsRegistry
                 reference,
                 provision.GetProperty("programId").GetString() ?? string.Empty,
                 provision.GetProperty("provisionId").GetString() ?? string.Empty,
-                ProvisionLevel.Standard,
+                ParseLevel(provision.TryGetProperty("level", out var level) ? level.GetString() : null),
                 provision.GetProperty("title").GetString() ?? string.Empty,
                 provision.GetProperty("summary").GetString() ?? string.Empty,
-                ProvisionStatus.Current);
+                ParseStatus(provision.TryGetProperty("status", out var status) ? status.GetString() : null));
         }
 
         return new StandardsRegistry(disclaimer, programs, provisions);
     }
+
+    private static ProvisionLevel ParseLevel(string? value) =>
+        value switch
+        {
+            "standard" => ProvisionLevel.Standard,
+            "element" => ProvisionLevel.Element,
+            "section" => ProvisionLevel.Section,
+            "criterion" => ProvisionLevel.Criterion,
+            // Deliberate fallback: an unknown or missing level still yields a
+            // usable provision rather than rejecting the whole registry.
+            _ => ProvisionLevel.Standard,
+        };
+
+    private static ProvisionStatus ParseStatus(string? value) =>
+        value switch
+        {
+            // Citing a superseded provision stays valid on purpose: superseded
+            // entries exist so older citations keep a resolvable lineage, so the
+            // validator's acceptance behavior must not depend on this status.
+            "superseded" => ProvisionStatus.Superseded,
+            // Deliberate fallback: unknown or missing statuses read as current.
+            _ => ProvisionStatus.Current,
+        };
 }
 
 public sealed record Registries(NotificationCatalog Notifications, StandardsRegistry Standards)
 {
-    public static Registries Bundled() =>
-        new(NotificationCatalog.FromJson(ReadEmbedded("notification-catalog.json")),
-            StandardsRegistry.FromJson(ReadEmbedded("standards-registry.json")));
+    private static readonly Lazy<Registries> BundledRegistries = new(() => Load(null, null));
 
-    public static Registries Load(string? notificationCatalogPath, string? standardsRegistryPath)
-    {
-        var notifications = notificationCatalogPath is null
-            ? NotificationCatalog.FromJson(ReadEmbedded("notification-catalog.json"))
-            : NotificationCatalog.FromJson(File.ReadAllText(notificationCatalogPath));
-        var standards = standardsRegistryPath is null
-            ? StandardsRegistry.FromJson(ReadEmbedded("standards-registry.json"))
-            : StandardsRegistry.FromJson(File.ReadAllText(standardsRegistryPath));
-        return new Registries(notifications, standards);
-    }
+    public static Registries Bundled() => BundledRegistries.Value;
+
+    public static Registries Load(string? notificationCatalogPath, string? standardsRegistryPath) =>
+        new(
+            NotificationCatalog.FromJson(ReadJson(notificationCatalogPath, "notification-catalog.json")),
+            StandardsRegistry.FromJson(ReadJson(standardsRegistryPath, "standards-registry.json")));
+
+    private static string ReadJson(string? path, string embeddedFileName) =>
+        path is null ? ReadEmbedded(embeddedFileName) : File.ReadAllText(path);
 
     private static string ReadEmbedded(string fileName)
     {

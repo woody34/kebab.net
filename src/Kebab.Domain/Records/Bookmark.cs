@@ -10,7 +10,7 @@ public sealed class Bookmark
 
     public static string ComposeId(string uid, string slug) => $"{uid}:{slug}";
 
-    public static Bookmark Save(string uid, string slug, string at) =>
+    public static Bookmark Place(string uid, string slug, string at) =>
         Rehydrate(ComposeId(uid, slug), uid, slug, at, null);
 
     public static Bookmark Rehydrate(string id, string uid, string slug, string createdAt, string? redactedAt) =>

@@ -7,55 +7,62 @@ namespace Kebab.Api;
 [ApiController]
 public sealed class HumanEndpoints(
     ReaderService reader,
+    ReviewService reviewSurface,
     WorkflowService workflow,
-    IArticleRepository articles,
-    IReviewRepository reviews,
-    IVerificationRepository verifications,
     RecordService records,
     IAssetStore assets,
     IAuthVerifier auth,
     TenantConfig tenant,
-    MergePolicy policy) : ControllerBase
+    MergePolicy policy,
+    ILogger<HumanEndpoints> logger) : ControllerBase
 {
+    private enum Access
+    {
+        AnyRole,
+        Reviewer,
+        Admin,
+    }
+
     [HttpGet("/config.json")]
     public IActionResult Config() => Ok(tenant);
 
     [HttpGet("/api/me")]
     public async Task<IActionResult> Me()
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
-        return Ok(HumanMaps.Session(session));
+        return Ok(HumanMaps.Session(session!));
     }
 
     [HttpGet("/api/kb/articles")]
     public async Task<IActionResult> ListArticles()
     {
-        var session = await RequireSession(anyRole: true);
-        if (session is IActionResult failure)
+        var (_, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
             return failure;
         }
 
-        var published = await reader.ListPublished();
-        var summaries = new List<ArticleSummaryDto>();
-        foreach (var article in published)
+        var listed = await reader.ListPublished();
+        if (!listed.IsOk)
         {
-            var verification = (await verifications.FindBySlug(article.Slug)).Value;
-            summaries.Add(HumanMaps.Summary(article, verification));
+            return this.StorageFailure(logger, listed.Error!.Message);
         }
 
-        return Ok(new ArticleListDto(summaries));
+        return Ok(new ArticleListDto(listed.Value!
+            .Select(row => HumanMaps.Summary(row.Article, row.Verification))
+            .ToList()));
     }
 
     [HttpGet("/api/kb/articles/{slug}")]
     public async Task<IActionResult> ReadArticle(string slug)
     {
-        var session = await RequireSession(anyRole: true);
-        if (session is IActionResult failure)
+        var (_, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
             return failure;
         }
@@ -63,7 +70,7 @@ public sealed class HumanEndpoints(
         var found = await reader.ReadPublished(slug);
         if (found is null)
         {
-            return Status(404, "Article not found");
+            return this.Error(404, "Article not found");
         }
 
         return Ok(HumanMaps.Published(
@@ -75,196 +82,195 @@ public sealed class HumanEndpoints(
     [HttpGet("/api/reviews")]
     public async Task<IActionResult> ReviewQueue()
     {
-        var session = await RequireReviewer();
-        if (session is IActionResult failure)
+        var (_, failure) = await Require(Access.Reviewer);
+        if (failure is not null)
         {
             return failure;
         }
 
-        var inReview = (await articles.FindByRevisionStatus(ArticleStatus.InReview)).Value ?? [];
-        var approved = (await articles.FindByRevisionStatus(ArticleStatus.Approved)).Value ?? [];
-        var published = (await articles.FindPublished()).Value ?? [];
-        var stale = new List<ReviewQueueItemDto>();
-        foreach (var article in published)
+        var queue = await reviewSurface.Queue();
+        if (!queue.IsOk)
         {
-            var verification = (await verifications.FindBySlug(article.Slug)).Value;
-            if (verification?.Outcome == VerificationOutcome.Failed)
-            {
-                stale.Add(HumanMaps.QueueItem(article, ArticleStatus.Published));
-            }
+            return this.StorageFailure(logger, queue.Error!.Message);
         }
 
         return Ok(new ReviewQueueDto(
-            inReview.Select(article => HumanMaps.QueueItem(article, ArticleStatus.InReview)).ToList(),
-            approved.Select(article => HumanMaps.QueueItem(article, ArticleStatus.Approved)).ToList(),
-            stale));
+            queue.Value!.InReview.Select(article => HumanMaps.QueueItem(article, ArticleStatus.InReview)).ToList(),
+            queue.Value.Approved.Select(article => HumanMaps.QueueItem(article, ArticleStatus.Approved)).ToList(),
+            queue.Value.Stale.Select(article => HumanMaps.QueueItem(article, ArticleStatus.Published)).ToList()));
     }
 
     [HttpGet("/api/reviews/{articleId}")]
     public async Task<IActionResult> ReviewDetail(string articleId)
     {
-        var session = await RequireReviewer();
-        if (session is IActionResult failure)
+        var (_, failure) = await Require(Access.Reviewer);
+        if (failure is not null)
         {
             return failure;
         }
 
-        var article = (await articles.FindById(articleId)).Value;
-        if (article is null)
+        var detail = await reviewSurface.Detail(articleId);
+        if (!detail.IsOk)
         {
-            return Status(404, "Article not found");
+            return this.StorageFailure(logger, detail.Error!.Message);
         }
 
-        var review = (await reviews.FindByArticleId(articleId)).Value;
-        var head = review is null ? null : article.Revision(review.HeadRevisionId);
+        if (detail.Value is not { } view)
+        {
+            return this.Error(404, "Article not found");
+        }
+
         return Ok(new ReviewDetailDto(
-            new { article.Id, article.Slug, article.Title, article.Category },
-            article.PublishedRevision()?.Body,
-            head?.Body,
-            HumanMaps.Review(review, article, policy),
-            HumanMaps.Audit(article),
-            HumanMaps.Versions(article)));
+            new ArticleRefDto(view.Article.Id, view.Article.Slug, view.Article.Title, view.Article.Category),
+            view.Published?.Body,
+            view.Head?.Body,
+            HumanMaps.Review(view.Review, view.Article, policy),
+            HumanMaps.Audit(view.Article),
+            HumanMaps.Versions(view.Article)));
     }
 
     [HttpPut("/api/reviews/{articleId}/assignees")]
     public async Task<IActionResult> Assign(string articleId, [FromBody] AssigneesBody body)
     {
-        var session = await RequireReviewer();
-        if (session is not Session actor)
+        var (session, failure) = await Require(Access.Reviewer);
+        if (failure is not null)
         {
-            return (IActionResult)session;
+            return failure;
         }
 
-        var assigned = await workflow.Assign(articleId, body.Uids, actor);
-        return assigned.IsOk ? Ok(new { assignees = assigned.Value!.Assignees }) : MapDomain(assigned.Error!);
+        var assigned = await workflow.Assign(articleId, body.Uids, session!);
+        return assigned.IsOk
+            ? Ok(new { assignees = assigned.Value!.Assignees })
+            : this.MapWorkflow(assigned.Error!, logger);
     }
 
     [HttpPost("/api/reviews/{articleId}/verdicts")]
     public async Task<IActionResult> Verdict(string articleId, [FromBody] VerdictBody body)
     {
-        var session = await RequireReviewer();
-        if (session is not Session actor)
+        var (session, failure) = await Require(Access.Reviewer);
+        if (failure is not null)
         {
-            return (IActionResult)session;
+            return failure;
+        }
+
+        if (HumanValidation.FirstOffender(body) is { } offence)
+        {
+            return this.Error(400, offence);
         }
 
         var kind = body.Kind switch
         {
             "Approve" => VerdictType.Approve,
             "RequestChanges" or "Request Changes" => VerdictType.RequestChanges,
-            _ => VerdictType.Comment,
+            "Comment" => (VerdictType?)VerdictType.Comment,
+            _ => null,
         };
-        var recorded = await workflow.RecordVerdict(articleId, kind, body.Comment, actor);
-        return recorded.IsOk ? Ok(new { recorded = true }) : MapDomain(recorded.Error!);
+        if (kind is null)
+        {
+            return this.Error(400, $"Unknown verdict kind \"{body.Kind}\"");
+        }
+
+        var recorded = await workflow.RecordVerdict(articleId, kind.Value, body.Comment, session!);
+        return recorded.IsOk ? Ok(new { recorded = true }) : this.MapWorkflow(recorded.Error!, logger);
     }
 
     [HttpPost("/api/articles/{articleId}/approve")]
-    public Task<IActionResult> Approve(string articleId, [FromBody] RevisionBody body) =>
-        Drive(articleId, body.RevisionId, ArticleStatus.Approved, reviewer: true);
-
-    [HttpPost("/api/articles/{articleId}/reject")]
-    public async Task<IActionResult> Reject(string articleId)
+    public async Task<IActionResult> Approve(string articleId, [FromBody] RevisionBody body)
     {
-        if (await RequireReviewer() is IActionResult failure)
+        var (session, failure) = await Require(Access.Reviewer);
+        if (failure is not null)
         {
             return failure;
         }
 
-        var article = (await articles.FindById(articleId)).Value;
-        var review = article is null ? null : (await reviews.FindOpenByArticle(article.Id, article)).Value;
-        if (article is null || review is null)
+        return DriveResponse(await workflow.Drive(articleId, body.RevisionId, ArticleStatus.Approved, session!));
+    }
+
+    [HttpPost("/api/articles/{articleId}/reject")]
+    public async Task<IActionResult> Reject(string articleId)
+    {
+        var (session, failure) = await Require(Access.Reviewer);
+        if (failure is not null)
         {
-            return Status(404, "Article not found");
+            return failure;
         }
 
-        return await Drive(articleId, review.HeadRevisionId, ArticleStatus.Rejected, reviewer: true);
+        return DriveResponse(await workflow.Reject(articleId, session!));
     }
 
     [HttpPost("/api/articles/{articleId}/resubmit")]
     public async Task<IActionResult> Resubmit(string articleId)
     {
-        if (await RequireReviewer() is IActionResult failure)
+        var (session, failure) = await Require(Access.Reviewer);
+        if (failure is not null)
         {
             return failure;
         }
 
-        var article = (await articles.FindById(articleId)).Value;
-        var review = article is null ? null : (await reviews.FindByArticleId(articleId)).Value;
-        if (article is null || review is null)
-        {
-            return Status(404, "Article not found");
-        }
-
-        return await Drive(articleId, review.HeadRevisionId, ArticleStatus.InReview, reviewer: true);
+        return DriveResponse(await workflow.Resubmit(articleId, session!));
     }
 
     [HttpPost("/api/articles/{articleId}/publish")]
     public async Task<IActionResult> Publish(string articleId)
     {
-        if (await RequireAdmin() is IActionResult failure)
+        var (session, failure) = await Require(Access.Admin);
+        if (failure is not null)
         {
             return failure;
         }
 
-        var article = (await articles.FindById(articleId)).Value;
-        var review = article is null ? null : (await reviews.FindByArticleId(articleId)).Value;
-        if (article is null || review is null)
-        {
-            return Status(404, "Article not found");
-        }
-
-        return await Drive(articleId, review.HeadRevisionId, ArticleStatus.Published, reviewer: false, overrideGate: true);
+        return DriveResponse(await workflow.Publish(articleId, session!));
     }
 
     [HttpPost("/api/articles/{articleId}/archive")]
     public async Task<IActionResult> Archive(string articleId)
     {
-        if (await RequireAdmin() is IActionResult failure)
+        var (session, failure) = await Require(Access.Admin);
+        if (failure is not null)
         {
             return failure;
         }
 
-        var article = (await articles.FindById(articleId)).Value;
-        if (article?.PublishedRevision() is { } live)
-        {
-            return await Drive(articleId, live.Id, ArticleStatus.Archived, reviewer: false);
-        }
-
-        var review = article is null ? null : (await reviews.FindByArticleId(articleId)).Value;
-        if (article is null || review is null)
-        {
-            return Status(404, "Article not found");
-        }
-
-        return await Drive(articleId, review.HeadRevisionId, ArticleStatus.Archived, reviewer: false);
+        return DriveResponse(await workflow.Archive(articleId, session!));
     }
 
     [HttpPost("/api/me/bookmarks/{slug}")]
-    public async Task<IActionResult> Bookmark(string slug)
+    public async Task<IActionResult> SaveBookmark(string slug)
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
-        var bookmark = Domain.Bookmark.Save(session.Uid, slug, RecordService.Now());
-        await records.Bookmarks.Save(bookmark);
+        var bookmark = Bookmark.Place(session!.Uid, slug, Clock.Now());
+        var saved = await records.Bookmarks.Save(bookmark);
+        if (!saved.IsOk)
+        {
+            return this.StorageFailure(logger, saved.Error!.Message);
+        }
+
         return Ok(new { saved = true });
     }
 
     [HttpDelete("/api/me/bookmarks/{slug}")]
-    public async Task<IActionResult> Unbookmark(string slug)
+    public async Task<IActionResult> RemoveBookmark(string slug)
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
-        var found = (await records.Bookmarks.Find(session.Uid, slug)).Value;
+        var found = (await records.Bookmarks.Find(session!.Uid, slug)).Value;
         if (found is not null)
         {
-            found.Redact(RecordService.Now());
-            await records.Bookmarks.Save(found);
+            found.Redact(Clock.Now());
+            var saved = await records.Bookmarks.Save(found);
+            if (!saved.IsOk)
+            {
+                return this.StorageFailure(logger, saved.Error!.Message);
+            }
         }
 
         return Ok(new { saved = false });
@@ -273,103 +279,136 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/me/subscriptions/{category}")]
     public async Task<IActionResult> Subscribe(string category)
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
-        await records.Subscriptions.Save(CategorySubscription.Follow(session.Uid, category, RecordService.Now()));
+        var saved = await records.Subscriptions.Save(
+            CategorySubscription.Follow(session!.Uid, category, Clock.Now()));
+        if (!saved.IsOk)
+        {
+            return this.StorageFailure(logger, saved.Error!.Message);
+        }
+
         return Ok(new { followed = true });
     }
 
     [HttpPost("/api/kb/articles/{slug}/feedback")]
     public async Task<IActionResult> Feedback(string slug, [FromBody] FeedbackBody body)
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
+        }
+
+        if (HumanValidation.FirstOffender(body) is { } offence)
+        {
+            return this.Error(400, offence);
         }
 
         var article = (await reader.ReadPublished(slug))?.Article;
         if (article?.PublishedRevision() is null)
         {
-            return Status(404, "Article not found");
+            return this.Error(404, "Article not found");
         }
 
-        await records.Feedback.Save(new ArticleFeedback
+        var saved = await records.Feedback.Save(ArticleFeedback.New(
+            Guid.NewGuid().ToString(),
+            slug,
+            article.Id,
+            article.PublishedRevision()!.Id,
+            body.Message,
+            session!.Uid,
+            session.Name,
+            Clock.Now()));
+        if (!saved.IsOk)
         {
-            Id = Guid.NewGuid().ToString(),
-            Slug = slug,
-            ArticleId = article.Id,
-            RevisionId = article.PublishedRevision()!.Id,
-            Message = body.Message,
-            Uid = session.Uid,
-            Name = session.Name,
-            CreatedAt = RecordService.Now(),
-        });
+            return this.StorageFailure(logger, saved.Error!.Message);
+        }
+
         return Ok(new { recorded = true });
     }
 
     [HttpPost("/api/kb/requests")]
     public async Task<IActionResult> RequestArticle([FromBody] RequestBody body)
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
-        await records.Requests.Save(new ArticleRequest
+        if (HumanValidation.FirstOffender(body) is { } offence)
         {
-            Id = Guid.NewGuid().ToString(),
-            Topic = body.Topic.Trim().ToLowerInvariant(),
-            Query = body.Query,
-            Context = body.Context,
-            Uid = session.Uid,
-            Name = session.Name,
-            CreatedAt = RecordService.Now(),
-        });
+            return this.Error(400, offence);
+        }
+
+        var saved = await records.Requests.Save(ArticleRequest.New(
+            Guid.NewGuid().ToString(),
+            body.Topic.Trim().ToLowerInvariant(),
+            body.Query,
+            body.Context,
+            session!.Uid,
+            session.Name,
+            Clock.Now()));
+        if (!saved.IsOk)
+        {
+            return this.StorageFailure(logger, saved.Error!.Message);
+        }
+
         return Ok(new { recorded = true });
     }
 
     [HttpGet("/api/me/inbox")]
     public async Task<IActionResult> Inbox()
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
-        return Ok(((await records.Inbox.ListInbox(session.Uid)).Value ?? []).Select(HumanMaps.Inbox));
+        return Ok(((await records.Inbox.ListInbox(session!.Uid)).Value ?? []).Select(HumanMaps.Inbox));
     }
 
     [HttpPost("/api/me/inbox/{id}/read")]
     public async Task<IActionResult> MarkInboxRead(string id)
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
         var item = (await records.Inbox.FindById(id)).Value;
-        if (item is null || item.RecipientUid != session.Uid)
+        if (item is null || item.RecipientUid != session!.Uid)
         {
-            return Status(404, "Notification not found");
+            return this.Error(404, "Notification not found");
         }
 
-        item.MarkRead(RecordService.Now());
-        await records.Inbox.Save(item);
+        item.MarkRead(Clock.Now());
+        var saved = await records.Inbox.Save(item);
+        if (!saved.IsOk)
+        {
+            return this.StorageFailure(logger, saved.Error!.Message);
+        }
+
         return Ok(HumanMaps.Inbox(item));
     }
 
     [HttpGet("/api/me/bookmarks")]
     public async Task<IActionResult> ListBookmarks()
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
-        return Ok(((await records.Bookmarks.ListSaved(session.Uid)).Value ?? [])
+        return Ok(((await records.Bookmarks.ListSaved(session!.Uid)).Value ?? [])
             .Select(bookmark => new BookmarkDto(bookmark.Slug))
             .ToList());
     }
@@ -377,12 +416,13 @@ public sealed class HumanEndpoints(
     [HttpGet("/api/me/subscriptions")]
     public async Task<IActionResult> ListSubscriptions()
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
-        return Ok(((await records.Subscriptions.ListFollowed(session.Uid)).Value ?? [])
+        return Ok(((await records.Subscriptions.ListFollowed(session!.Uid)).Value ?? [])
             .Select(subscription => new SubscriptionDto(subscription.Category))
             .ToList());
     }
@@ -390,16 +430,21 @@ public sealed class HumanEndpoints(
     [HttpDelete("/api/me/subscriptions/{category}")]
     public async Task<IActionResult> Unsubscribe(string category)
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
-        var found = (await records.Subscriptions.Find(session.Uid, category)).Value;
+        var found = (await records.Subscriptions.Find(session!.Uid, category)).Value;
         if (found is not null)
         {
-            found.Redact(RecordService.Now());
-            await records.Subscriptions.Save(found);
+            found.Redact(Clock.Now());
+            var saved = await records.Subscriptions.Save(found);
+            if (!saved.IsOk)
+            {
+                return this.StorageFailure(logger, saved.Error!.Message);
+            }
         }
 
         return Ok(new { followed = false });
@@ -408,12 +453,13 @@ public sealed class HumanEndpoints(
     [HttpGet("/api/me/profile")]
     public async Task<IActionResult> Profile()
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
-        var profile = (await records.Profiles.FindByUid(session.Uid)).Value
+        var profile = (await records.Profiles.FindByUid(session!.Uid)).Value
             ?? UserProfile.New(session.Uid, session.Name ?? session.Uid);
         return Ok(HumanMaps.Profile(profile, PhotoUrl(profile)));
     }
@@ -421,68 +467,92 @@ public sealed class HumanEndpoints(
     [HttpPut("/api/me/profile")]
     public async Task<IActionResult> SaveProfile([FromBody] ProfileBody body)
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
-        var profile = (await records.Profiles.FindByUid(session.Uid)).Value
+        if (HumanValidation.FirstOffender(body) is { } offence)
+        {
+            return this.Error(400, offence);
+        }
+
+        var profile = (await records.Profiles.FindByUid(session!.Uid)).Value
             ?? UserProfile.New(session.Uid, body.DisplayName);
         profile.DisplayName = body.DisplayName;
         profile.Title = body.Title;
         profile.Credentials = body.Credentials;
         profile.Bio = body.Bio;
         profile.DisplayConsent = body.DisplayConsent;
-        await records.Profiles.Save(profile);
+        var saved = await records.Profiles.Save(profile);
+        if (!saved.IsOk)
+        {
+            return this.StorageFailure(logger, saved.Error!.Message);
+        }
+
         return Ok(HumanMaps.Profile(profile, PhotoUrl(profile)));
     }
 
     [HttpPost("/api/me/profile/photo")]
+    [RequestSizeLimit(HumanLimits.MaxPhotoRequestBytes)]
     public async Task<IActionResult> SavePhoto()
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
-        var file = Request.Form.Files.FirstOrDefault();
+        if (!Request.HasFormContentType)
+        {
+            return this.Error(400, "Photo is required");
+        }
+
+        var form = await Request.ReadFormAsync();
+        var file = form.Files.FirstOrDefault();
         if (file is null || file.Length == 0)
         {
-            return Status(400, "Photo is required");
+            return this.Error(400, "Photo is required");
         }
 
-        if (file.Length > 2 * 1024 * 1024)
+        if (file.Length > HumanLimits.MaxPhotoBytes)
         {
-            return Status(413, "Photo is too large");
+            return this.Error(413, "Photo is too large");
         }
 
         var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
         if (extension is not (".png" or ".jpg" or ".jpeg" or ".webp"))
         {
-            return Status(400, "Photo must be png, jpeg, or webp");
+            return this.Error(400, "Photo must be png, jpeg, or webp");
         }
 
         await using var buffer = new MemoryStream();
         await file.CopyToAsync(buffer);
-        var key = $"profiles/{session.Uid}/photo{extension}";
-        var stored = await assets.Put(key, buffer.ToArray(), file.ContentType ?? "application/octet-stream");
+        var key = $"profiles/{session!.Uid}/photo{extension}";
+        var stored = await assets.Put(key, buffer.ToArray());
         if (!stored.IsOk)
         {
-            return Status(400, stored.Error!.Message);
+            return this.StorageFailure(logger, stored.Error!.Message);
         }
 
         var profile = (await records.Profiles.FindByUid(session.Uid)).Value
             ?? UserProfile.New(session.Uid, session.Name ?? session.Uid);
         profile.PhotoKey = key;
-        await records.Profiles.Save(profile);
+        var saved = await records.Profiles.Save(profile);
+        if (!saved.IsOk)
+        {
+            return this.StorageFailure(logger, saved.Error!.Message);
+        }
+
         return Ok(HumanMaps.Profile(profile, PhotoUrl(profile)));
     }
 
     [HttpGet("/api/admin/feedback")]
     public async Task<IActionResult> ListFeedback()
     {
-        var session = await RequireAdmin();
-        if (session is IActionResult failure)
+        var (_, failure) = await Require(Access.Admin);
+        if (failure is not null)
         {
             return failure;
         }
@@ -493,8 +563,8 @@ public sealed class HumanEndpoints(
     [HttpGet("/api/admin/article-requests")]
     public async Task<IActionResult> ListRequests()
     {
-        var session = await RequireAdmin();
-        if (session is IActionResult failure)
+        var (_, failure) = await Require(Access.Admin);
+        if (failure is not null)
         {
             return failure;
         }
@@ -505,38 +575,44 @@ public sealed class HumanEndpoints(
     [HttpPost("/api/admin/article-requests/{id}/resolve")]
     public async Task<IActionResult> ResolveRequest(string id, [FromBody] RequestResolveBody body)
     {
-        if (await RequireAdmin() is not Session actor)
+        var (session, failure) = await Require(Access.Admin);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireAdmin();
+            return failure;
         }
 
         var item = (await records.Requests.FindById(id)).Value;
         if (item is null)
         {
-            return Status(404, "Request not found");
+            return this.Error(404, "Request not found");
         }
 
         switch (body.Status)
         {
             case "in_progress":
-                item.StartTriage(actor.Uid, body.ArticleId ?? item.ArticleId ?? "");
+                item.StartTriage(session!.Uid, body.ArticleId ?? item.ArticleId ?? "");
                 break;
             case "fulfilled":
-                item.TriagedByUid = actor.Uid;
-                item.Fulfil();
+                item.Fulfil(session!.Uid);
                 break;
             default:
-                return Status(400, "Unknown request status");
+                return this.Error(400, "Unknown request status");
         }
 
-        await records.Requests.Save(item);
+        var saved = await records.Requests.Save(item);
+        if (!saved.IsOk)
+        {
+            return this.StorageFailure(logger, saved.Error!.Message);
+        }
+
         return Ok(HumanMaps.Request(item));
     }
 
     [HttpPost("/api/admin/article-requests/{id}/redact")]
     public async Task<IActionResult> RedactRequest(string id)
     {
-        if (await RequireAdmin() is IActionResult failure)
+        var (_, failure) = await Require(Access.Admin);
+        if (failure is not null)
         {
             return failure;
         }
@@ -544,38 +620,24 @@ public sealed class HumanEndpoints(
         var item = (await records.Requests.FindById(id)).Value;
         if (item is null)
         {
-            return Status(404, "Request not found");
+            return this.Error(404, "Request not found");
         }
 
-        item.Redact(RecordService.Now());
-        await records.Requests.Save(item);
+        item.Redact(Clock.Now());
+        var saved = await records.Requests.Save(item);
+        if (!saved.IsOk)
+        {
+            return this.StorageFailure(logger, saved.Error!.Message);
+        }
+
         return Ok(HumanMaps.Request(item));
     }
 
     [HttpPost("/api/admin/feedback/{id}/resolve")]
     public async Task<IActionResult> ResolveFeedback(string id)
     {
-        if (await RequireAdmin() is not Session actor)
-        {
-            return (IActionResult)await RequireAdmin();
-        }
-
-        var item = (await records.Feedback.FindById(id)).Value;
-        if (item is null)
-        {
-            return Status(404, "Feedback not found");
-        }
-
-        item.Resolve(actor.Uid, RecordService.Now());
-        await records.Feedback.Save(item);
-        return Ok(HumanMaps.Feedback(item));
-    }
-
-    [HttpPost("/api/admin/feedback/{id}/redact")]
-    public async Task<IActionResult> RedactFeedback(string id)
-    {
-        var session = await RequireAdmin();
-        if (session is IActionResult failure)
+        var (session, failure) = await Require(Access.Admin);
+        if (failure is not null)
         {
             return failure;
         }
@@ -583,82 +645,112 @@ public sealed class HumanEndpoints(
         var item = (await records.Feedback.FindById(id)).Value;
         if (item is null)
         {
-            return Status(404, "Feedback not found");
+            return this.Error(404, "Feedback not found");
         }
 
-        item.Redact(RecordService.Now());
-        await records.Feedback.Save(item);
+        item.Resolve(session!.Uid, Clock.Now());
+        var saved = await records.Feedback.Save(item);
+        if (!saved.IsOk)
+        {
+            return this.StorageFailure(logger, saved.Error!.Message);
+        }
+
+        return Ok(HumanMaps.Feedback(item));
+    }
+
+    [HttpPost("/api/admin/feedback/{id}/redact")]
+    public async Task<IActionResult> RedactFeedback(string id)
+    {
+        var (_, failure) = await Require(Access.Admin);
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        var item = (await records.Feedback.FindById(id)).Value;
+        if (item is null)
+        {
+            return this.Error(404, "Feedback not found");
+        }
+
+        item.Redact(Clock.Now());
+        var saved = await records.Feedback.Save(item);
+        if (!saved.IsOk)
+        {
+            return this.StorageFailure(logger, saved.Error!.Message);
+        }
+
         return Ok(new { redacted = true });
     }
 
     [HttpPost("/api/kb/articles/{slug}/helpfulness")]
     public async Task<IActionResult> Helpfulness(string slug, [FromBody] HelpfulnessBody body)
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
         var article = (await reader.ReadPublished(slug))?.Article;
         if (article?.PublishedRevision() is null)
         {
-            return Status(404, "Article not found");
+            return this.Error(404, "Article not found");
         }
 
-        await records.Helpfulness.Record(new HelpfulnessVote(
+        var recorded = await records.Helpfulness.Record(new HelpfulnessVote(
             Guid.NewGuid().ToString(),
             slug,
             article.Id,
             article.PublishedRevision()!.Id,
             body.Helpful,
             body.Reason,
-            session.Uid,
+            session!.Uid,
             session.Name,
-            RecordService.Now()));
+            Clock.Now()));
+        if (!recorded.IsOk)
+        {
+            return this.StorageFailure(logger, recorded.Error!.Message);
+        }
+
         return Ok(new { recorded = true });
     }
 
     [HttpPost("/api/kb/articles/{slug}/print")]
     public async Task<IActionResult> Print(string slug)
     {
-        if (await RequireSession(true) is not Session session)
+        var (session, failure) = await Require(Access.AnyRole);
+        if (failure is not null)
         {
-            return (IActionResult)await RequireSession(true);
+            return failure;
         }
 
         var article = (await reader.ReadPublished(slug))?.Article;
         if (article?.PublishedRevision() is null)
         {
-            return Status(404, "Article not found");
+            return this.Error(404, "Article not found");
         }
 
-        await records.Prints.Record(new PrintAudit(
+        var recorded = await records.Prints.Record(new PrintAudit(
             Guid.NewGuid().ToString(),
             article.Id,
             article.PublishedRevision()!.Id,
             DistributionKind.Print,
-            session.Uid,
+            session!.Uid,
             session.Name,
-            RecordService.Now()));
+            Clock.Now()));
+        if (!recorded.IsOk)
+        {
+            return this.StorageFailure(logger, recorded.Error!.Message);
+        }
+
         return Ok(new { recorded = true });
     }
 
-    private async Task<IActionResult> Drive(
-        string articleId,
-        string revisionId,
-        ArticleStatus to,
-        bool reviewer,
-        bool overrideGate = false)
-    {
-        var session = reviewer ? await RequireReviewer() : await RequireAdmin();
-        if (session is not Session actor)
-        {
-            return (IActionResult)session;
-        }
-
-        var moved = await workflow.Drive(articleId, revisionId, to, actor, overrideGate);
-        return moved.IsOk ? Ok(new { revisionId, to = to.Label() }) : MapDomain(moved.Error!);
-    }
+    private IActionResult DriveResponse(Result<AuditEntry, WorkflowError> moved) =>
+        moved.IsOk
+            ? Ok(new { revisionId = moved.Value!.RevisionId, to = moved.Value.ToStatus.Label() })
+            : this.MapWorkflow(moved.Error!, logger);
 
     private async Task<BylineDto?> BylineFor(Article article)
     {
@@ -698,54 +790,85 @@ public sealed class HumanEndpoints(
             : string.Concat(parts[0].AsSpan(0, 1), parts[^1].AsSpan(0, 1)).ToUpperInvariant();
     }
 
-    private async Task<object> RequireSession(bool anyRole)
+    /// <summary>
+    /// The single authorization gate: verifies the bearer once per request and
+    /// yields either a session or the failure to return. Token verification
+    /// details are logged, never echoed to the client.
+    /// </summary>
+    private async Task<(Session? Session, IActionResult? Failure)> Require(Access access)
     {
         var verified = await auth.Verify(Request.Headers.Authorization.ToString());
         if (!verified.IsOk)
         {
-            return Status(401, verified.Error!.Message);
+            return (null, AuthFailure(verified.Error!));
         }
 
-        if (anyRole && !verified.Value!.HasKbAccess())
+        var session = verified.Value!;
+        if (!session.HasKbAccess())
         {
-            return Status(403, "Forbidden");
+            return (null, this.Error(403, "Forbidden"));
         }
 
-        return verified.Value!;
+        if (access == Access.Reviewer && !session.MayReview())
+        {
+            return (null, this.Error(403, "Forbidden"));
+        }
+
+        if (access == Access.Admin && !session.Roles.Contains(Role.Admin))
+        {
+            return (null, this.Error(403, "Forbidden"));
+        }
+
+        return (session, null);
     }
 
-    private async Task<object> RequireReviewer()
+    private IActionResult AuthFailure(AuthError error)
     {
-        var session = await RequireSession(true);
-        if (session is Session actor && actor.MayReview())
+        if (error is AuthError.InvalidToken invalid)
         {
-            return actor;
+            logger.LogWarning("Token verification failed: {Detail}", invalid.Detail);
+            return this.Error(401, "Invalid token");
         }
 
-        return session is IActionResult result ? result : Status(403, "Forbidden");
+        return this.Error(401, error.Message);
     }
+}
 
-    private async Task<object> RequireAdmin()
-    {
-        var session = await RequireSession(true);
-        if (session is Session actor && actor.Roles.Contains(Role.Admin))
-        {
-            return actor;
-        }
+public static class HumanLimits
+{
+    public const long MaxPhotoRequestBytes = 5L * 1024 * 1024;
+    public const long MaxPhotoBytes = 2L * 1024 * 1024;
+    public const int MaxMessageChars = 10_000;
+    public const int MaxFieldChars = 500;
+}
 
-        return session is IActionResult result ? result : Status(403, "Forbidden");
-    }
+/// <summary>
+/// First-offender length checks for human-submitted text, mirroring the steps
+/// validator's error shape.
+/// </summary>
+internal static class HumanValidation
+{
+    public static string? FirstOffender(FeedbackBody body) =>
+        TooLong("message", body.Message, HumanLimits.MaxMessageChars);
 
-    private IActionResult MapDomain(DomainError error) =>
-        error switch
-        {
-            DomainError.RevisionNotFound => Status(404, error.Message),
-            DomainError.NotPermitted => Status(403, error.Message),
-            DomainError.IllegalTransition => Status(409, error.Message),
-            _ => Status(400, error.Message),
-        };
+    public static string? FirstOffender(RequestBody body) =>
+        TooLong("topic", body.Topic, HumanLimits.MaxFieldChars)
+        ?? TooLong("query", body.Query, HumanLimits.MaxMessageChars)
+        ?? TooLong("context", body.Context, HumanLimits.MaxMessageChars);
 
-    private ObjectResult Status(int status, string error) => StatusCode(status, new ErrorBody(error));
+    public static string? FirstOffender(ProfileBody body) =>
+        TooLong("displayName", body.DisplayName, HumanLimits.MaxFieldChars)
+        ?? TooLong("title", body.Title, HumanLimits.MaxFieldChars)
+        ?? TooLong("credentials", body.Credentials, HumanLimits.MaxFieldChars)
+        ?? TooLong("bio", body.Bio, HumanLimits.MaxMessageChars);
+
+    public static string? FirstOffender(VerdictBody body) =>
+        TooLong("comment", body.Comment, HumanLimits.MaxMessageChars);
+
+    private static string? TooLong(string field, string? value, int max) =>
+        value is not null && value.Length > max
+            ? $"Field \"{field}\" must be at most {max} characters"
+            : null;
 }
 
 public sealed record AssigneesBody(IReadOnlyList<string> Uids);

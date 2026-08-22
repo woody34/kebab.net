@@ -43,6 +43,13 @@ public sealed class InMemoryArticleRepository : IArticleRepository
     {
         lock (_gate)
         {
+            // Mirror the Mongo adapter, where the unique slug index also rejects
+            // an upsert-created document that collides with another article.
+            if (_articles.Values.Any(stored => stored.Slug == article.Slug && stored.Id != article.Id))
+            {
+                return Task.FromResult(Result<Article, PortError>.Err(new PortError.SlugConflict(article.Slug)));
+            }
+
             _articles[article.Id] = Copy(article.ToState());
             return Task.FromResult(Result<Article, PortError>.Ok(Article.FromState(Copy(_articles[article.Id]))));
         }
@@ -106,12 +113,12 @@ public sealed class InMemoryReviewRepository : IReviewRepository
     private readonly object _gate = new();
     private readonly Dictionary<string, Review> _reviews = [];
 
-    public Task<Result<Review?, PortError>> FindOpenByArticle(string articleId, Article article)
+    public Task<Result<Review?, PortError>> FindOpenByArticle(Article article)
     {
         lock (_gate)
         {
             var open = Reviews.FirstOpen(
-                _reviews.Values.Where(review => review.ArticleId == articleId)
+                _reviews.Values.Where(review => review.ArticleId == article.Id)
                     .OrderByDescending(review => review.CreatedAt),
                 article);
             return Task.FromResult(Result<Review?, PortError>.Ok(open is null ? null : Clone(open)));
@@ -153,19 +160,17 @@ public sealed class InMemoryReviewRepository : IReviewRepository
     }
 
     private static Review Clone(Review review) =>
-        new()
-        {
-            Id = review.Id,
-            ArticleId = review.ArticleId,
-            Slug = review.Slug,
-            BaseRevisionId = review.BaseRevisionId,
-            HeadRevisionId = review.HeadRevisionId,
-            CommitRevisionIds = [.. review.CommitRevisionIds],
-            Assignees = [.. review.Assignees],
-            Verdicts = [.. review.Verdicts],
-            CreatedAt = review.CreatedAt,
-            CreatedBy = review.CreatedBy,
-        };
+        Review.Rehydrate(
+            review.Id,
+            review.ArticleId,
+            review.Slug,
+            review.BaseRevisionId,
+            review.HeadRevisionId,
+            review.CommitRevisionIds,
+            review.Assignees,
+            review.Verdicts,
+            review.CreatedAt,
+            review.CreatedBy);
 }
 
 public sealed class InMemoryVerificationRepository : IVerificationRepository
@@ -188,6 +193,25 @@ public sealed class InMemoryVerificationRepository : IVerificationRepository
         {
             return Task.FromResult(Result<VerificationEntry?, PortError>.Ok(
                 _entries.TryGetValue(slug, out var entry) ? entry : null));
+        }
+    }
+
+    public Task<Result<IReadOnlyDictionary<string, VerificationEntry>, PortError>> FindBySlugs(
+        IReadOnlyCollection<string> slugs)
+    {
+        lock (_gate)
+        {
+            var found = new Dictionary<string, VerificationEntry>(StringComparer.Ordinal);
+            foreach (var slug in slugs)
+            {
+                if (_entries.TryGetValue(slug, out var entry))
+                {
+                    found[slug] = entry;
+                }
+            }
+
+            return Task.FromResult(
+                Result<IReadOnlyDictionary<string, VerificationEntry>, PortError>.Ok(found));
         }
     }
 }

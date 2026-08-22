@@ -16,15 +16,7 @@ public enum ArticleStatus
 
 public static class ArticleStatuses
 {
-    public static readonly ArticleStatus[] All =
-    [
-        ArticleStatus.InReview,
-        ArticleStatus.Approved,
-        ArticleStatus.Published,
-        ArticleStatus.Rejected,
-        ArticleStatus.Archived,
-        ArticleStatus.Superseded,
-    ];
+    public static readonly ArticleStatus[] All = Enum.GetValues<ArticleStatus>();
 
     public static IReadOnlyList<ArticleStatus> AllowedNext(this ArticleStatus status) =>
         status switch

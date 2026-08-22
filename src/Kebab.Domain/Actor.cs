@@ -5,8 +5,6 @@ namespace Kebab.Domain;
 /// </summary>
 public sealed record Actor(string Uid, string? Name, IReadOnlyList<Role> Roles)
 {
-    public bool MayReadPublished() => Roles.Count > 0;
-
     public bool MayDrive(ArticleStatus to) => Roles.Any(role => role.MayDrive(to));
 
     public string RoleLabels() => string.Join(", ", Roles.Select(role => role.Label()));

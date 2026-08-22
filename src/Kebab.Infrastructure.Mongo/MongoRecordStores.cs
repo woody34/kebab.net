@@ -153,7 +153,7 @@ public sealed class MongoHelpfulnessRepository(IMongoDatabase database) : IHelpf
         }
     }
 
-    public Task<Result<IReadOnlyList<HelpfulnessVote>, PortError>> ListForArticle(string slug) =>
+    public Task<Result<IReadOnlyList<HelpfulnessVote>, PortError>> ListForSlug(string slug) =>
         MongoQueries.Many(
             _collection,
             candidate => candidate.Slug == slug,
@@ -223,17 +223,21 @@ internal static class MongoQueries
         }
     }
 
+    /// <summary>
+    /// Lists newest-first with the sort pushed to the server. The sort fields
+    /// are ISO-8601 UTC strings, so Mongo's binary string ordering matches the
+    /// ordinal ordering the in-memory store uses.
+    /// </summary>
     public static async Task<Result<IReadOnlyList<TRecord>, PortError>> Many<TDocument, TRecord>(
         IMongoCollection<TDocument> collection,
         Expression<Func<TDocument, bool>> filter,
-        Func<TDocument, string> order,
+        Expression<Func<TDocument, object>> order,
         Func<TDocument, TRecord> map)
     {
         try
         {
-            var documents = await collection.Find(filter).ToListAsync();
-            return Result<IReadOnlyList<TRecord>, PortError>.Ok(
-                documents.OrderByDescending(order, StringComparer.Ordinal).Select(map).ToList());
+            var documents = await collection.Find(filter).SortByDescending(order).ToListAsync();
+            return Result<IReadOnlyList<TRecord>, PortError>.Ok(documents.Select(map).ToList());
         }
         catch (Exception error)
         {

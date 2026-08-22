@@ -1,10 +1,9 @@
-using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
+using Kebab.TestSupport;
 
 namespace Kebab.Api.Tests;
 
@@ -35,8 +34,8 @@ public sealed class HttpContractTests : IClassFixture<KebabWebFactory>
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal("Knowledge Base", body!["appTitle"]!.GetValue<string>());
-        Assert.Equal(25, body["theme"]!["light"]!.AsObject().Count);
-        Assert.Equal(25, body["theme"]!["dark"]!.AsObject().Count);
+        Assert.Equal(Themes.PaletteSize, body["theme"]!["light"]!.AsObject().Count);
+        Assert.Equal(Themes.PaletteSize, body["theme"]!["dark"]!.AsObject().Count);
         Assert.All(body["theme"]!["light"]!.AsObject(), token => Assert.False(string.IsNullOrWhiteSpace(token.Value!.GetValue<string>())));
         Assert.All(body["theme"]!["dark"]!.AsObject(), token => Assert.False(string.IsNullOrWhiteSpace(token.Value!.GetValue<string>())));
     }
@@ -44,7 +43,7 @@ public sealed class HttpContractTests : IClassFixture<KebabWebFactory>
     [Fact]
     public async Task Ingest_refuses_a_bad_token()
     {
-        using var request = JsonCapture();
+        using var request = JsonCapture("bad-token-slug");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "nope");
         var response = await _client.SendAsync(request);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -68,37 +67,19 @@ public sealed class HttpContractTests : IClassFixture<KebabWebFactory>
     [Fact]
     public async Task Ingest_accepts_a_zip_and_refuses_a_duplicate_basename()
     {
-        using var zip = new MemoryStream();
-        using (var archive = new ZipArchive(zip, ZipArchiveMode.Create, true))
-        {
-            WriteEntry(archive, "nested/steps.json", Encoding.UTF8.GetBytes(ValidJson("reporting-from-zip")));
-            WriteEntry(archive, "01-list.png", [1, 2, 3]);
-        }
+        var accepted = await PostZip(ZipBuilder.CaptureZip("reporting-from-zip"));
+        Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
-        {
-            Content = new ByteArrayContent(zip.ToArray()),
-        };
-        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-ingest-token");
-        var response = await _client.SendAsync(request);
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-
-        using var colliding = new MemoryStream();
-        using (var archive = new ZipArchive(colliding, ZipArchiveMode.Create, true))
-        {
-            WriteEntry(archive, "a/passwd.png", [1]);
-            WriteEntry(archive, "b/passwd.png", [2]);
-        }
-
-        using var bad = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
-        {
-            Content = new ByteArrayContent(colliding.ToArray()),
-        };
-        bad.Content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
-        bad.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-ingest-token");
-        var refused = await _client.SendAsync(bad);
+        // The colliding archive is otherwise valid — steps.json included — so
+        // the refusal can only come from the duplicate basename rule.
+        var colliding = ZipBuilder.Zip(
+            ("steps.json", Encoding.UTF8.GetBytes(CaptureBuilder.Json("reporting-from-zip-collide", screenshot: "passwd.png"))),
+            ("a/passwd.png", [1]),
+            ("b/passwd.png", [2]));
+        var refused = await PostZip(colliding);
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        var body = await refused.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("Zip contains duplicate basename \"passwd.png\"", body!["error"]!.GetValue<string>());
     }
 
     [Fact]
@@ -106,7 +87,7 @@ public sealed class HttpContractTests : IClassFixture<KebabWebFactory>
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
         {
-            Content = new ByteArrayContent(Encoding.UTF8.GetBytes(ValidJson())),
+            Content = new ByteArrayContent(Encoding.UTF8.GetBytes(CaptureBuilder.Json("octet-stream-slug"))),
         };
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-ingest-token");
@@ -115,49 +96,51 @@ public sealed class HttpContractTests : IClassFixture<KebabWebFactory>
     }
 
     [Fact]
-    public async Task Verification_records_latest_wins_outcomes()
+    public async Task Verification_records_latest_wins_outcomes_in_the_read_model()
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/verification")
-        {
-            Content = JsonContent.Create(new
-            {
-                runId = "run-1",
-                results = new[] { new { slug = "reporting-an-incident", outcome = "failed" } },
-            }),
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-ingest-token");
-        var response = await _client.SendAsync(request);
-        response.EnsureSuccessStatusCode();
-        var body = await response.Content.ReadFromJsonAsync<JsonObject>();
-        Assert.Equal(1, body!["recorded"]!.GetValue<int>());
+        var slug = $"latest-wins-{Guid.NewGuid():N}";
+        var articleBody = await PublishedArticle(slug);
+        var articleId = articleBody["articleId"]!.GetValue<string>();
+        Assert.NotNull(articleId);
+
+        Assert.Equal(1, await ReportVerification(slug, "failed", "run-1"));
+        var afterFailure = await _factory.CreateClient("dev-reader").GetFromJsonAsync<JsonObject>($"/api/kb/articles/{slug}");
+        Assert.Equal("failed", afterFailure!["verification"]!["outcome"]!.GetValue<string>());
+        Assert.True(afterFailure["stale"]!.GetValue<bool>());
+
+        Assert.Equal(1, await ReportVerification(slug, "passed", "run-2"));
+        var afterPass = await _factory.CreateClient("dev-reader").GetFromJsonAsync<JsonObject>($"/api/kb/articles/{slug}");
+        Assert.Equal("passed", afterPass!["verification"]!["outcome"]!.GetValue<string>());
+        Assert.Equal("run-2", afterPass["verification"]!["runId"]!.GetValue<string>());
+        Assert.False(afterPass["stale"]!.GetValue<bool>());
     }
 
     [Fact]
     public async Task Reader_may_read_published_articles_but_not_the_review_queue()
     {
-        var list = await Authed("dev-reader").GetAsync("/api/kb/articles");
+        var list = await _factory.CreateClient("dev-reader").GetAsync("/api/kb/articles");
         list.EnsureSuccessStatusCode();
-        var queue = await Authed("dev-reader").GetAsync("/api/reviews");
+        var queue = await _factory.CreateClient("dev-reader").GetAsync("/api/reviews");
         Assert.Equal(HttpStatusCode.Forbidden, queue.StatusCode);
     }
 
     [Fact]
     public async Task Reviewer_may_see_the_queue_but_not_publish()
     {
-        var queue = await Authed("dev-reviewer").GetAsync("/api/reviews");
+        var queue = await _factory.CreateClient("dev-reviewer").GetAsync("/api/reviews");
         queue.EnsureSuccessStatusCode();
-        var publish = await Authed("dev-reviewer").PostAsJsonAsync("/api/articles/missing/publish", new { });
+        var publish = await _factory.CreateClient("dev-reviewer").PostAsJsonAsync("/api/articles/missing/publish", new { });
         Assert.True(publish.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound);
     }
 
     [Fact]
     public async Task Admin_may_reach_admin_surfaces()
     {
-        var queue = await Authed("dev-admin").GetAsync("/api/reviews");
+        var queue = await _factory.CreateClient("dev-admin").GetAsync("/api/reviews");
         queue.EnsureSuccessStatusCode();
-        var profile = await Authed("dev-admin").GetAsync("/api/me/profile");
+        var profile = await _factory.CreateClient("dev-admin").GetAsync("/api/me/profile");
         profile.EnsureSuccessStatusCode();
-        var me = await Authed("dev-admin").GetAsync("/api/me");
+        var me = await _factory.CreateClient("dev-admin").GetAsync("/api/me");
         me.EnsureSuccessStatusCode();
         var body = await me.Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal("Ada", body!["name"]!.GetValue<string>());
@@ -178,53 +161,71 @@ public sealed class HttpContractTests : IClassFixture<KebabWebFactory>
     [Fact]
     public async Task Reader_is_refused_admin_feedback_triage()
     {
-        var response = await Authed("dev-reader").GetAsync("/api/admin/feedback");
+        var response = await _factory.CreateClient("dev-reader").GetAsync("/api/admin/feedback");
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
     public async Task Published_listing_is_an_articles_array()
     {
-        var response = await Authed("dev-reader").GetAsync("/api/kb/articles");
+        var response = await _factory.CreateClient("dev-reader").GetAsync("/api/kb/articles");
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<JsonObject>();
         Assert.NotNull(body!["articles"]);
     }
 
-    private HttpClient Authed(string token)
+    /// <summary>Ingest, approve as reviewer, machine-publish; returns the ingest body.</summary>
+    private async Task<JsonObject> PublishedArticle(string slug)
     {
-        var client = _factory.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return client;
-    }
+        using var request = JsonCapture(slug);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-ingest-token");
+        var ingested = await _client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Created, ingested.StatusCode);
+        var body = (await ingested.Content.ReadFromJsonAsync<JsonObject>())!;
+        var articleId = body["articleId"]!.GetValue<string>();
+        var revisionId = body["revisionId"]!.GetValue<string>();
 
-    private static HttpRequestMessage JsonCapture(string slug = "reporting-an-incident")
-    {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        var approved = await _factory.CreateClient("dev-reviewer")
+            .PostAsJsonAsync($"/api/articles/{articleId}/approve", new { revisionId });
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+
+        using var publish = new HttpRequestMessage(HttpMethod.Post, "/api/publish")
         {
-            Content = new StringContent(ValidJson(slug), Encoding.UTF8, "application/json"),
+            Content = JsonContent.Create(new { articleId, revisionId }),
         };
-        return request;
+        publish.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-publish-token");
+        var published = await _client.SendAsync(publish);
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        return body;
     }
 
-    private static string ValidJson(string slug = "reporting-an-incident") =>
-        $$"""
-        {
-          "title": "Reporting an Incident",
-          "audience": "Facility staff",
-          "slug": "{{slug}}",
-          "category": "incident-reporting",
-          "version": "1.0",
-          "lastReviewed": "2026-06-25",
-          "overview": "How to file an incident report.",
-          "steps": [{ "label": "Open the list", "screenshotFilename": "01-list.png" }]
-        }
-        """;
-
-    private static void WriteEntry(ZipArchive archive, string name, byte[] bytes)
+    private async Task<int> ReportVerification(string slug, string outcome, string runId)
     {
-        var entry = archive.CreateEntry(name);
-        using var stream = entry.Open();
-        stream.Write(bytes);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/verification")
+        {
+            Content = JsonContent.Create(new { runId, results = new[] { new { slug, outcome } } }),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-ingest-token");
+        var response = await _client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<JsonObject>();
+        return body!["recorded"]!.GetValue<int>();
     }
+
+    private async Task<HttpResponseMessage> PostZip(byte[] zip)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
+        {
+            Content = new ByteArrayContent(zip),
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-ingest-token");
+        return await _client.SendAsync(request);
+    }
+
+    private static HttpRequestMessage JsonCapture(string slug) =>
+        new(HttpMethod.Post, "/api/ingest")
+        {
+            Content = new StringContent(CaptureBuilder.Json(slug), Encoding.UTF8, "application/json"),
+        };
 }

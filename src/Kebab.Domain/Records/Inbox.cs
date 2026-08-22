@@ -11,7 +11,16 @@ public enum NotificationKind
 
 public static class NotificationKinds
 {
-    public static string Label(this NotificationKind kind) => kind.ToString();
+    public static string Wire(this NotificationKind kind) =>
+        kind switch
+        {
+            NotificationKind.ReviewAssigned => "ReviewAssigned",
+            NotificationKind.NewCommit => "NewCommit",
+            NotificationKind.VerdictSubmitted => "VerdictSubmitted",
+            NotificationKind.ReleasePublished => "ReleasePublished",
+            NotificationKind.ArticleRequestFulfilled => "ArticleRequestFulfilled",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        };
 }
 
 public sealed class InboxNotification
@@ -26,10 +35,39 @@ public sealed class InboxNotification
     public string? RevisionId { get; init; }
     public string? ActorUid { get; init; }
     public string? ActorName { get; init; }
-    public required string Summary { get; set; }
+    public string Summary { get; private set; } = string.Empty;
     public string? ReadAt { get; private set; }
     public required string CreatedAt { get; init; }
     public string? RedactedAt { get; private set; }
+
+    public static InboxNotification New(
+        string id,
+        string recipientUid,
+        NotificationKind kind,
+        string articleId,
+        string slug,
+        string articleTitle,
+        string summary,
+        string createdAt,
+        string? reviewId = null,
+        string? revisionId = null,
+        string? actorUid = null,
+        string? actorName = null) =>
+        Rehydrate(
+            id,
+            recipientUid,
+            kind,
+            articleId,
+            slug,
+            articleTitle,
+            reviewId,
+            revisionId,
+            actorUid,
+            actorName,
+            summary,
+            null,
+            createdAt,
+            null);
 
     public static InboxNotification Rehydrate(
         string id,

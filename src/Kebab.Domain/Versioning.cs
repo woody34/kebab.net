@@ -1,14 +1,8 @@
-using System.Text.RegularExpressions;
-
 namespace Kebab.Domain;
 
 public static class Versioning
 {
     public const string InitialVersion = "1.0";
-
-    private static readonly Regex StepHeading = new(
-        @"^### Step (?<n>\d+):",
-        RegexOptions.Compiled);
 
     public static uint? StepNumber(string line)
     {
@@ -69,9 +63,4 @@ public static class Versioning
 
         return (major, minor);
     }
-
-    // Keep a compiled regex available for callers that want the spec's
-    // ^### Step \d+: count without relying on the line parser.
-    public static int CountStepHeadings(string body) =>
-        body.Split('\n').Count(line => StepHeading.IsMatch(line));
 }

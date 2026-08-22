@@ -14,80 +14,103 @@ public sealed class MachineEndpoints(
     IngestService ingest,
     VerificationService verification,
     IConfiguration configuration,
-    Registries registries) : ControllerBase
+    Registries registries,
+    ILogger<MachineEndpoints> logger) : ControllerBase
 {
+    private enum IngestBodyKind
+    {
+        MultipartZip,
+        Zip,
+        Json,
+        Unsupported,
+    }
+
     [HttpGet("/api/health")]
     public IActionResult Health() => Ok(new { status = "ok" });
 
     [HttpPost("/api/ingest")]
+    [RequestSizeLimit(IngestLimits.MaxRequestBytes)]
     public async Task<IActionResult> Ingest()
     {
         var configured = configuration["KEBAB_INGEST_TOKEN"];
         if (string.IsNullOrEmpty(configured))
         {
-            return Status(503, "Ingest is not configured");
+            return this.Error(503, "Ingest is not configured");
         }
 
         var presented = MachineTokens.Presented(Request.Headers.Authorization);
         if (presented is null || !MachineTokens.Matches(configured, presented))
         {
-            return Status(401, "Unauthorized");
+            return this.Error(401, "Unauthorized");
         }
 
+        // Cheap fast-fail on an honestly declared length; the bounded read
+        // below is the real guard, since ContentLength may be null (chunked)
+        // or a lie.
         if (Request.ContentLength is > IngestLimits.MaxRequestBytes)
         {
-            return Status(413, $"Request body is too large: {Request.ContentLength} > {IngestLimits.MaxRequestBytes} bytes");
+            return this.Error(413, $"Request body is too large: {Request.ContentLength} > {IngestLimits.MaxRequestBytes} bytes");
         }
 
-        using var body = new MemoryStream();
-        await Request.Body.CopyToAsync(body);
-        if (body.Length > IngestLimits.MaxRequestBytes)
+        // Buffering the body is inherent here: a zip needs a seekable stream
+        // (central directory at the end), and the cap bounds what we keep.
+        var body = await ReadBodyBounded(Request, IngestLimits.MaxRequestBytes);
+        if (body is null)
         {
-            return Status(413, $"Request body is too large: {body.Length} > {IngestLimits.MaxRequestBytes} bytes");
+            return this.Error(413, $"Request body is too large: > {IngestLimits.MaxRequestBytes} bytes");
         }
 
         var contentType = Request.ContentType ?? "";
+        var kind = SniffBodyKind(contentType);
         JsonElement steps;
         Dictionary<string, byte[]> assets;
-        if (contentType.Contains("multipart/form-data", StringComparison.OrdinalIgnoreCase))
+        switch (kind)
         {
-            var opened = await ReadMultipartZip(body, contentType);
-            if (opened.Capture is null)
-            {
-                return Status(opened.Status, opened.Error ?? "Malformed zip");
-            }
+            case IngestBodyKind.MultipartZip:
+                {
+                    var opened = await ReadMultipartZip(body, contentType);
+                    if (opened.Capture is null)
+                    {
+                        return this.Error(opened.Status, opened.Error ?? "Malformed zip");
+                    }
 
-            steps = opened.Capture.Steps;
-            assets = opened.Capture.Assets;
-        }
-        else if (contentType.Contains("zip", StringComparison.OrdinalIgnoreCase))
-        {
-            var opened = ZipCapture.Open(body.ToArray());
-            if (opened.Capture is null)
-            {
-                return Status(opened.Status, opened.Error ?? "Malformed zip");
-            }
+                    steps = opened.Capture.Steps;
+                    assets = opened.Capture.Assets;
+                    break;
+                }
 
-            steps = opened.Capture.Steps;
-            assets = opened.Capture.Assets;
-        }
-        else if (contentType.Contains("application/json", StringComparison.OrdinalIgnoreCase)
-                 || string.IsNullOrEmpty(contentType))
-        {
-            try
-            {
-                using var document = JsonDocument.Parse(body.ToArray());
-                steps = document.RootElement.Clone();
-                assets = [];
-            }
-            catch
-            {
-                return Status(400, "Request body must be a valid steps.json or zip package");
-            }
-        }
-        else
-        {
-            return Status(400, "Request body must be a valid steps.json or zip package");
+            case IngestBodyKind.Zip:
+                {
+                    var opened = ZipCapture.Open(body);
+                    if (opened.Capture is null)
+                    {
+                        return this.Error(opened.Status, opened.Error ?? "Malformed zip");
+                    }
+
+                    steps = opened.Capture.Steps;
+                    assets = opened.Capture.Assets;
+                    break;
+                }
+
+            case IngestBodyKind.Json:
+                try
+                {
+                    using (var document = JsonDocument.Parse(body))
+                    {
+                        steps = document.RootElement.Clone();
+                    }
+
+                    assets = [];
+                }
+                catch (JsonException)
+                {
+                    return this.Error(400, "Request body must be a valid steps.json or zip package");
+                }
+
+                break;
+
+            default:
+                return this.Error(400, "Request body must be a valid steps.json or zip package");
         }
 
         ArticleStepsJson capture;
@@ -97,14 +120,13 @@ public sealed class MachineEndpoints(
         }
         catch (StepsValidationError error)
         {
-            return Status(400, error.ErrorMessage);
+            return this.Error(400, error.Message);
         }
 
         var outcome = await ingest.Ingest(new IngestRequest(
             capture,
             assets,
-            RequireReferencedAssets: contentType.Contains("zip", StringComparison.OrdinalIgnoreCase)
-                || contentType.Contains("multipart/form-data", StringComparison.OrdinalIgnoreCase)));
+            RequireReferencedAssets: kind is IngestBodyKind.Zip or IngestBodyKind.MultipartZip));
         if (!outcome.IsOk)
         {
             return MapIngest(outcome.Error!);
@@ -132,86 +154,126 @@ public sealed class MachineEndpoints(
         var configured = configuration["KEBAB_PUBLISH_TOKEN"];
         if (string.IsNullOrEmpty(configured))
         {
-            return Status(503, "Publish is not configured");
+            return this.Error(503, "Publish is not configured");
         }
 
         var presented = MachineTokens.Presented(Request.Headers.Authorization);
         if (presented is null || !MachineTokens.Matches(configured, presented))
         {
-            return Status(401, "Unauthorized");
+            return this.Error(401, "Unauthorized");
         }
 
-        var ingestToken = configuration["KEBAB_INGEST_TOKEN"];
-        if (ingestToken is not null && MachineTokens.Matches(ingestToken, presented) && ingestToken != configured)
-        {
-            return Status(401, "Unauthorized");
-        }
-
-        var session = new Domain.Session("docs-pipeline", "Docs pipeline", [Domain.Role.Admin]);
-        var moved = await workflow.Drive(body.ArticleId, body.RevisionId, Domain.ArticleStatus.Published, session, true);
+        var session = new Session("docs-pipeline", "Docs pipeline", [Role.Admin]);
+        var moved = await workflow.Drive(body.ArticleId, body.RevisionId, ArticleStatus.Published, session, true);
         if (!moved.IsOk)
         {
-            return MapDomain(moved.Error!);
+            return this.MapWorkflow(moved.Error!, logger);
         }
 
         return Ok(new { articleId = body.ArticleId, revisionId = body.RevisionId });
     }
 
     [HttpPost("/api/verification")]
+    [RequestSizeLimit(IngestLimits.MaxVerificationBytes)]
     public async Task<IActionResult> Verification()
     {
         var configured = configuration["KEBAB_INGEST_TOKEN"];
         if (string.IsNullOrEmpty(configured))
         {
-            return Status(503, "Ingest is not configured");
+            return this.Error(503, "Ingest is not configured");
         }
 
         var presented = MachineTokens.Presented(Request.Headers.Authorization);
         if (presented is null || !MachineTokens.Matches(configured, presented))
         {
-            return Status(401, "Unauthorized");
+            return this.Error(401, "Unauthorized");
         }
 
         if (Request.ContentLength is > IngestLimits.MaxVerificationBytes)
         {
-            return Status(413, "Verification body is too large");
+            return this.Error(413, "Verification body is too large");
         }
 
-        using var body = new MemoryStream();
-        await Request.Body.CopyToAsync(body);
-        if (body.Length > IngestLimits.MaxVerificationBytes)
+        var body = await ReadBodyBounded(Request, IngestLimits.MaxVerificationBytes);
+        if (body is null)
         {
-            return Status(413, "Verification body is too large");
+            return this.Error(413, "Verification body is too large");
         }
 
         JsonElement report;
         try
         {
-            using var document = JsonDocument.Parse(body.ToArray());
+            using var document = JsonDocument.Parse(body);
             report = document.RootElement.Clone();
         }
-        catch
+        catch (JsonException)
         {
-            return Status(400, "verification report must be an object");
+            return this.Error(400, "verification report must be an object");
         }
 
         var parsed = VerificationReports.Parse(report);
         if (!parsed.IsOk)
         {
-            return Status(400, parsed.Error!);
+            return this.Error(400, parsed.Error!);
         }
 
         var recorded = await verification.Record(parsed.Value!);
         if (!recorded.IsOk)
         {
-            return Status(500, recorded.Error!.Message);
+            return this.StorageFailure(logger, recorded.Error!.Message);
         }
 
         return Ok(new { recorded = recorded.Value });
     }
 
+    private static IngestBodyKind SniffBodyKind(string contentType)
+    {
+        if (contentType.Contains("multipart/form-data", StringComparison.OrdinalIgnoreCase))
+        {
+            return IngestBodyKind.MultipartZip;
+        }
+
+        if (contentType.Contains("zip", StringComparison.OrdinalIgnoreCase))
+        {
+            return IngestBodyKind.Zip;
+        }
+
+        if (contentType.Contains("application/json", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrEmpty(contentType))
+        {
+            return IngestBodyKind.Json;
+        }
+
+        return IngestBodyKind.Unsupported;
+    }
+
+    /// <summary>
+    /// Reads the whole body while enforcing the cap DURING the copy. Returns
+    /// null once the source exceeds the limit. HttpRequest.ContentLength is
+    /// never trusted: null means unknown, not small.
+    /// </summary>
+    private static async Task<byte[]?> ReadBodyBounded(HttpRequest request, long limit)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        long total = 0;
+        int read;
+        while ((read = await request.Body.ReadAsync(chunk)) > 0)
+        {
+            total += read;
+            if (total > limit)
+            {
+                return null;
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
+    }
+
     private static async Task<(ZipCapture? Capture, string? Error, int Status)> ReadMultipartZip(
-        MemoryStream body,
+        byte[] body,
         string contentType)
     {
         var media = MediaTypeHeaderValue.Parse(contentType);
@@ -221,8 +283,7 @@ public sealed class MachineEndpoints(
             return (null, "Request body must be a valid steps.json or zip package", 400);
         }
 
-        body.Position = 0;
-        var reader = new MultipartReader(boundary, body);
+        var reader = new MultipartReader(boundary, new MemoryStream(body));
         var section = await reader.ReadNextSectionAsync();
         while (section is not null)
         {
@@ -230,6 +291,8 @@ public sealed class MachineEndpoints(
             if (disposition.DispositionType.Equals("form-data", StringComparison.OrdinalIgnoreCase)
                 && (!string.IsNullOrEmpty(disposition.FileName.Value) || !string.IsNullOrEmpty(disposition.Name.Value)))
             {
+                // Buffering the section is inherent to zip parsing (seekable
+                // stream); its size is already bounded by the request cap.
                 using var file = new MemoryStream();
                 await section.Body.CopyToAsync(file);
                 return ZipCapture.Open(file.ToArray());
@@ -244,24 +307,12 @@ public sealed class MachineEndpoints(
     private IActionResult MapIngest(IngestError error) =>
         error switch
         {
-            IngestError.AssetsMissing missing => Status(400, missing.Message),
-            IngestError.SlugConflict conflict => Status(409, conflict.Message),
-            IngestError.Domain domain => Status(409, domain.Message),
-            IngestError.Port port when port.Inner is Domain.PortError.SlugConflict => Status(409, port.Message),
-            _ => Status(500, error.Message),
+            IngestError.AssetsMissing missing => this.Error(400, missing.Message),
+            IngestError.SlugConflict conflict => this.Error(409, conflict.Message),
+            IngestError.Domain domain => this.Error(409, domain.Message),
+            IngestError.Port port when port.Inner is PortError.SlugConflict => this.Error(409, port.Message),
+            _ => this.StorageFailure(logger, error.Message),
         };
-
-    private IActionResult MapDomain(Domain.DomainError error) =>
-        error switch
-        {
-            Domain.DomainError.RevisionNotFound => Status(404, error.Message),
-            Domain.DomainError.NotPermitted => Status(403, error.Message),
-            Domain.DomainError.IllegalTransition => Status(409, error.Message),
-            _ => Status(400, error.Message),
-        };
-
-    private ObjectResult Status(int status, string error) =>
-        StatusCode(status, new ErrorBody(error));
 }
 
 public sealed record PublishBody(string ArticleId, string RevisionId);

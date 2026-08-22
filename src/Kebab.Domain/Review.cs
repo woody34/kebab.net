@@ -39,39 +39,91 @@ public sealed record Verdict(
 
 public sealed class Review
 {
-    public required string Id { get; init; }
-    public required string ArticleId { get; init; }
-    public required string Slug { get; init; }
-    public string? BaseRevisionId { get; init; }
-    public required string HeadRevisionId { get; set; }
-    public required List<string> CommitRevisionIds { get; init; }
-    public List<string> Assignees { get; set; } = [];
-    public List<Verdict> Verdicts { get; init; } = [];
-    public required string CreatedAt { get; init; }
-    public required string CreatedBy { get; init; }
+    private readonly List<string> _commitRevisionIds;
+    private readonly List<Verdict> _verdicts;
+    private List<string> _assignees;
+
+    private Review(
+        string id,
+        string articleId,
+        string slug,
+        string? baseRevisionId,
+        string headRevisionId,
+        List<string> commitRevisionIds,
+        List<string> assignees,
+        List<Verdict> verdicts,
+        string createdAt,
+        string createdBy)
+    {
+        Id = id;
+        ArticleId = articleId;
+        Slug = slug;
+        BaseRevisionId = baseRevisionId;
+        HeadRevisionId = headRevisionId;
+        _commitRevisionIds = commitRevisionIds;
+        _assignees = assignees;
+        _verdicts = verdicts;
+        CreatedAt = createdAt;
+        CreatedBy = createdBy;
+    }
+
+    public string Id { get; }
+    public string ArticleId { get; }
+    public string Slug { get; }
+    public string? BaseRevisionId { get; }
+    public string HeadRevisionId { get; private set; }
+    public IReadOnlyList<string> CommitRevisionIds => _commitRevisionIds;
+    public IReadOnlyList<string> Assignees => _assignees;
+    public IReadOnlyList<Verdict> Verdicts => _verdicts;
+    public string CreatedAt { get; }
+    public string CreatedBy { get; }
+
+    /// <summary>A fresh review opened on its first commit.</summary>
+    public static Review Open(
+        string id,
+        string articleId,
+        string slug,
+        string? baseRevisionId,
+        string headRevisionId,
+        string createdAt,
+        string createdBy) =>
+        new(id, articleId, slug, baseRevisionId, headRevisionId, [headRevisionId], [], [], createdAt, createdBy);
+
+    public static Review Rehydrate(
+        string id,
+        string articleId,
+        string slug,
+        string? baseRevisionId,
+        string headRevisionId,
+        IReadOnlyList<string> commitRevisionIds,
+        IReadOnlyList<string> assignees,
+        IReadOnlyList<Verdict> verdicts,
+        string createdAt,
+        string createdBy) =>
+        new(
+            id,
+            articleId,
+            slug,
+            baseRevisionId,
+            headRevisionId,
+            [.. commitRevisionIds],
+            [.. assignees],
+            [.. verdicts],
+            createdAt,
+            createdBy);
 
     public IEnumerable<Verdict> VerdictsOnHead() =>
-        Verdicts.Where(verdict => verdict.RevisionId == HeadRevisionId);
+        _verdicts.Where(verdict => verdict.RevisionId == HeadRevisionId);
 
     public void AddCommit(string revisionId)
     {
         HeadRevisionId = revisionId;
-        CommitRevisionIds.Add(revisionId);
+        _commitRevisionIds.Add(revisionId);
     }
 
-    public void AssignReviewers(IEnumerable<string> uids)
-    {
-        var assignees = new List<string>();
-        foreach (var uid in uids)
-        {
-            if (!assignees.Contains(uid))
-            {
-                assignees.Add(uid);
-            }
-        }
+    public void RecordVerdict(Verdict verdict) => _verdicts.Add(verdict);
 
-        Assignees = assignees;
-    }
+    public void AssignReviewers(IEnumerable<string> uids) => _assignees = uids.Distinct().ToList();
 }
 
 public static class Reviews

@@ -2,21 +2,14 @@ using System.Text.Json;
 
 namespace Kebab.Contract;
 
-public sealed class StepsValidationError(string message) : Exception(message)
-{
-    public string ErrorMessage => Message;
-}
+public sealed class StepsValidationError(string message) : Exception(message);
 
 public static class StepsValidator
 {
-    private static readonly string[] Channels = ["email", "sms", "slack"];
-    private static readonly string[] Claims = ["supports", "enables", "provides-evidence-for"];
     private static readonly string[] RequiredProvenance =
         ["adapterVersion", "argoVersion", "ttsEngine", "ttsModel", "voice"];
 
-    private static readonly Lazy<Registries> Bundled = new(Registries.Bundled);
-
-    public static ArticleStepsJson Validate(JsonElement input) => Validate(input, Bundled.Value);
+    public static ArticleStepsJson Validate(JsonElement input) => Validate(input, Registries.Bundled());
 
     public static ArticleStepsJson Validate(JsonElement input, Registries registries)
     {
@@ -52,7 +45,7 @@ public static class StepsValidator
         RequireOptionalString(article, "sourceRunId");
         RequireOptionalVideo(article, "video");
         RequireOptionalSlugArray(article, "relatedSlugs", slug);
-        RequireOptionalStandards(article, "standards", registries.Standards);
+        RequireOptionalStandards(article, "standards", "standards", registries.Standards);
     }
 
     private static JsonElement RequireSteps(JsonElement article, Registries registries)
@@ -81,7 +74,7 @@ public static class StepsValidator
                 $"steps[{index}].notifications",
                 seenPayloads,
                 registries.Notifications);
-            RequireOptionalStandards(step, $"steps[{index}].standards", registries.Standards);
+            RequireOptionalStandards(step, $"steps[{index}].standards", "standards", registries.Standards);
             index++;
         }
 
@@ -322,13 +315,13 @@ public static class StepsValidator
         }
 
         var channel = RequireNonEmptyString(value, $"{entryField}.channel", "channel");
-        if (!Channels.Contains(channel))
+        if (!ChannelVocabulary.All.Contains(channel))
         {
             throw new StepsValidationError(
                 $"Field \"{entryField}.channel\" must be one of: email, sms, slack");
         }
 
-        if (channel == "email")
+        if (channel == ChannelVocabulary.Email)
         {
             var templateId = RequireNonEmptyString(value, $"{entryField}.templateId", "templateId");
             if (!catalog.IsKnownTemplate(templateId))
@@ -358,11 +351,12 @@ public static class StepsValidator
         }
     }
 
-    private static void RequireOptionalStandards(JsonElement parent, string field, StandardsRegistry registry)
+    private static void RequireOptionalStandards(
+        JsonElement parent,
+        string field,
+        string key,
+        StandardsRegistry registry)
     {
-        var key = field.Contains('.', StringComparison.Ordinal) || field.Contains('[', StringComparison.Ordinal)
-            ? "standards"
-            : field;
         if (!TryGet(parent, key, out var value))
         {
             return;
@@ -408,7 +402,7 @@ public static class StepsValidator
         }
 
         var claim = RequireNonEmptyString(value, $"{entryField}.claim", "claim");
-        if (!Claims.Contains(claim))
+        if (!ClaimVocabulary.All.Contains(claim))
         {
             throw new StepsValidationError(
                 $"Field \"{entryField}.claim\" must be one of: supports, enables, provides-evidence-for");
@@ -436,7 +430,7 @@ public static class StepsValidator
         RequireOptionalString(value, $"{field}.captionsLanguage", "captionsLanguage");
         RequireOptionalString(value, $"{field}.captionsLabel", "captionsLabel");
         RequireNarratedFlagForMetadata(value, field);
-        if (!TryGet(value, "narrated", out var narrated) || narrated.ValueKind != JsonValueKind.True)
+        if (!IsNarrated(value))
         {
             return;
         }
@@ -449,8 +443,7 @@ public static class StepsValidator
     {
         var hasMetadata = new[] { "captionsFilename", "captionsLanguage", "captionsLabel", "provenance" }
             .Any(key => video.TryGetProperty(key, out _));
-        if (hasMetadata
-            && (!TryGet(video, "narrated", out var narrated) || narrated.ValueKind != JsonValueKind.True))
+        if (hasMetadata && !IsNarrated(video))
         {
             throw new StepsValidationError(
                 $"Field \"{field}.narrated\" must be true when narrated metadata is present");
@@ -512,8 +505,10 @@ public static class StepsValidator
     private static bool DeclaresNarratedVideo(JsonElement article) =>
         TryGet(article, "video", out var video)
         && video.ValueKind == JsonValueKind.Object
-        && TryGet(video, "narrated", out var narrated)
-        && narrated.ValueKind == JsonValueKind.True;
+        && IsNarrated(video);
+
+    private static bool IsNarrated(JsonElement video) =>
+        TryGet(video, "narrated", out var narrated) && narrated.ValueKind == JsonValueKind.True;
 
     private static void RequireArray(JsonElement value, string field)
     {
@@ -631,10 +626,6 @@ public static class StepsValidator
         bool? narrated = TryGet(video, "narrated", out var flag)
             ? flag.ValueKind == JsonValueKind.True
             : null;
-        if (TryGet(video, "narrated", out var present) && present.ValueKind == JsonValueKind.False)
-        {
-            narrated = false;
-        }
 
         ArticleVideoProvenance? provenance = null;
         if (TryGet(video, "provenance", out var prov) && prov.ValueKind == JsonValueKind.Object)
@@ -682,7 +673,7 @@ public static class StepsValidator
                 note.GetProperty("payloadFilename").GetString() ?? string.Empty)).ToList();
         }
 
-        IReadOnlyList<StandardCitation>? standards = null;
+        IReadOnlyList<CitationJson>? standards = null;
         if (TryGet(step, "standards", out var citations))
         {
             standards = ParseCitations(citations);
@@ -700,14 +691,9 @@ public static class StepsValidator
             standards);
     }
 
-    private static List<StandardCitation> ParseCitations(JsonElement citations) =>
-        citations.EnumerateArray().Select(citation => new StandardCitation(
+    private static List<CitationJson> ParseCitations(JsonElement citations) =>
+        citations.EnumerateArray().Select(citation => new CitationJson(
             citation.GetProperty("ref").GetString() ?? string.Empty,
-            citation.GetProperty("claim").GetString() switch
-            {
-                "enables" => CitationClaim.Enables,
-                "provides-evidence-for" => CitationClaim.ProvidesEvidenceFor,
-                _ => CitationClaim.Supports,
-            },
+            ClaimVocabulary.Parse(citation.GetProperty("claim").GetString()),
             TryGet(citation, "note", out var note) ? note.GetString() : null)).ToList();
 }

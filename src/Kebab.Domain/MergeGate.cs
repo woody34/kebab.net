@@ -9,9 +9,10 @@ public sealed record MergeReadiness(
     IReadOnlyList<string> Approvals,
     IReadOnlyList<string> ChangesRequested,
     uint ApprovalsRemaining,
-    IReadOnlyList<string> UnmetReasons,
-    bool OverrideRequired)
+    IReadOnlyList<string> UnmetReasons)
 {
+    public bool OverrideRequired => UnmetReasons.Count > 0;
+
     public bool IsMergeable() => !OverrideRequired;
 }
 
@@ -26,12 +27,7 @@ public static class MergeGate
             ? policy.MinApprovals - (uint)approvals.Count
             : 0;
         var unmet = UnmetReasons(policy, remaining, approvals.Count, changesRequested.Count);
-        return new MergeReadiness(
-            approvals,
-            changesRequested,
-            remaining,
-            unmet,
-            unmet.Count > 0);
+        return new MergeReadiness(approvals, changesRequested, remaining, unmet);
     }
 
     private static List<string> UnmetReasons(
@@ -55,24 +51,16 @@ public static class MergeGate
         return reasons;
     }
 
-    private static List<(string Uid, VerdictType Kind)> CurrentOpinions(Review review)
-    {
-        var opinions = new List<(string Uid, VerdictType Kind)>();
-        foreach (var cast in review.VerdictsOnHead())
-        {
-            var index = opinions.FindIndex(held => held.Uid == cast.Actor.Uid);
-            if (index >= 0)
-            {
-                opinions[index] = (cast.Actor.Uid, cast.Kind);
-            }
-            else
-            {
-                opinions.Add((cast.Actor.Uid, cast.Kind));
-            }
-        }
-
-        return opinions;
-    }
+    /// <summary>
+    /// A reviewer's standing opinion is their latest Approve or Request Changes on
+    /// the head. Comments never dismiss an earlier verdict (GitHub semantics).
+    /// </summary>
+    private static List<(string Uid, VerdictType Kind)> CurrentOpinions(Review review) =>
+        review.VerdictsOnHead()
+            .Where(cast => cast.Kind != VerdictType.Comment)
+            .GroupBy(cast => cast.Actor.Uid)
+            .Select(held => (Uid: held.Key, held.Last().Kind))
+            .ToList();
 
     private static List<string> ReviewersCasting(
         IEnumerable<(string Uid, VerdictType Kind)> opinions,

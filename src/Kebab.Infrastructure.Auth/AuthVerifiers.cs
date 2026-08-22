@@ -9,22 +9,20 @@ namespace Kebab.Infrastructure.Auth;
 
 public static class MachineTokens
 {
+    /// <summary>
+    /// Constant-time equality over SHA-256 digests of both sides: no early exit
+    /// on the first differing byte and no length leak, without padding games.
+    /// </summary>
     public static bool Matches(string? configured, string presented)
     {
-        if (configured is null)
+        if (string.IsNullOrEmpty(configured))
         {
             return false;
         }
 
-        var left = Encoding.UTF8.GetBytes(configured);
-        var right = Encoding.UTF8.GetBytes(presented);
-        var max = Math.Max(left.Length, right.Length);
-        var paddedLeft = new byte[max];
-        var paddedRight = new byte[max];
-        Buffer.BlockCopy(left, 0, paddedLeft, 0, left.Length);
-        Buffer.BlockCopy(right, 0, paddedRight, 0, right.Length);
-        return CryptographicOperations.FixedTimeEquals(paddedLeft, paddedRight)
-            && left.Length == right.Length;
+        return CryptographicOperations.FixedTimeEquals(
+            SHA256.HashData(Encoding.UTF8.GetBytes(configured)),
+            SHA256.HashData(Encoding.UTF8.GetBytes(presented)));
     }
 
     public static string? Presented(string? authorization)
@@ -122,9 +120,11 @@ public sealed class JwtAuthVerifier : IAuthVerifier
 
         try
         {
-            var handler = new JwtSecurityTokenHandler();
+            // The default inbound-claims map renames "sub" to NameIdentifier and
+            // would leave FindFirst("sub") empty; read the raw claim names.
+            var handler = new JwtSecurityTokenHandler { MapInboundClaims = false };
             var principal = handler.ValidateToken(presented, _parameters, out _);
-            var uid = principal.FindFirst("sub")?.Value ?? principal.Identity?.Name;
+            var uid = principal.FindFirst("sub")?.Value;
             if (string.IsNullOrEmpty(uid))
             {
                 return Task.FromResult(Result<Session, AuthError>.Err(new AuthError.InvalidToken("Token has no subject")));
@@ -145,11 +145,16 @@ public sealed class JwtAuthVerifier : IAuthVerifier
         }
     }
 
+    /// <summary>
+    /// A configured role map is exhaustive: raw claim values it does not name
+    /// grant nothing. Only with no map at all do provider role names pass
+    /// through by domain-role name.
+    /// </summary>
     private Role? MapRole(string providerName)
     {
-        if (_roleMap.TryGetValue(providerName, out var mapped))
+        if (_roleMap.Count > 0)
         {
-            return mapped;
+            return _roleMap.TryGetValue(providerName, out var mapped) ? mapped : null;
         }
 
         return Roles.Named(providerName);

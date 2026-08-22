@@ -63,7 +63,7 @@ public static class ReleaseChangeSet
 
     private static List<Section> Sections(string body)
     {
-        var sections = new List<Section> { new(Title, ""), new(Overview, "") };
+        var sections = new List<Section> { new(Title), new(Overview) };
         var overview = 1;
         var current = overview;
         foreach (var line in body.Split('\n'))
@@ -71,38 +71,34 @@ public static class ReleaseChangeSet
             var number = Versioning.StepNumber(line);
             if (number is not null)
             {
-                sections.Add(new($"Step {number}", ""));
+                sections.Add(new($"Step {number}"));
                 current = sections.Count - 1;
             }
 
             var target = line.StartsWith("# ", StringComparison.Ordinal) && current == overview
                 ? 0
                 : current;
-            AppendLine(sections[target], line);
+            sections[target].Append(line);
         }
 
         return sections;
     }
 
-    private static void AppendLine(Section section, string line)
+    private sealed class Section(string name)
     {
-        var trimmed = line.Trim();
-        if (trimmed.Length == 0)
-        {
-            return;
-        }
+        private readonly List<string> _lines = [];
 
-        if (section.Content.Length > 0)
-        {
-            section.Content += "\n";
-        }
-
-        section.Content += trimmed;
-    }
-
-    private sealed class Section(string name, string content)
-    {
         public string Name { get; } = name;
-        public string Content { get; set; } = content;
+
+        public string Content => string.Join("\n", _lines);
+
+        public void Append(string line)
+        {
+            var trimmed = line.Trim();
+            if (trimmed.Length > 0)
+            {
+                _lines.Add(trimmed);
+            }
+        }
     }
 }

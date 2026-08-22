@@ -1,7 +1,7 @@
+using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
+using Microsoft.Extensions.Configuration;
 
 namespace Kebab.Api.Tests;
 
@@ -9,12 +9,75 @@ public sealed class KebabWebFactory : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        Environment.SetEnvironmentVariable("KEBAB_INGEST_TOKEN", "dev-ingest-token");
-        Environment.SetEnvironmentVariable("KEBAB_PUBLISH_TOKEN", "dev-publish-token");
-        Environment.SetEnvironmentVariable("KEBAB_AUTH", "static");
-        Environment.SetEnvironmentVariable("KEBAB_REPOSITORY", "memory");
-        Environment.SetEnvironmentVariable("KEBAB_DEV_TOKENS",
-            """{"dev-reader":{"uid":"u1","name":"Rhea","roles":["Reader"]},"dev-reviewer":{"uid":"u2","name":"Rae","roles":["Reviewer"]},"dev-admin":{"uid":"u3","name":"Ada","roles":["Admin"]}}""");
         builder.UseEnvironment("Development");
+        Harden(builder, HermeticSettings());
     }
+
+    /// <summary>
+    /// Applies the settings twice on purpose: UseSetting lands in host
+    /// configuration before Program's top-level statements read
+    /// builder.Configuration (and .env never overrides an already-configured
+    /// key), while the appended in-memory collection wins every lookup made
+    /// after the host is built — including over real environment variables.
+    /// </summary>
+    internal static void Harden(IWebHostBuilder builder, Dictionary<string, string?> settings)
+    {
+        foreach (var (key, value) in settings)
+        {
+            builder.UseSetting(key, value);
+        }
+
+        builder.ConfigureAppConfiguration((_, configuration) =>
+            configuration.AddInMemoryCollection(settings));
+    }
+
+    /// <summary>One client helper for every suite: attach a bearer or stay anonymous.</summary>
+    public HttpClient CreateClient(string? token)
+    {
+        var client = CreateClient();
+        if (token is not null)
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
+
+        return client;
+    }
+
+    /// <summary>
+    /// Fully specifies every KEBAB_* key the app reads, appended after the
+    /// program's own sources so it overrides both real environment variables
+    /// and any developer .env in the repository. An empty string means
+    /// "absent": Program treats blank configuration values as unset, so tests
+    /// exercise built-in defaults deterministically. No process-global state
+    /// is touched, which keeps parallel test hosts isolated.
+    /// </summary>
+    internal static Dictionary<string, string?> HermeticSettings(
+        string ingestToken = "dev-ingest-token",
+        string publishToken = "dev-publish-token") => new()
+        {
+            ["KEBAB_INGEST_TOKEN"] = ingestToken,
+            ["KEBAB_PUBLISH_TOKEN"] = publishToken,
+            ["KEBAB_AUTH"] = "static",
+            ["KEBAB_DEV_TOKENS"] =
+            """{"dev-reader":{"uid":"u1","name":"Rhea","roles":["Reader"]},"dev-reviewer":{"uid":"u2","name":"Rae","roles":["Reviewer"]},"dev-admin":{"uid":"u3","name":"Ada","roles":["Admin"]}}""",
+            ["KEBAB_REPOSITORY"] = "memory",
+            ["KEBAB_ASSET_DIR"] = "",
+            ["KEBAB_ASSET_BASE_URL"] = "/assets",
+            ["KEBAB_TENANT_APP_TITLE"] = "",
+            ["KEBAB_TENANT_LOGO_TEXT"] = "",
+            ["KEBAB_TENANT_DOC_ID_PREFIX"] = "",
+            ["KEBAB_TENANT_SUPPORT_CONTACT"] = "",
+            ["KEBAB_TENANT_THEME"] = "",
+            ["KEBAB_TENANT_THEME_LIGHT"] = "",
+            ["KEBAB_TENANT_THEME_DARK"] = "",
+            ["KEBAB_MERGE_MIN_APPROVALS"] = "",
+            ["KEBAB_MERGE_BLOCK_ON_CHANGES"] = "",
+            ["KEBAB_JWT_SECRET"] = "",
+            ["KEBAB_JWT_ROLES_CLAIM"] = "",
+            ["KEBAB_JWT_ROLE_MAP"] = "",
+            ["KEBAB_MONGO_URL"] = "",
+            ["KEBAB_MONGO_DATABASE"] = "",
+            ["KEBAB_NOTIFICATION_CATALOG"] = "",
+            ["KEBAB_STANDARDS_REGISTRY"] = "",
+        };
 }

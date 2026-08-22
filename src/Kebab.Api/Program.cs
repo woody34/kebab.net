@@ -7,39 +7,36 @@ using Kebab.Infrastructure.Assets;
 using Kebab.Infrastructure.Auth;
 using Kebab.Infrastructure.Memory;
 using Kebab.Infrastructure.Mongo;
-using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.StaticFiles;
 using MongoDB.Driver;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Configuration.AddEnvironmentVariables();
-LoadDotEnv(builder.Configuration);
-
-builder.WebHost.ConfigureKestrel(options =>
-{
-    options.Limits.MaxRequestBodySize = IngestLimits.MaxRequestBytes;
-});
-builder.Services.Configure<FormOptions>(options =>
-{
-    options.MultipartBodyLengthLimit = IngestLimits.MaxRequestBytes;
-});
+Program.LoadDotEnv(builder.Configuration);
 
 builder.Services.AddControllers();
-builder.Services.AddSingleton(ResolveTenant(builder.Configuration));
-builder.Services.AddSingleton(ResolveRegistries(builder.Configuration));
-builder.Services.AddSingleton(ResolveAuth(builder.Configuration));
-builder.Services.AddSingleton(ResolveMergePolicy(builder.Configuration));
-RegisterStores(builder.Services, builder.Configuration);
+builder.Services.AddSingleton(Program.ResolveTenant(builder.Configuration));
+builder.Services.AddSingleton(Program.ResolveRegistries(builder.Configuration));
+builder.Services.AddSingleton(Program.ResolveAuth(builder.Configuration, builder.Environment.IsDevelopment()));
+builder.Services.AddSingleton(Program.ResolveMergePolicy(builder.Configuration));
+Program.RegisterStores(builder.Services, builder.Configuration);
 builder.Services.AddSingleton<IEventPublisher, MemoryEventPublisher>();
 builder.Services.AddSingleton<IngestService>();
 builder.Services.AddSingleton<VerificationService>();
 builder.Services.AddSingleton<WorkflowService>();
 builder.Services.AddSingleton<ReaderService>();
+builder.Services.AddSingleton<ReviewService>();
 builder.Services.AddSingleton<RecordService>();
 
 var app = builder.Build();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapControllers();
+
+// /assets stays unauthenticated by design: readers load media through <img>
+// and <video> elements, which cannot attach the bearer session header. Keys
+// are unguessable (slug/revision-guid/filename) and the stores refuse any key
+// that resolves outside the asset root.
+var assetContentTypes = new FileExtensionContentTypeProvider();
 app.MapGet("/assets/{**key}", async (string key, IAssetStore store, HttpContext context) =>
 {
     var bytes = await store.Get(key);
@@ -49,15 +46,29 @@ app.MapGet("/assets/{**key}", async (string key, IAssetStore store, HttpContext 
         return;
     }
 
-    context.Response.ContentType = "application/octet-stream";
+    context.Response.ContentType = assetContentTypes.TryGetContentType(key, out var contentType)
+        ? contentType
+        : "application/octet-stream";
     await context.Response.Body.WriteAsync(bytes.Value);
 });
+
+// Unknown /api routes are errors, not SPA entry points — the frontend treats
+// an index.html answer on /api as a bug.
+app.MapFallback("/api/{**rest}", () => Results.NotFound(new ErrorBody("Not found")));
 app.MapFallbackToFile("index.html");
 app.Run();
 
 public partial class Program
 {
-    public static void LoadDotEnv(IConfigurationBuilder configuration)
+    /// <summary>
+    /// Loads the nearest-ancestor .env into configuration. The walk stops at
+    /// the first .env found and never crosses a repository boundary (a
+    /// directory containing .git). The process environment is not mutated,
+    /// and .env is the weakest source: a key that already has a real
+    /// environment variable — or any other configured value, such as a test
+    /// host setting — is never taken from the file.
+    /// </summary>
+    public static void LoadDotEnv(ConfigurationManager configuration)
     {
         var directory = Directory.GetCurrentDirectory();
         while (directory is not null)
@@ -65,32 +76,12 @@ public partial class Program
             var path = Path.Combine(directory, ".env");
             if (File.Exists(path))
             {
-                foreach (var line in File.ReadAllLines(path))
-                {
-                    var trimmed = line.Trim();
-                    if (trimmed.Length == 0 || trimmed.StartsWith('#'))
-                    {
-                        continue;
-                    }
+                configuration.AddInMemoryCollection(ParseDotEnv(configuration, File.ReadAllLines(path)));
+                return;
+            }
 
-                    var split = trimmed.Split('=', 2);
-                    if (split.Length != 2)
-                    {
-                        throw new InvalidOperationException($"Malformed .env line: {trimmed}");
-                    }
-
-                    var key = split[0].Trim();
-                    var value = split[1].Trim().Trim('\'').Trim('"');
-                    if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(key)))
-                    {
-                        Environment.SetEnvironmentVariable(key, value);
-                    }
-                }
-
-                configuration.AddInMemoryCollection(
-                    Environment.GetEnvironmentVariables()
-                        .Cast<System.Collections.DictionaryEntry>()
-                        .ToDictionary(entry => (string)entry.Key, entry => (string?)entry.Value));
+            if (Directory.Exists(Path.Combine(directory, ".git")) || File.Exists(Path.Combine(directory, ".git")))
+            {
                 return;
             }
 
@@ -98,14 +89,48 @@ public partial class Program
         }
     }
 
+    private static Dictionary<string, string?> ParseDotEnv(IConfiguration configured, IEnumerable<string> lines)
+    {
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var line in lines)
+        {
+            var trimmed = line.Trim();
+            if (trimmed.Length == 0 || trimmed.StartsWith('#'))
+            {
+                continue;
+            }
+
+            var split = trimmed.Split('=', 2);
+            if (split.Length != 2)
+            {
+                // Deliberate parity with the reference implementation: a
+                // malformed line fails startup instead of being skipped.
+                throw new InvalidOperationException($"Malformed .env line: {trimmed}");
+            }
+
+            var key = split[0].Trim();
+            var value = split[1].Trim().Trim('\'').Trim('"');
+            if (Environment.GetEnvironmentVariable(key) is null && configured[key] is null)
+            {
+                values[key] = value;
+            }
+        }
+
+        return values;
+    }
+
     public static TenantConfig ResolveTenant(IConfiguration configuration)
     {
         var tenant = TenantConfig.Default();
-        var light = ThemeTokens.Merge(tenant.Theme.Light, configuration["KEBAB_TENANT_THEME_LIGHT"]);
-        var dark = ThemeTokens.Merge(tenant.Theme.Dark, configuration["KEBAB_TENANT_THEME_DARK"]);
-        if (!string.IsNullOrWhiteSpace(configuration["KEBAB_TENANT_THEME"]))
+        var light = tenant.Theme.Light;
+        var dark = tenant.Theme.Dark;
+
+        // The combined KEBAB_TENANT_THEME applies first so the per-scheme
+        // KEBAB_TENANT_THEME_LIGHT/_DARK overrides stay the more specific
+        // word and win.
+        if (Configured(configuration, "KEBAB_TENANT_THEME") is { } combined)
         {
-            using var document = JsonDocument.Parse(configuration["KEBAB_TENANT_THEME"]!);
+            using var document = JsonDocument.Parse(combined);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
             {
                 throw new InvalidOperationException("KEBAB_TENANT_THEME must be a JSON object.");
@@ -122,60 +147,79 @@ public partial class Program
             }
         }
 
+        light = ThemeTokens.Merge(light, Configured(configuration, "KEBAB_TENANT_THEME_LIGHT"));
+        dark = ThemeTokens.Merge(dark, Configured(configuration, "KEBAB_TENANT_THEME_DARK"));
+
         return tenant with
         {
-            AppTitle = configuration["KEBAB_TENANT_APP_TITLE"] ?? tenant.AppTitle,
-            LogoText = configuration["KEBAB_TENANT_LOGO_TEXT"] ?? tenant.LogoText,
-            DocIdPrefix = configuration["KEBAB_TENANT_DOC_ID_PREFIX"] ?? tenant.DocIdPrefix,
-            SupportContact = configuration["KEBAB_TENANT_SUPPORT_CONTACT"] ?? tenant.SupportContact,
+            AppTitle = Configured(configuration, "KEBAB_TENANT_APP_TITLE") ?? tenant.AppTitle,
+            LogoText = Configured(configuration, "KEBAB_TENANT_LOGO_TEXT") ?? tenant.LogoText,
+            DocIdPrefix = Configured(configuration, "KEBAB_TENANT_DOC_ID_PREFIX") ?? tenant.DocIdPrefix,
+            SupportContact = Configured(configuration, "KEBAB_TENANT_SUPPORT_CONTACT") ?? tenant.SupportContact,
             Theme = new TenantTheme(light, dark),
         };
     }
 
     public static Registries ResolveRegistries(IConfiguration configuration) =>
         Registries.Load(
-            configuration["KEBAB_NOTIFICATION_CATALOG"],
-            configuration["KEBAB_STANDARDS_REGISTRY"]);
+            Configured(configuration, "KEBAB_NOTIFICATION_CATALOG"),
+            Configured(configuration, "KEBAB_STANDARDS_REGISTRY"));
 
-    public static IAuthVerifier ResolveAuth(IConfiguration configuration)
+    public static IAuthVerifier ResolveAuth(IConfiguration configuration, bool isDevelopment)
     {
-        var mode = configuration["KEBAB_AUTH"] ?? "static";
+        var mode = Configured(configuration, "KEBAB_AUTH") ?? "static";
         if (mode.Equals("jwt", StringComparison.OrdinalIgnoreCase))
         {
-            var secret = configuration["KEBAB_JWT_SECRET"]
+            var secret = Configured(configuration, "KEBAB_JWT_SECRET")
                 ?? throw new InvalidOperationException("JWT auth is selected but KEBAB_JWT_SECRET is not set.");
-            var mapJson = configuration["KEBAB_JWT_ROLE_MAP"] ?? "{}";
-            var map = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(mapJson)
+            var mapJson = Configured(configuration, "KEBAB_JWT_ROLE_MAP") ?? "{}";
+            var map = JsonSerializer.Deserialize<Dictionary<string, string>>(mapJson)
                 ?? throw new InvalidOperationException("KEBAB_JWT_ROLE_MAP is malformed.");
-            return new JwtAuthVerifier(secret, configuration["KEBAB_JWT_ROLES_CLAIM"] ?? "roles", map);
+            return new JwtAuthVerifier(secret, Configured(configuration, "KEBAB_JWT_ROLES_CLAIM") ?? "roles", map);
         }
 
-        var tokens = configuration["KEBAB_DEV_TOKENS"]
-            ?? """{"dev-reader":{"uid":"u1","name":"Rhea","roles":["Reader"]},"dev-reviewer":{"uid":"u2","name":"Rae","roles":["Reviewer"]},"dev-admin":{"uid":"u3","name":"Ada","roles":["Admin"]}}""";
+        var tokens = Configured(configuration, "KEBAB_DEV_TOKENS");
+        if (tokens is null)
+        {
+            // The built-in dev-reader/dev-reviewer/dev-admin tokens are a
+            // development convenience only. Outside Development, static mode
+            // without an explicit token map must fail closed at startup.
+            if (!isDevelopment)
+            {
+                throw new InvalidOperationException(
+                    "Static auth is selected but KEBAB_DEV_TOKENS is not set. "
+                    + "The built-in dev tokens are only available in the Development environment; "
+                    + "configure KEBAB_DEV_TOKENS or switch KEBAB_AUTH to jwt.");
+            }
+
+            tokens = """{"dev-reader":{"uid":"u1","name":"Rhea","roles":["Reader"]},"dev-reviewer":{"uid":"u2","name":"Rae","roles":["Reviewer"]},"dev-admin":{"uid":"u3","name":"Ada","roles":["Admin"]}}""";
+        }
+
         return new StaticTokenAuthVerifier(tokens);
     }
 
     public static MergePolicy ResolveMergePolicy(IConfiguration configuration)
     {
-        var min = uint.TryParse(configuration["KEBAB_MERGE_MIN_APPROVALS"], out var parsed) ? parsed : 1u;
+        var min = uint.TryParse(Configured(configuration, "KEBAB_MERGE_MIN_APPROVALS"), out var parsed) ? parsed : 1u;
         if (min == 0)
         {
             min = 1;
         }
 
-        var block = !bool.TryParse(configuration["KEBAB_MERGE_BLOCK_ON_CHANGES"], out var parsedBlock) || parsedBlock;
+        var block = !bool.TryParse(Configured(configuration, "KEBAB_MERGE_BLOCK_ON_CHANGES"), out var parsedBlock) || parsedBlock;
         return new MergePolicy(min, block);
     }
 
     public static void RegisterStores(IServiceCollection services, IConfiguration configuration)
     {
-        var repository = configuration["KEBAB_REPOSITORY"] ?? "memory";
+        var repository = Configured(configuration, "KEBAB_REPOSITORY") ?? "memory";
         if (repository.Equals("mongodb", StringComparison.OrdinalIgnoreCase))
         {
-            var url = configuration["KEBAB_MONGO_URL"] ?? "mongodb://localhost:27017";
-            var databaseName = configuration["KEBAB_MONGO_DATABASE"] ?? "kebab";
+            var url = Configured(configuration, "KEBAB_MONGO_URL") ?? "mongodb://localhost:27017";
+            var databaseName = Configured(configuration, "KEBAB_MONGO_DATABASE") ?? "kebab";
             var database = new MongoClient(url).GetDatabase(databaseName);
             services.AddSingleton(database);
+            services.AddHostedService<MongoIndexInitializer>();
             services.AddSingleton<IArticleRepository, MongoArticleRepository>();
             services.AddSingleton<IReviewRepository, MongoReviewRepository>();
             services.AddSingleton<IVerificationRepository, MongoVerificationRepository>();
@@ -203,9 +247,9 @@ public partial class Program
             services.AddSingleton<IPrintAuditRepository, InMemoryPrintAuditRepository>();
         }
 
-        var assetDir = configuration["KEBAB_ASSET_DIR"];
-        var assetBase = configuration["KEBAB_ASSET_BASE_URL"] ?? "/assets";
-        if (string.IsNullOrEmpty(assetDir))
+        var assetDir = Configured(configuration, "KEBAB_ASSET_DIR");
+        var assetBase = Configured(configuration, "KEBAB_ASSET_BASE_URL") ?? "/assets";
+        if (assetDir is null)
         {
             services.AddSingleton<IAssetStore>(_ => new InMemoryAssetStore(assetBase));
         }
@@ -213,5 +257,13 @@ public partial class Program
         {
             services.AddSingleton<IAssetStore>(_ => new FileSystemAssetStore(assetDir, assetBase));
         }
+    }
+
+    /// <summary>Reads a key treating an empty value as absent, so a test or an
+    /// operator can blank a key to fall back to the built-in default.</summary>
+    private static string? Configured(IConfiguration configuration, string key)
+    {
+        var value = configuration[key];
+        return string.IsNullOrEmpty(value) ? null : value;
     }
 }

@@ -19,12 +19,9 @@ public sealed class ZipCapture
 
     public static (ZipCapture? Capture, string? Error, int Status) Open(byte[] bytes)
     {
-        var declared = PeekDeclaredSizes(bytes);
-        if (declared is not null)
-        {
-            return (null, declared, 413);
-        }
-
+        // Buffered bytes are inherent to zip parsing: the central directory
+        // sits at the end of the archive, so ZipArchive needs a seekable
+        // stream. The request-level cap has already bounded what reaches here.
         using var stream = new MemoryStream(bytes);
         ZipArchive archive;
         try
@@ -43,21 +40,23 @@ public sealed class ZipCapture
                 return (null, $"Zip has too many entries: {archive.Entries.Count} > {IngestLimits.MaxEntries}", 413);
             }
 
-            var declaredTotal = archive.Entries.Sum(entry => entry.Length);
-            if (declaredTotal > IngestLimits.MaxTotalBytes)
-            {
-                return (null, $"Zip is too large: {declaredTotal} > {IngestLimits.MaxTotalBytes} bytes", 413);
-            }
-
+            // Cheap fast-fail on the declared sizes where the headers are
+            // honest; the real enforcement happens again during inflation
+            // below, because declared sizes cannot be trusted.
+            long declaredTotal = 0;
             foreach (var entry in archive.Entries)
             {
                 if (entry.Length > IngestLimits.MaxEntryBytes)
                 {
-                    var name = string.IsNullOrEmpty(entry.Name)
-                        ? entry.FullName
-                        : Path.GetFileName(entry.FullName.Replace('\\', '/'));
-                    return (null, $"{name} is too large: {entry.Length} > {IngestLimits.MaxEntryBytes} bytes", 413);
+                    return (null, $"{BasenameOf(entry)} is too large: {entry.Length} > {IngestLimits.MaxEntryBytes} bytes", 413);
                 }
+
+                declaredTotal += entry.Length;
+            }
+
+            if (declaredTotal > IngestLimits.MaxTotalBytes)
+            {
+                return (null, $"Zip is too large: {declaredTotal} > {IngestLimits.MaxTotalBytes} bytes", 413);
             }
 
             ZipArchiveEntry? stepsEntry = null;
@@ -69,7 +68,7 @@ public sealed class ZipCapture
                     continue;
                 }
 
-                var basename = Path.GetFileName(entry.FullName.Replace('\\', '/'));
+                var basename = BasenameOf(entry);
                 if (basename == "steps.json")
                 {
                     stepsEntry = entry;
@@ -87,11 +86,17 @@ public sealed class ZipCapture
                 return (null, "Zip ingest is missing steps.json", 400);
             }
 
+            long inflatedTotal = 0;
+            var inflatedSteps = Inflate(stepsEntry, ref inflatedTotal);
+            if (inflatedSteps.Error is not null)
+            {
+                return (null, inflatedSteps.Error, inflatedSteps.Status);
+            }
+
             JsonElement steps;
             try
             {
-                using var stepsStream = stepsEntry.Open();
-                using var document = JsonDocument.Parse(stepsStream);
+                using var document = JsonDocument.Parse(inflatedSteps.Data!);
                 steps = document.RootElement.Clone();
             }
             catch
@@ -100,35 +105,26 @@ public sealed class ZipCapture
             }
 
             var assets = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-            long inflated = 0;
             foreach (var entry in archive.Entries)
             {
-                if (string.IsNullOrEmpty(entry.Name))
+                if (string.IsNullOrEmpty(entry.Name) || entry == stepsEntry)
                 {
                     continue;
                 }
 
-                var basename = Path.GetFileName(entry.FullName.Replace('\\', '/'));
+                var basename = BasenameOf(entry);
                 if (basename == "steps.json")
                 {
                     continue;
                 }
 
-                using var entryStream = entry.Open();
-                using var buffer = new MemoryStream();
-                entryStream.CopyTo(buffer);
-                if (buffer.Length > IngestLimits.MaxEntryBytes)
+                var inflated = Inflate(entry, ref inflatedTotal);
+                if (inflated.Error is not null)
                 {
-                    return (null, $"{basename} is too large: {buffer.Length} > {IngestLimits.MaxEntryBytes} bytes", 413);
+                    return (null, inflated.Error, inflated.Status);
                 }
 
-                inflated += buffer.Length;
-                if (inflated > IngestLimits.MaxTotalBytes)
-                {
-                    return (null, $"Zip is too large: {inflated} > {IngestLimits.MaxTotalBytes} bytes", 413);
-                }
-
-                assets[basename] = buffer.ToArray();
+                assets[basename] = inflated.Data!;
             }
 
             return (new ZipCapture { Steps = steps, Assets = assets }, null, 200);
@@ -136,44 +132,39 @@ public sealed class ZipCapture
     }
 
     /// <summary>
-    /// Reads local-file uncompressed sizes from the zip bytes so a zip bomb is
-    /// refused before ZipArchive inflates any entry.
+    /// Inflates one entry while enforcing the per-entry and running-total caps
+    /// DURING the copy: a crafted archive whose headers under-declare its
+    /// content is aborted at the limit instead of being buffered whole.
     /// </summary>
-    private static string? PeekDeclaredSizes(byte[] bytes)
+    private static (byte[]? Data, string? Error, int Status) Inflate(ZipArchiveEntry entry, ref long inflatedTotal)
     {
-        var offset = 0;
-        var entries = 0;
-        long total = 0;
-        while (offset + 30 <= bytes.Length && BitConverter.ToUInt32(bytes, offset) == 0x04034b50)
+        using var source = entry.Open();
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        long copied = 0;
+        int read;
+        while ((read = source.Read(chunk, 0, chunk.Length)) > 0)
         {
-            var compressed = BitConverter.ToUInt32(bytes, offset + 18);
-            var uncompressed = BitConverter.ToUInt32(bytes, offset + 22);
-            var nameLength = BitConverter.ToUInt16(bytes, offset + 26);
-            var extraLength = BitConverter.ToUInt16(bytes, offset + 28);
-            entries++;
-            if (entries > IngestLimits.MaxEntries)
+            copied += read;
+            if (copied > IngestLimits.MaxEntryBytes)
             {
-                return $"Zip has too many entries: {entries} > {IngestLimits.MaxEntries}";
+                return (null, $"{BasenameOf(entry)} is too large: {copied} > {IngestLimits.MaxEntryBytes} bytes", 413);
             }
 
-            if (uncompressed > IngestLimits.MaxEntryBytes)
+            if (inflatedTotal + copied > IngestLimits.MaxTotalBytes)
             {
-                var nameEnd = offset + 30 + nameLength;
-                var name = nameEnd <= bytes.Length
-                    ? System.Text.Encoding.UTF8.GetString(bytes, offset + 30, nameLength)
-                    : "entry";
-                return $"{Path.GetFileName(name.Replace('\\', '/'))} is too large: {uncompressed} > {IngestLimits.MaxEntryBytes} bytes";
+                return (null, $"Zip is too large: {inflatedTotal + copied} > {IngestLimits.MaxTotalBytes} bytes", 413);
             }
 
-            total += uncompressed;
-            if (total > IngestLimits.MaxTotalBytes)
-            {
-                return $"Zip is too large: {total} > {IngestLimits.MaxTotalBytes} bytes";
-            }
-
-            offset += 30 + nameLength + extraLength + (int)compressed;
+            buffer.Write(chunk, 0, read);
         }
 
-        return null;
+        inflatedTotal += copied;
+        return (buffer.ToArray(), null, 200);
     }
+
+    private static string BasenameOf(ZipArchiveEntry entry) =>
+        string.IsNullOrEmpty(entry.Name)
+            ? entry.FullName
+            : Path.GetFileName(entry.FullName.Replace('\\', '/'));
 }

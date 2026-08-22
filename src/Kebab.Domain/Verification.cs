@@ -9,7 +9,7 @@ public enum VerificationOutcome
 
 public static class VerificationOutcomes
 {
-    public static string Label(this VerificationOutcome outcome) =>
+    public static string Wire(this VerificationOutcome outcome) =>
         outcome switch
         {
             VerificationOutcome.Passed => "passed",

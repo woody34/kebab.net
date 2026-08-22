@@ -6,13 +6,24 @@ public sealed class ArticleFeedback
     public required string Slug { get; init; }
     public required string ArticleId { get; init; }
     public required string RevisionId { get; init; }
-    public required string Message { get; set; }
+    public string Message { get; private set; } = string.Empty;
     public required string Uid { get; init; }
     public string? Name { get; init; }
     public required string CreatedAt { get; init; }
     public string? RedactedAt { get; private set; }
     public string? ResolvedAt { get; private set; }
     public string? ResolvedByUid { get; private set; }
+
+    public static ArticleFeedback New(
+        string id,
+        string slug,
+        string articleId,
+        string revisionId,
+        string message,
+        string uid,
+        string? name,
+        string createdAt) =>
+        Rehydrate(id, slug, articleId, revisionId, message, uid, name, createdAt, null, null, null);
 
     public static ArticleFeedback Rehydrate(
         string id,
@@ -77,7 +88,7 @@ public enum ArticleRequestStatus
 
 public static class ArticleRequestStatuses
 {
-    public static string Label(this ArticleRequestStatus status) =>
+    public static string Wire(this ArticleRequestStatus status) =>
         status switch
         {
             ArticleRequestStatus.Queued => "queued",
@@ -90,16 +101,26 @@ public static class ArticleRequestStatuses
 public sealed class ArticleRequest
 {
     public required string Id { get; init; }
-    public required string Topic { get; set; }
-    public required string Query { get; set; }
-    public string? Context { get; set; }
+    public string Topic { get; private set; } = string.Empty;
+    public string Query { get; private set; } = string.Empty;
+    public string? Context { get; private set; }
     public required string Uid { get; init; }
     public string? Name { get; init; }
-    public ArticleRequestStatus Status { get; set; } = ArticleRequestStatus.Queued;
-    public string? ArticleId { get; set; }
-    public string? TriagedByUid { get; set; }
+    public ArticleRequestStatus Status { get; private set; } = ArticleRequestStatus.Queued;
+    public string? ArticleId { get; private set; }
+    public string? TriagedByUid { get; private set; }
     public required string CreatedAt { get; init; }
     public string? RedactedAt { get; private set; }
+
+    public static ArticleRequest New(
+        string id,
+        string topic,
+        string query,
+        string? context,
+        string uid,
+        string? name,
+        string createdAt) =>
+        Rehydrate(id, topic, query, context, uid, name, ArticleRequestStatus.Queued, null, null, createdAt, null);
 
     public static ArticleRequest Rehydrate(
         string id,
@@ -145,7 +166,15 @@ public sealed class ArticleRequest
         ArticleId = articleId;
     }
 
-    public void Fulfil() => Status = ArticleRequestStatus.Fulfilled;
+    public void Fulfil(string? adminUid = null)
+    {
+        if (adminUid is not null)
+        {
+            TriagedByUid = adminUid;
+        }
+
+        Status = ArticleRequestStatus.Fulfilled;
+    }
 }
 
 public interface IArticleRequestRepository

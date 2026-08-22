@@ -62,6 +62,41 @@ public sealed class RecordsHttpTests : IClassFixture<KebabWebFactory>
     }
 
     [Fact]
+    public async Task An_over_long_text_field_is_refused_with_a_first_offender_message()
+    {
+        As("dev-reader");
+        var response = await _client.PostAsJsonAsync("/api/kb/articles/any-slug/feedback", new
+        {
+            message = new string('x', 10_001),
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("Field \"message\" must be at most 10000 characters", body!["error"]!.GetValue<string>());
+
+        var profile = await _client.PutAsJsonAsync("/api/me/profile", new
+        {
+            displayName = new string('y', 501),
+            displayConsent = false,
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, profile.StatusCode);
+        var profileBody = await profile.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("Field \"displayName\" must be at most 500 characters", profileBody!["error"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task An_over_limit_photo_is_refused_as_too_large()
+    {
+        As("dev-reader");
+        using var content = new MultipartFormDataContent();
+        var photo = new ByteArrayContent(new byte[3 * 1024 * 1024]);
+        photo.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        content.Add(photo, "photo", "huge.png");
+
+        var response = await _client.PostAsync("/api/me/profile/photo", content);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Bookmarks_and_subscriptions_are_soft_deleted()
     {
         var slug = $"bookmarked-{Guid.NewGuid():N}";

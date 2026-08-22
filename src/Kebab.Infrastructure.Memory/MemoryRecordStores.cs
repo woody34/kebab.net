@@ -4,7 +4,10 @@ namespace Kebab.Infrastructure.Memory;
 
 public sealed class InMemoryBookmarkRepository : IBookmarkRepository
 {
-    private readonly Store<Bookmark> _store = new(bookmark => bookmark.Id);
+    private readonly Store<Bookmark> _store = new(
+        bookmark => bookmark.Id,
+        bookmark => Bookmark.Rehydrate(
+            bookmark.Id, bookmark.Uid, bookmark.Slug, bookmark.CreatedAt, bookmark.RedactedAt));
 
     public Task<Result<Bookmark, PortError>> Save(Bookmark bookmark) => _store.Upsert(bookmark);
 
@@ -17,7 +20,14 @@ public sealed class InMemoryBookmarkRepository : IBookmarkRepository
 
 public sealed class InMemorySubscriptionRepository : ISubscriptionRepository
 {
-    private readonly Store<CategorySubscription> _store = new(subscription => subscription.Id);
+    private readonly Store<CategorySubscription> _store = new(
+        subscription => subscription.Id,
+        subscription => CategorySubscription.Rehydrate(
+            subscription.Id,
+            subscription.Uid,
+            subscription.Category,
+            subscription.CreatedAt,
+            subscription.RedactedAt));
 
     public Task<Result<CategorySubscription, PortError>> Save(CategorySubscription subscription) =>
         _store.Upsert(subscription);
@@ -34,7 +44,20 @@ public sealed class InMemorySubscriptionRepository : ISubscriptionRepository
 
 public sealed class InMemoryFeedbackRepository : IFeedbackRepository
 {
-    private readonly Store<ArticleFeedback> _store = new(feedback => feedback.Id);
+    private readonly Store<ArticleFeedback> _store = new(
+        feedback => feedback.Id,
+        feedback => ArticleFeedback.Rehydrate(
+            feedback.Id,
+            feedback.Slug,
+            feedback.ArticleId,
+            feedback.RevisionId,
+            feedback.Message,
+            feedback.Uid,
+            feedback.Name,
+            feedback.CreatedAt,
+            feedback.RedactedAt,
+            feedback.ResolvedAt,
+            feedback.ResolvedByUid));
 
     public Task<Result<ArticleFeedback, PortError>> Save(ArticleFeedback feedback) => _store.Upsert(feedback);
 
@@ -46,7 +69,20 @@ public sealed class InMemoryFeedbackRepository : IFeedbackRepository
 
 public sealed class InMemoryArticleRequestRepository : IArticleRequestRepository
 {
-    private readonly Store<ArticleRequest> _store = new(request => request.Id);
+    private readonly Store<ArticleRequest> _store = new(
+        request => request.Id,
+        request => ArticleRequest.Rehydrate(
+            request.Id,
+            request.Topic,
+            request.Query,
+            request.Context,
+            request.Uid,
+            request.Name,
+            request.Status,
+            request.ArticleId,
+            request.TriagedByUid,
+            request.CreatedAt,
+            request.RedactedAt));
 
     public Task<Result<ArticleRequest, PortError>> Save(ArticleRequest request) => _store.Upsert(request);
 
@@ -61,7 +97,23 @@ public sealed class InMemoryArticleRequestRepository : IArticleRequestRepository
 
 public sealed class InMemoryNotificationRepository : INotificationRepository
 {
-    private readonly Store<InboxNotification> _store = new(notification => notification.Id);
+    private readonly Store<InboxNotification> _store = new(
+        notification => notification.Id,
+        notification => InboxNotification.Rehydrate(
+            notification.Id,
+            notification.RecipientUid,
+            notification.Kind,
+            notification.ArticleId,
+            notification.Slug,
+            notification.ArticleTitle,
+            notification.ReviewId,
+            notification.RevisionId,
+            notification.ActorUid,
+            notification.ActorName,
+            notification.Summary,
+            notification.ReadAt,
+            notification.CreatedAt,
+            notification.RedactedAt));
 
     public Task<Result<InboxNotification, PortError>> Save(InboxNotification notification) =>
         _store.Upsert(notification);
@@ -77,25 +129,29 @@ public sealed class InMemoryNotificationRepository : INotificationRepository
 
 public sealed class InMemoryProfileRepository : IProfileRepository
 {
-    private readonly Store<UserProfile> _store = new(profile => profile.Uid);
+    private readonly Store<UserProfile> _store = new(
+        profile => profile.Uid,
+        profile => UserProfile.Rehydrate(
+            profile.Uid,
+            profile.DisplayName,
+            profile.Title,
+            profile.Credentials,
+            profile.Bio,
+            profile.PhotoKey,
+            profile.DisplayConsent,
+            profile.RedactedAt));
 
     public Task<Result<UserProfile, PortError>> Save(UserProfile profile) => _store.Upsert(profile);
 
-    public Task<Result<UserProfile?, PortError>> FindByUid(string uid)
+    public async Task<Result<UserProfile?, PortError>> FindByUid(string uid)
     {
-        var found = _store.Find(uid).Result;
+        var found = await _store.Find(uid);
         if (!found.IsOk)
         {
-            return Task.FromResult(found);
+            return found;
         }
 
-        var profile = found.Value;
-        if (profile is { RedactedAt: not null })
-        {
-            return Task.FromResult(Result<UserProfile?, PortError>.Ok(null));
-        }
-
-        return Task.FromResult(Result<UserProfile?, PortError>.Ok(profile));
+        return Result<UserProfile?, PortError>.Ok(found.Value is { RedactedAt: null } ? found.Value : null);
     }
 }
 
@@ -113,7 +169,7 @@ public sealed class InMemoryHelpfulnessRepository : IHelpfulnessRepository
         }
     }
 
-    public Task<Result<IReadOnlyList<HelpfulnessVote>, PortError>> ListForArticle(string slug)
+    public Task<Result<IReadOnlyList<HelpfulnessVote>, PortError>> ListForSlug(string slug)
     {
         lock (_gate)
         {
@@ -153,20 +209,31 @@ public sealed class InMemoryPrintAuditRepository : IPrintAuditRepository
     }
 }
 
+/// <summary>
+/// Record storage with the same detachment guarantee as the Mongo adapter:
+/// everything handed out (and everything kept) is a copy, so mutating an
+/// aggregate is invisible until Save.
+/// </summary>
 internal sealed class Store<T>
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, T> _items = [];
     private readonly Func<T, string> _id;
+    private readonly Func<T, T> _copy;
 
-    public Store(Func<T, string> id) => _id = id;
+    public Store(Func<T, string> id, Func<T, T> copy)
+    {
+        _id = id;
+        _copy = copy;
+    }
 
     public Task<Result<T, PortError>> Upsert(T item)
     {
         lock (_gate)
         {
-            _items[_id(item)] = item;
-            return Task.FromResult(Result<T, PortError>.Ok(item));
+            var stored = _copy(item);
+            _items[_id(item)] = stored;
+            return Task.FromResult(Result<T, PortError>.Ok(_copy(stored)));
         }
     }
 
@@ -174,7 +241,8 @@ internal sealed class Store<T>
     {
         lock (_gate)
         {
-            return Task.FromResult(Result<T?, PortError>.Ok(_items.TryGetValue(id, out var item) ? item : default));
+            return Task.FromResult(Result<T?, PortError>.Ok(
+                _items.TryGetValue(id, out var item) ? _copy(item) : default));
         }
     }
 
@@ -189,7 +257,7 @@ internal sealed class Store<T>
             query = descending
                 ? query.OrderByDescending(order, StringComparer.Ordinal)
                 : query.OrderBy(order, StringComparer.Ordinal);
-            return Task.FromResult(Result<IReadOnlyList<T>, PortError>.Ok(query.ToList()));
+            return Task.FromResult(Result<IReadOnlyList<T>, PortError>.Ok(query.Select(_copy).ToList()));
         }
     }
 }

@@ -8,14 +8,10 @@ public sealed class MongoArticleRepository : IArticleRepository
 {
     private readonly IMongoCollection<ArticleDocument> _collection;
 
-    public MongoArticleRepository(IMongoDatabase database)
-    {
+    // Index DDL lives in MongoIndexes and runs once at startup (see
+    // MongoIndexInitializer); constructors stay allocation-only.
+    public MongoArticleRepository(IMongoDatabase database) =>
         _collection = database.GetCollection<ArticleDocument>("articles");
-        _collection.Indexes.CreateOne(
-            new CreateIndexModel<ArticleDocument>(
-                Builders<ArticleDocument>.IndexKeys.Ascending(document => document.Slug),
-                new CreateIndexOptions { Unique = true }));
-    }
 
     public async Task<Result<Article?, PortError>> FindBySlug(string slug)
     {
@@ -70,6 +66,12 @@ public sealed class MongoArticleRepository : IArticleRepository
                 new ReplaceOptions { IsUpsert = true });
             return Result<Article, PortError>.Ok(article);
         }
+        catch (MongoWriteException error) when (error.WriteError.Category == ServerErrorCategory.DuplicateKey)
+        {
+            // The unique slug index also fences an upsert that would create a
+            // second article under an existing slug; mirror Create's error.
+            return Result<Article, PortError>.Err(new PortError.SlugConflict(article.Slug));
+        }
         catch (Exception error)
         {
             return Result<Article, PortError>.Err(new PortError.Backend(error.Message));
@@ -80,7 +82,15 @@ public sealed class MongoArticleRepository : IArticleRepository
     {
         try
         {
-            var documents = await _collection.Find(_ => true).SortBy(document => document.Slug).ToListAsync();
+            // Server-side prefilter; the exact rule (published pointer naming a
+            // revision whose status is Published) compares two fields of the
+            // same document, which the driver cannot express simply, so the
+            // domain check stays client-side over the prefiltered set.
+            var filter = Builders<ArticleDocument>.Filter.Ne(document => document.PublishedRevisionId, null)
+                & Builders<ArticleDocument>.Filter.ElemMatch(
+                    document => document.Revisions,
+                    revision => revision.Status == nameof(ArticleStatus.Published));
+            var documents = await _collection.Find(filter).SortBy(document => document.Slug).ToListAsync();
             var articles = documents
                 .Select(document => document.ToArticle())
                 .Where(article => article.PublishedRevision() is not null)
@@ -97,12 +107,13 @@ public sealed class MongoArticleRepository : IArticleRepository
     {
         try
         {
-            var documents = await _collection.Find(_ => true).SortBy(document => document.Slug).ToListAsync();
-            var articles = documents
-                .Select(document => document.ToArticle())
-                .Where(article => article.Revisions().Any(revision => revision.Status == status))
-                .ToList();
-            return Result<IReadOnlyList<Article>, PortError>.Ok(articles);
+            var name = status.ToString();
+            var filter = Builders<ArticleDocument>.Filter.ElemMatch(
+                document => document.Revisions,
+                revision => revision.Status == name);
+            var documents = await _collection.Find(filter).SortBy(document => document.Slug).ToListAsync();
+            return Result<IReadOnlyList<Article>, PortError>.Ok(
+                documents.Select(document => document.ToArticle()).ToList());
         }
         catch (Exception error)
         {
@@ -118,12 +129,12 @@ public sealed class MongoReviewRepository : IReviewRepository
     public MongoReviewRepository(IMongoDatabase database) =>
         _collection = database.GetCollection<ReviewDocument>("reviews");
 
-    public async Task<Result<Review?, PortError>> FindOpenByArticle(string articleId, Article article)
+    public async Task<Result<Review?, PortError>> FindOpenByArticle(Article article)
     {
         try
         {
             var documents = await _collection
-                .Find(document => document.ArticleId == articleId)
+                .Find(document => document.ArticleId == article.Id)
                 .SortByDescending(document => document.CreatedAt)
                 .ToListAsync();
             var open = Reviews.FirstOpen(documents.Select(document => document.ToReview()), article);
@@ -219,6 +230,27 @@ public sealed class MongoVerificationRepository : IVerificationRepository
             return Result<VerificationEntry?, PortError>.Err(new PortError.Backend(error.Message));
         }
     }
+
+    public async Task<Result<IReadOnlyDictionary<string, VerificationEntry>, PortError>> FindBySlugs(
+        IReadOnlyCollection<string> slugs)
+    {
+        try
+        {
+            var wanted = slugs.ToList();
+            var filter = Builders<VerificationDocument>.Filter.In(candidate => candidate.Slug, wanted);
+            var documents = await _collection.Find(filter).ToListAsync();
+            return Result<IReadOnlyDictionary<string, VerificationEntry>, PortError>.Ok(
+                documents.ToDictionary(
+                    document => document.Slug,
+                    document => document.ToEntry(),
+                    StringComparer.Ordinal));
+        }
+        catch (Exception error)
+        {
+            return Result<IReadOnlyDictionary<string, VerificationEntry>, PortError>.Err(
+                new PortError.Backend(error.Message));
+        }
+    }
 }
 
 public sealed class ReviewDocument
@@ -250,19 +282,17 @@ public sealed class ReviewDocument
         };
 
     public Review ToReview() =>
-        new()
-        {
-            Id = Id,
-            ArticleId = ArticleId,
-            Slug = Slug,
-            BaseRevisionId = BaseRevisionId,
-            HeadRevisionId = HeadRevisionId,
-            CommitRevisionIds = [.. CommitRevisionIds],
-            Assignees = [.. Assignees],
-            Verdicts = Verdicts.Select(verdict => verdict.ToVerdict()).ToList(),
-            CreatedAt = CreatedAt,
-            CreatedBy = CreatedBy,
-        };
+        Review.Rehydrate(
+            Id,
+            ArticleId,
+            Slug,
+            BaseRevisionId,
+            HeadRevisionId,
+            CommitRevisionIds,
+            Assignees,
+            Verdicts.Select(verdict => verdict.ToVerdict()).ToList(),
+            CreatedAt,
+            CreatedBy);
 }
 
 public sealed class VerdictDocument

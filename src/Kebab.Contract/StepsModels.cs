@@ -33,7 +33,7 @@ public sealed record StepNotification(
     string RecipientRole,
     string PayloadFilename);
 
-public sealed record StandardCitation(string Reference, CitationClaim Claim, string? Note);
+public sealed record CitationJson(string Reference, CitationClaim Claim, string? Note);
 
 public sealed record ArticleStep(
     string? Id,
@@ -44,7 +44,7 @@ public sealed record ArticleStep(
     string? ComplianceNote,
     double? StartMs,
     IReadOnlyList<StepNotification>? Notifications,
-    IReadOnlyList<StandardCitation>? Standards);
+    IReadOnlyList<CitationJson>? Standards);
 
 public sealed record ArticleStepsJson(
     string Title,
@@ -62,5 +62,5 @@ public sealed record ArticleStepsJson(
     string? SourceRunId,
     ArticleVideo? Video,
     IReadOnlyList<string>? RelatedSlugs,
-    IReadOnlyList<StandardCitation>? Standards,
+    IReadOnlyList<CitationJson>? Standards,
     IReadOnlyList<ArticleStep> Steps);

@@ -17,6 +17,11 @@ public static class ArticleBodyBuilder
     private const string NotificationsIntro =
         "## Notifications\n\nThis workflow sends the following notifications automatically. Recipients are shown as roles; each message is shown at the step that triggers it.";
 
+    private static readonly JsonSerializerOptions FenceSerializerOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
     public static string Build(
         ArticleStepsJson article,
         IReadOnlyDictionary<string, string> assetUrls,
@@ -144,6 +149,11 @@ public static class ArticleBodyBuilder
 
     private static string? Notifications(IReadOnlyList<ArticleStep> steps)
     {
+        if (!steps.Any(step => step.Notifications is { Count: > 0 }))
+        {
+            return null;
+        }
+
         var rows = new List<string>
         {
             "| Step | Channel | Message | Recipient |",
@@ -154,28 +164,20 @@ public static class ArticleBodyBuilder
             foreach (var notification in steps[index].Notifications ?? [])
             {
                 rows.Add(
-                    $"| {index + 1} | {ChannelLabel(notification.Channel)} | {MessageCell(notification)} | {EscapeCell(notification.RecipientRole)} |");
+                    $"| {index + 1} | {ChannelVocabulary.Label(notification.Channel)} | {MessageCell(notification)} | {EscapeCell(notification.RecipientRole)} |");
             }
         }
 
-        return rows.Count == 2 ? null : $"{NotificationsIntro}\n\n{string.Join("\n", rows)}";
+        return $"{NotificationsIntro}\n\n{string.Join("\n", rows)}";
     }
-
-    private static string ChannelLabel(string channel) =>
-        channel switch
-        {
-            "email" => "Email",
-            "sms" => "Text message",
-            "slack" => "Slack",
-            _ => channel,
-        };
 
     private static string MessageCell(StepNotification notification) =>
         notification.Channel switch
         {
-            "email" => EscapeCell(Present(notification.Subject) ?? Present(notification.TemplateId) ?? "Email"),
-            "sms" => "Text message",
-            "slack" => "Slack message",
+            ChannelVocabulary.Email =>
+                EscapeCell(Present(notification.Subject) ?? Present(notification.TemplateId) ?? "Email"),
+            ChannelVocabulary.Sms => "Text message",
+            ChannelVocabulary.Slack => "Slack message",
             _ => EscapeCell(notification.Channel),
         };
 
@@ -264,7 +266,7 @@ public static class ArticleBodyBuilder
         return Fence("clio-notification", node);
     }
 
-    private static string StandardsFence(string scope, IReadOnlyList<StandardCitation> citations)
+    private static string StandardsFence(string scope, IReadOnlyList<CitationJson> citations)
     {
         var list = new JsonArray();
         foreach (var citation in citations)
@@ -272,12 +274,7 @@ public static class ArticleBodyBuilder
             var entry = new JsonObject
             {
                 ["ref"] = citation.Reference,
-                ["claim"] = citation.Claim switch
-                {
-                    CitationClaim.Enables => "enables",
-                    CitationClaim.ProvidesEvidenceFor => "provides-evidence-for",
-                    _ => "supports",
-                },
+                ["claim"] = citation.Claim.Wire(),
             };
             if (Present(citation.Note) is { } note)
             {
@@ -301,31 +298,30 @@ public static class ArticleBodyBuilder
         return JsonValue.Create(seconds);
     }
 
-    private static string Fence(string language, JsonNode node)
-    {
-        var json = node.ToJsonString(new JsonSerializerOptions
-        {
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        });
-        return $"```{language}\n{json}\n```";
-    }
+    private static string Fence(string language, JsonNode node) =>
+        $"```{language}\n{node.ToJsonString(FenceSerializerOptions)}\n```";
 
     private static string EncodeUriComponent(string text)
     {
         var builder = new StringBuilder();
-        foreach (var character in text)
+        Span<byte> utf8 = stackalloc byte[4];
+        foreach (var rune in text.EnumerateRunes())
         {
-            if (char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.' or '!' or '~' or '*' or '\'' or '(' or ')')
+            var ascii = (char)rune.Value;
+            if (rune.IsAscii
+                && (char.IsAsciiLetterOrDigit(ascii) || ascii is '-' or '_' or '.' or '!' or '~' or '*' or '\'' or '(' or ')'))
             {
-                builder.Append(character);
+                builder.Append(ascii);
+                continue;
             }
-            else
+
+            // Encode the whole code point, as JS encodeURIComponent does: encoding
+            // UTF-16 halves one at a time would corrupt anything outside the BMP.
+            var written = rune.EncodeToUtf8(utf8);
+            for (var index = 0; index < written; index++)
             {
-                foreach (var unit in Encoding.UTF8.GetBytes([character]))
-                {
-                    builder.Append('%');
-                    builder.Append(unit.ToString("X2", CultureInfo.InvariantCulture));
-                }
+                builder.Append('%');
+                builder.Append(utf8[index].ToString("X2", CultureInfo.InvariantCulture));
             }
         }
 
@@ -348,7 +344,11 @@ public static class ArticleBodyBuilder
         return builder.ToString();
     }
 
-    private static string EscapeCell(string text) => text.Replace("|", "\\|", StringComparison.Ordinal);
+    private static string EscapeCell(string text) =>
+        text.Replace("\r\n", " ", StringComparison.Ordinal)
+            .Replace('\n', ' ')
+            .Replace('\r', ' ')
+            .Replace("|", "\\|", StringComparison.Ordinal);
 
     private static string Blockquote(string text) =>
         string.Join("\n", text.Split('\n').Select(line => $"> {line}"));

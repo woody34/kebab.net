@@ -33,7 +33,7 @@ public static class Roles
 
     public static Role? Named(string name)
     {
-        foreach (var role in new[] { Role.Reader, Role.Reviewer, Role.Admin })
+        foreach (var role in Enum.GetValues<Role>())
         {
             if (role.Label().Equals(name.Trim(), StringComparison.OrdinalIgnoreCase))
             {

@@ -9,26 +9,25 @@ public static class VersionHistory
     internal static List<Release> PublishedReleases(Article article)
     {
         var latest = new List<Release>();
-        var recorded = 0;
-        foreach (var entry in article.Audit())
+        var audit = article.Audit();
+        for (var recorded = 0; recorded < audit.Count; recorded++)
         {
+            var entry = audit[recorded];
             if (entry.Event != ArticleEventType.Published)
             {
-                recorded++;
                 continue;
             }
 
-            var known = latest.FindIndex(release => release.RevisionId == entry.RevisionId);
+            var release = new Release(entry.RevisionId, entry.CreatedAt, recorded);
+            var known = latest.FindIndex(candidate => candidate.RevisionId == entry.RevisionId);
             if (known >= 0)
             {
-                latest[known] = new Release(entry.RevisionId, entry.CreatedAt, recorded);
+                latest[known] = release;
             }
             else
             {
-                latest.Add(new Release(entry.RevisionId, entry.CreatedAt, recorded));
+                latest.Add(release);
             }
-
-            recorded++;
         }
 
         return latest

@@ -72,8 +72,26 @@ public sealed class GoldenTests
     }
 
     [Fact]
-    public void Golden_body_is_deterministic_across_builds() =>
-        Assert.Equal(Rendered("video-chapters"), Rendered("video-chapters"));
+    public void Golden_body_does_not_depend_on_asset_url_insertion_order()
+    {
+        var raw = File.ReadAllText(FixturePath("narrated-video", "json"));
+        var article = StepsValidator.Validate(JsonDocument.Parse(raw).RootElement.Clone());
+        var options = new BuildArticleOptions(VideoBasePath: "https://assets.example.test/video");
+        var forward = new Dictionary<string, string>
+        {
+            ["closing-the-loop.mp4"] = "https://signed.example.test/closing-the-loop.mp4",
+            ["closing-the-loop.vtt"] = "https://signed.example.test/closing-the-loop.vtt",
+        };
+        var reversed = new Dictionary<string, string>
+        {
+            ["closing-the-loop.vtt"] = "https://signed.example.test/closing-the-loop.vtt",
+            ["closing-the-loop.mp4"] = "https://signed.example.test/closing-the-loop.mp4",
+        };
+
+        Assert.Equal(
+            ArticleBodyBuilder.Build(article, forward, options),
+            ArticleBodyBuilder.Build(article, reversed, options));
+    }
 
     [Fact]
     public void Golden_body_never_renders_the_authored_version_or_review_date()

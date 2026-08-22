@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 
 namespace Kebab.Api.Tests;
 
@@ -26,14 +27,15 @@ public sealed class UnconfiguredTokenTests : IClassFixture<UnconfiguredWebFactor
     }
 }
 
+/// <summary>
+/// Hermetic host with both machine tokens blanked — even a developer .env with
+/// real tokens on disk must not reconfigure ingest or publish.
+/// </summary>
 public sealed class UnconfiguredWebFactory : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        Environment.SetEnvironmentVariable("KEBAB_INGEST_TOKEN", "");
-        Environment.SetEnvironmentVariable("KEBAB_PUBLISH_TOKEN", "");
-        Environment.SetEnvironmentVariable("KEBAB_AUTH", "static");
-        Environment.SetEnvironmentVariable("KEBAB_REPOSITORY", "memory");
         builder.UseEnvironment("Development");
+        KebabWebFactory.Harden(builder, KebabWebFactory.HermeticSettings(ingestToken: "", publishToken: ""));
     }
 }

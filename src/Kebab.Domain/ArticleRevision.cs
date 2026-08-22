@@ -1,52 +1,5 @@
 namespace Kebab.Domain;
 
-public enum NotificationChannel
-{
-    Email,
-    Sms,
-    Slack,
-}
-
-public static class NotificationChannels
-{
-    public static string Label(this NotificationChannel channel) =>
-        channel switch
-        {
-            NotificationChannel.Email => "Email",
-            NotificationChannel.Sms => "Text message",
-            NotificationChannel.Slack => "Slack",
-            _ => throw new ArgumentOutOfRangeException(nameof(channel), channel, null),
-        };
-
-    public static string Wire(this NotificationChannel channel) =>
-        channel switch
-        {
-            NotificationChannel.Email => "email",
-            NotificationChannel.Sms => "sms",
-            NotificationChannel.Slack => "slack",
-            _ => throw new ArgumentOutOfRangeException(nameof(channel), channel, null),
-        };
-}
-
-public enum StandardClaim
-{
-    Supports,
-    Enables,
-    ProvidesEvidenceFor,
-}
-
-public static class StandardClaims
-{
-    public static string Wire(this StandardClaim claim) =>
-        claim switch
-        {
-            StandardClaim.Supports => "supports",
-            StandardClaim.Enables => "enables",
-            StandardClaim.ProvidesEvidenceFor => "provides-evidence-for",
-            _ => throw new ArgumentOutOfRangeException(nameof(claim), claim, null),
-        };
-}
-
 public sealed record RevisionNotification(
     uint StepIndex,
     NotificationChannel Channel,

@@ -65,7 +65,7 @@ public sealed class IngestService(
             return Result<IngestOutcome, IngestError>.Err(MapPort(unresolved.Error!));
         }
 
-        var at = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
+        var at = Clock.Now();
         var existing = await articles.FindBySlug(request.Steps.Slug);
         if (!existing.IsOk)
         {
@@ -89,7 +89,7 @@ public sealed class IngestService(
             return Result<IngestOutcome, IngestError>.Ok(Settled(existing, replayed, unresolved, deduped: true));
         }
 
-        var open = await reviews.FindOpenByArticle(existing.Id, existing);
+        var open = await reviews.FindOpenByArticle(existing);
         if (!open.IsOk)
         {
             return Result<IngestOutcome, IngestError>.Err(MapPort(open.Error!));
@@ -107,7 +107,7 @@ public sealed class IngestService(
         }
 
         var revisionId = Guid.NewGuid().ToString();
-        var composed = await ComposeRevision(request, revisionId, hashes, at);
+        var composed = await ComposeRevision(request, revisionId, at);
         if (!composed.IsOk)
         {
             return Result<IngestOutcome, IngestError>.Err(composed.Error!);
@@ -163,7 +163,7 @@ public sealed class IngestService(
 
         var article = created.Value!;
         var revisionId = Guid.NewGuid().ToString();
-        var composed = await ComposeRevision(request, revisionId, hashes, at);
+        var composed = await ComposeRevision(request, revisionId, at);
         if (!composed.IsOk)
         {
             return Result<IngestOutcome, IngestError>.Err(composed.Error!);
@@ -194,10 +194,8 @@ public sealed class IngestService(
     private async Task<Result<NewRevision, IngestError>> ComposeRevision(
         IngestRequest request,
         string revisionId,
-        IReadOnlyDictionary<string, string> hashes,
         string at)
     {
-        _ = hashes;
         var urls = new Dictionary<string, string>(StringComparer.Ordinal);
         var keys = new List<string>();
         foreach (var filename in ReferencedMedia(request.Steps))
@@ -208,7 +206,7 @@ public sealed class IngestService(
             }
 
             var key = $"{request.Steps.Slug}/{revisionId}/{filename}";
-            var stored = await assets.Put(key, bytes, ContentTypeFor(filename));
+            var stored = await assets.Put(key, bytes);
             if (!stored.IsOk)
             {
                 return Result<NewRevision, IngestError>.Err(MapPort(stored.Error!));
@@ -239,11 +237,6 @@ public sealed class IngestService(
         IReadOnlyDictionary<string, string> hashes)
     {
         var incoming = IncomingFingerprint(request, hashes);
-        if (incoming is null)
-        {
-            return Result<ArticleRevision?, IngestError>.Ok(null);
-        }
-
         var head = openReview is null ? null : article.Revision(openReview.HeadRevisionId);
         foreach (var candidate in new[] { head, article.PublishedRevision() }.OfType<ArticleRevision>())
         {
@@ -262,6 +255,12 @@ public sealed class IngestService(
         return Result<ArticleRevision?, IngestError>.Ok(null);
     }
 
+    /// <summary>
+    /// Fingerprints unconditionally — a revision without media still has a
+    /// meaningful body/tags/notifications identity, so a screenshot-less
+    /// re-ingest can settle as no-change. Only a lost asset (bytes gone from
+    /// the store) makes a fingerprint impossible.
+    /// </summary>
     private async Task<Result<string?, IngestError>> StoredFingerprint(ArticleRevision revision)
     {
         var body = revision.Body;
@@ -281,12 +280,7 @@ public sealed class IngestService(
 
             var hash = DigestOf(bytes.Value);
             body = body.Replace(assets.UrlFor(key), hash, StringComparison.Ordinal);
-            media[FilenameOf(key)] = hash;
-        }
-
-        if (media.Count == 0)
-        {
-            return Result<string?, IngestError>.Ok(null);
+            media[AssetFiles.BasenameOf(key)] = hash;
         }
 
         return Result<string?, IngestError>.Ok(Fingerprint(
@@ -298,7 +292,7 @@ public sealed class IngestService(
             revision.RelatedSlugs));
     }
 
-    private static string? IncomingFingerprint(
+    private static string IncomingFingerprint(
         IngestRequest request,
         IReadOnlyDictionary<string, string> hashes)
     {
@@ -306,18 +300,16 @@ public sealed class IngestService(
         var media = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var filename in ReferencedMedia(request.Steps))
         {
+            // A referenced medium without supplied bytes (bare JSON ingest)
+            // simply contributes nothing — mirroring the stored side, which
+            // never persisted an asset for it either.
             if (!hashes.TryGetValue(filename, out var hash))
             {
-                return null;
+                continue;
             }
 
             digestUrls[filename] = hash;
             media[filename] = hash;
-        }
-
-        if (media.Count == 0)
-        {
-            return null;
         }
 
         return Fingerprint(
@@ -356,17 +348,14 @@ public sealed class IngestService(
         var review = openReview;
         if (review is null)
         {
-            review = new Review
-            {
-                Id = Guid.NewGuid().ToString(),
-                ArticleId = article.Id,
-                Slug = article.Slug,
-                BaseRevisionId = article.PublishedRevisionId,
-                HeadRevisionId = revisionId,
-                CommitRevisionIds = [revisionId],
-                CreatedAt = at,
-                CreatedBy = Pipeline.Uid,
-            };
+            review = Review.Open(
+                Guid.NewGuid().ToString(),
+                article.Id,
+                article.Slug,
+                article.PublishedRevisionId,
+                revisionId,
+                at,
+                Pipeline.Uid);
         }
         else
         {
@@ -455,12 +444,7 @@ public sealed class IngestService(
             {
                 notes.Add(new RevisionNotification(
                     (uint)(index + 1),
-                    note.Channel switch
-                    {
-                        "sms" => NotificationChannel.Sms,
-                        "slack" => NotificationChannel.Slack,
-                        _ => NotificationChannel.Email,
-                    },
+                    ChannelFor(note.Channel),
                     note.TemplateId,
                     note.Subject,
                     note.RecipientRole,
@@ -497,6 +481,16 @@ public sealed class IngestService(
         return citations;
     }
 
+    /// <summary>
+    /// Resolves a steps.json channel string against the domain wire vocabulary
+    /// (NotificationChannels.Wire) instead of re-hardcoding the strings here.
+    /// The validator has already refused unknown channels; Email is the
+    /// contract's default.
+    /// </summary>
+    private static NotificationChannel ChannelFor(string wire) =>
+        Enum.GetValues<NotificationChannel>()
+            .FirstOrDefault(channel => channel.Wire() == wire, NotificationChannel.Email);
+
     private static StandardClaim MapClaim(CitationClaim claim) =>
         claim switch
         {
@@ -515,26 +509,6 @@ public sealed class IngestService(
         var hash = SHA256.HashData(bytes);
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
-
-    private static string FilenameOf(string key)
-    {
-        var slash = key.LastIndexOf('/');
-        return slash < 0 ? key : key[(slash + 1)..];
-    }
-
-    private static string ContentTypeFor(string filename) =>
-        Path.GetExtension(filename).ToLowerInvariant() switch
-        {
-            ".png" => "image/png",
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".webp" => "image/webp",
-            ".gif" => "image/gif",
-            ".mp4" => "video/mp4",
-            ".webm" => "video/webm",
-            ".vtt" => "text/vtt",
-            ".json" => "application/json",
-            _ => "application/octet-stream",
-        };
 
     private async Task AnnounceIngest(
         Article article,
