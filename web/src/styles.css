@@ -82,6 +82,12 @@ button.ghost {
   color: var(--kb-ink);
 }
 
+.hero button.ghost {
+  margin-top: 0.75rem;
+  color: var(--kb-chrome-ink);
+  border-color: var(--kb-chrome-ink);
+}
+
 .layout {
   display: grid;
   grid-template-columns: 16rem 1fr;

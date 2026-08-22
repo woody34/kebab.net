@@ -44,8 +44,9 @@ interface ArticleSummary {
             <ul>
               @for (group of groups(); track group.category) {
                 <li>
-                  <strong>{{ group.category }}</strong>
-                  <span>{{ group.articles.length }}</span>
+                  <strong
+                    >{{ group.category }} ({{ group.articles.length }})</strong
+                  >
                   <ul>
                     @for (article of group.articles; track article.slug) {
                       <li>
