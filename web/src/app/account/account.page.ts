@@ -1,32 +1,25 @@
-import { CommonModule } from "@angular/common";
-import { Component, inject, signal } from "@angular/core";
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from "@angular/core";
+import { RouterLink } from "@angular/router";
+import { ApiService, describeError } from "../api";
+import { safeUrl } from "../markdown/safe-markdown";
+import { AvatarComponent } from "../shared/avatar.component";
+import { AdminTriageComponent } from "./admin-triage.component";
 import { SessionStore } from "../session";
 import { TenantStore } from "../tenant";
 
 interface InboxItem {
   id: string;
-  kind: string;
   title: string;
   body: string;
   href?: string | null;
   readAt?: string | null;
-}
-
-interface FeedbackItem {
-  id: string;
-  articleSlug: string;
-  body: string;
-  createdAt: string;
-  redactedAt?: string | null;
-  resolvedAt?: string | null;
-}
-
-interface ArticleRequest {
-  id: string;
-  title: string;
-  reason: string;
-  status: string;
-  redactedAt?: string | null;
 }
 
 interface Profile {
@@ -40,159 +33,137 @@ interface Profile {
 
 @Component({
   selector: "kb-account",
-  standalone: true,
-  imports: [CommonModule],
+  imports: [RouterLink, AvatarComponent, AdminTriageComponent],
   template: `
     <section class="page">
       <h1>Account</h1>
-      <p class="lede">{{ session.displayName() }} · {{ session.role() }}</p>
+      @if (session.identity()) {
+        <p class="lede">{{ session.displayName() }} · {{ session.role() }}</p>
+      }
+
+      @if (error()) {
+        <p class="error">
+          {{ error() }}
+          <button type="button" class="ghost" (click)="error.set(null)">
+            Dismiss
+          </button>
+        </p>
+      }
+
+      <section class="card">
+        <h2>Session</h2>
+        @if (session.identity(); as identity) {
+          <p class="lede">
+            Signed in as {{ session.displayName() }} ·
+            {{ identity.roles.join(", ") }}
+          </p>
+          <button type="button" class="ghost" (click)="session.signOut()">
+            Sign out
+          </button>
+        } @else {
+          <p class="lede">Signed out. Paste a session token to sign in.</p>
+        }
+        <form (submit)="useToken($event)">
+          <label>Session token <input name="token" /></label>
+          <button type="submit">Use token</button>
+        </form>
+      </section>
 
       <section class="card">
         <h2>Theme</h2>
         <div class="row">
-          <button type="button" (click)="tenant.setTheme('system')">
+          <button type="button" (click)="tenant.choose('system')">
             System
           </button>
-          <button
-            type="button"
-            class="ghost"
-            (click)="tenant.setTheme('light')"
-          >
+          <button type="button" class="ghost" (click)="tenant.choose('light')">
             Light
           </button>
-          <button type="button" class="ghost" (click)="tenant.setTheme('dark')">
+          <button type="button" class="ghost" (click)="tenant.choose('dark')">
             Dark
           </button>
         </div>
       </section>
 
-      <section class="card">
-        <h2>Profile</h2>
-        <form (submit)="saveProfile($event)">
-          <label
-            >Display name
-            <input
-              name="displayName"
-              [value]="profile()?.displayName ?? session.displayName()"
-          /></label>
-          <label
-            >Title <input name="title" [value]="profile()?.title ?? ''"
-          /></label>
-          <label
-            >Credentials
-            <input name="credentials" [value]="profile()?.credentials ?? ''"
-          /></label>
-          <label
-            >Bio <textarea name="bio">{{ profile()?.bio ?? "" }}</textarea>
-          </label>
-          <label>
-            Photo
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              (change)="uploadPhoto($event)"
-            />
-          </label>
-          @if (profile()?.photoUrl) {
-            <p class="lede">
-              <span
-                class="avatar"
-                [style.background-image]="'url(' + profile()!.photoUrl + ')'"
-              ></span>
-              Current photo
-            </p>
-          }
-          <label>
-            <input
-              type="checkbox"
-              name="displayConsent"
-              [checked]="profile()?.displayConsent === true"
-            />
-            Show my identity on bylines
-          </label>
-          <button type="submit">Save</button>
-        </form>
-      </section>
-
-      <section class="card">
-        <h2>Inbox</h2>
-        @for (item of inbox(); track item.id) {
-          <article class="row">
-            <div>
-              <strong>{{ item.title }}</strong>
-              <p>{{ item.body }}</p>
-            </div>
-            @if (!item.readAt) {
-              <button type="button" class="ghost" (click)="markRead(item.id)">
-                Mark read
-              </button>
-            }
-          </article>
-        }
-      </section>
-
-      @if (session.mayAdmin()) {
+      @if (session.identity()) {
         <section class="card">
-          <h2>Feedback triage</h2>
-          @for (item of feedback(); track item.id) {
+          <h2>Profile</h2>
+          <form (submit)="saveProfile($event)">
+            <label
+              >Display name
+              <input
+                name="displayName"
+                [value]="profile()?.displayName ?? session.displayName()"
+            /></label>
+            <label
+              >Title <input name="title" [value]="profile()?.title ?? ''"
+            /></label>
+            <label
+              >Credentials
+              <input name="credentials" [value]="profile()?.credentials ?? ''"
+            /></label>
+            <label
+              >Bio <textarea name="bio">{{ profile()?.bio ?? "" }}</textarea>
+            </label>
+            <label>
+              Photo
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                (change)="uploadPhoto($event)"
+              />
+            </label>
+            @if (profile()?.photoUrl) {
+              <p class="lede">
+                <kb-avatar [photoUrl]="profile()!.photoUrl" />
+                Current photo
+              </p>
+            }
+            <label>
+              <input
+                type="checkbox"
+                name="displayConsent"
+                [checked]="profile()?.displayConsent === true"
+              />
+              Show my identity on bylines
+            </label>
+            <button type="submit">Save</button>
+          </form>
+        </section>
+
+        <section class="card">
+          <h2>Inbox</h2>
+          @for (item of inbox(); track item.id) {
             <article class="row">
               <div>
-                <strong>{{ item.articleSlug }}</strong>
+                <strong>
+                  @if (inboxRoute(item); as link) {
+                    <a [routerLink]="link">{{ item.title }}</a>
+                  } @else {
+                    @if (inboxHref(item); as link) {
+                      <a [href]="link">{{ item.title }}</a>
+                    } @else {
+                      {{ item.title }}
+                    }
+                  }
+                </strong>
                 <p>{{ item.body }}</p>
               </div>
-              @if (!item.redactedAt && !item.resolvedAt) {
-                <button
-                  type="button"
-                  class="ghost"
-                  (click)="resolveFeedback(item.id)"
-                >
-                  Resolve
-                </button>
-                <button type="button" class="ghost" (click)="redact(item.id)">
-                  Redact
+              @if (!item.readAt) {
+                <button type="button" class="ghost" (click)="markRead(item.id)">
+                  Mark read
                 </button>
               }
             </article>
           }
         </section>
-        <section class="card">
-          <h2>Article requests</h2>
-          @for (item of requests(); track item.id) {
-            <article class="row">
-              <div>
-                <strong>{{ item.title }}</strong>
-                <p>{{ item.reason }} — {{ item.status }}</p>
-              </div>
-              @if (!item.redactedAt) {
-                @if (item.status === "queued") {
-                  <button
-                    type="button"
-                    class="ghost"
-                    (click)="resolveRequest(item.id, 'in_progress')"
-                  >
-                    Start
-                  </button>
-                }
-                @if (item.status !== "fulfilled") {
-                  <button
-                    type="button"
-                    class="ghost"
-                    (click)="resolveRequest(item.id, 'fulfilled')"
-                  >
-                    Fulfil
-                  </button>
-                }
-                <button
-                  type="button"
-                  class="ghost"
-                  (click)="redactRequest(item.id)"
-                >
-                  Redact
-                </button>
-              }
-            </article>
-          }
-        </section>
+      } @else if (session.checked()) {
+        <p class="lede">
+          Paste a session token above to manage your profile and inbox.
+        </p>
+      }
+
+      @if (session.mayAdmin()) {
+        <kb-admin-triage (errored)="error.set($event)" />
       }
     </section>
   `,
@@ -200,31 +171,65 @@ interface Profile {
 export class AccountPage {
   readonly session = inject(SessionStore);
   readonly tenant = inject(TenantStore);
+  private readonly api = inject(ApiService);
   readonly profile = signal<Profile | null>(null);
   readonly inbox = signal<InboxItem[]>([]);
-  readonly feedback = signal<FeedbackItem[]>([]);
-  readonly requests = signal<ArticleRequest[]>([]);
+  readonly error = signal<string | null>(null);
+
+  private readonly uid = computed(() => this.session.identity()?.uid ?? null);
 
   constructor() {
-    void this.load();
+    effect(() => {
+      const uid = this.uid();
+      untracked(() => {
+        if (uid) {
+          void this.loadPersonal();
+        } else {
+          this.profile.set(null);
+          this.inbox.set([]);
+        }
+      });
+    });
+  }
+
+  useToken(event: Event): void {
+    event.preventDefault();
+    const form = event.target as HTMLFormElement;
+    const token = String(new FormData(form).get("token") ?? "").trim();
+    if (!token) return;
+    this.session.use(token);
+    form.reset();
+  }
+
+  inboxRoute(item: InboxItem): string | null {
+    return item.href?.startsWith("/") && !item.href.startsWith("//")
+      ? item.href
+      : null;
+  }
+
+  inboxHref(item: InboxItem): string | null {
+    if (!item.href || item.href.startsWith("/")) return null;
+    return safeUrl(item.href);
   }
 
   async saveProfile(event: Event): Promise<void> {
     event.preventDefault();
     const form = new FormData(event.target as HTMLFormElement);
-    await fetch("/api/me/profile", {
-      method: "PUT",
-      headers: this.session.headers(),
-      body: JSON.stringify({
-        displayName: String(form.get("displayName") ?? ""),
-        title: String(form.get("title") ?? "") || null,
-        credentials: String(form.get("credentials") ?? "") || null,
-        bio: String(form.get("bio") ?? "") || null,
-        displayConsent: form.get("displayConsent") === "on",
-      }),
-    });
+    try {
+      this.profile.set(
+        await this.api.put<Profile>("/api/me/profile", {
+          displayName: String(form.get("displayName") ?? ""),
+          title: String(form.get("title") ?? "") || null,
+          credentials: String(form.get("credentials") ?? "") || null,
+          bio: String(form.get("bio") ?? "") || null,
+          displayConsent: form.get("displayConsent") === "on",
+        }),
+      );
+    } catch (cause) {
+      this.error.set(describeError(cause));
+      return;
+    }
     await this.session.refresh();
-    await this.load();
   }
 
   async uploadPhoto(event: Event): Promise<void> {
@@ -233,76 +238,34 @@ export class AccountPage {
     if (!file) return;
     const body = new FormData();
     body.append("photo", file);
-    await fetch("/api/me/profile/photo", {
-      method: "POST",
-      headers: this.session.authorizationHeader(),
-      body,
-    });
-    await this.load();
+    try {
+      this.profile.set(
+        await this.api.post<Profile>("/api/me/profile/photo", body),
+      );
+    } catch (cause) {
+      this.error.set(describeError(cause));
+    }
   }
 
   async markRead(id: string): Promise<void> {
-    await fetch(`/api/me/inbox/${id}/read`, {
-      method: "POST",
-      headers: this.session.headers(),
-    });
-    await this.load();
+    try {
+      const updated = await this.api.post<InboxItem>(
+        `/api/me/inbox/${id}/read`,
+      );
+      this.inbox.update((items) =>
+        items.map((item) => (item.id === id ? updated : item)),
+      );
+    } catch (cause) {
+      this.error.set(describeError(cause));
+    }
   }
 
-  async redact(id: string): Promise<void> {
-    await fetch(`/api/admin/feedback/${id}/redact`, {
-      method: "POST",
-      headers: this.session.headers(),
-    });
-    await this.load();
-  }
-
-  async resolveFeedback(id: string): Promise<void> {
-    await fetch(`/api/admin/feedback/${id}/resolve`, {
-      method: "POST",
-      headers: this.session.headers(),
-    });
-    await this.load();
-  }
-
-  async resolveRequest(
-    id: string,
-    status: "in_progress" | "fulfilled",
-  ): Promise<void> {
-    await fetch(`/api/admin/article-requests/${id}/resolve`, {
-      method: "POST",
-      headers: this.session.headers(),
-      body: JSON.stringify({ status }),
-    });
-    await this.load();
-  }
-
-  async redactRequest(id: string): Promise<void> {
-    await fetch(`/api/admin/article-requests/${id}/redact`, {
-      method: "POST",
-      headers: this.session.headers(),
-    });
-    await this.load();
-  }
-
-  private async load(): Promise<void> {
-    const profile = await fetch("/api/me/profile", {
-      headers: this.session.headers(),
-    });
-    if (profile.ok) this.profile.set(await profile.json());
-    const inbox = await fetch("/api/me/inbox", {
-      headers: this.session.headers(),
-    });
-    if (inbox.ok) this.inbox.set(await inbox.json());
-    if (this.session.mayAdmin()) {
-      const feedback = await fetch("/api/admin/feedback", {
-        headers: this.session.headers(),
-      });
-      if (feedback.ok) this.feedback.set(await feedback.json());
-      const requests = await fetch("/api/admin/article-requests", {
-        headers: this.session.headers(),
-      });
-      if (requests.ok) this.requests.set(await requests.json());
+  private async loadPersonal(): Promise<void> {
+    try {
+      this.profile.set(await this.api.get<Profile>("/api/me/profile"));
+      this.inbox.set(await this.api.get<InboxItem[]>("/api/me/inbox"));
+    } catch (cause) {
+      this.error.set(describeError(cause));
     }
   }
 }

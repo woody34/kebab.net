@@ -1,4 +1,4 @@
-import { Injectable, signal } from "@angular/core";
+import { DestroyRef, Injectable, effect, inject, signal } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
 
 export interface ThemeTokens {
@@ -37,72 +37,64 @@ export interface TenantConfig {
   theme: { light: ThemeTokens; dark: ThemeTokens };
 }
 
+export type ThemeMode = "light" | "dark" | "system";
+
+const MODE_KEY = "kebab.theme";
+
 @Injectable({ providedIn: "root" })
 export class TenantStore {
+  private readonly http = inject(HttpClient);
+
   readonly config = signal<TenantConfig | null>(null);
-  readonly mode = signal<"light" | "dark" | "system">("system");
+  readonly mode = signal<ThemeMode>(storedMode());
+  private readonly prefersDark = signal(
+    window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
 
-  constructor(private readonly http: HttpClient) {
-    this.http.get<TenantConfig>("/config.json").subscribe((config) => {
-      this.config.set(config);
-      this.apply();
+  constructor() {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (event: MediaQueryListEvent) =>
+      this.prefersDark.set(event.matches);
+    media.addEventListener("change", onChange);
+    inject(DestroyRef).onDestroy(() =>
+      media.removeEventListener("change", onChange),
+    );
+
+    this.http.get<TenantConfig>("/config.json").subscribe({
+      next: (config) => this.config.set(config),
+      // The stylesheet ships fallback tokens; a missing config keeps them.
+      error: () => undefined,
     });
-    window
-      .matchMedia("(prefers-color-scheme: dark)")
-      .addEventListener("change", () => this.apply());
+
+    effect(() => {
+      const config = this.config();
+      if (!config) {
+        return;
+      }
+      const dark =
+        this.mode() === "dark" ||
+        (this.mode() === "system" && this.prefersDark());
+      const palette = dark ? config.theme.dark : config.theme.light;
+      const root = document.documentElement;
+      for (const [token, value] of Object.entries(palette)) {
+        if (typeof value === "string") {
+          root.style.setProperty(cssVariable(token), value);
+        }
+      }
+    });
   }
 
-  choose(mode: "light" | "dark" | "system"): void {
+  choose(mode: ThemeMode): void {
+    localStorage.setItem(MODE_KEY, mode);
     this.mode.set(mode);
-    this.apply();
   }
+}
 
-  setTheme(mode: "light" | "dark" | "system"): void {
-    this.choose(mode);
-  }
+function storedMode(): ThemeMode {
+  const stored = localStorage.getItem(MODE_KEY);
+  return stored === "light" || stored === "dark" ? stored : "system";
+}
 
-  private apply(): void {
-    const config = this.config();
-    if (!config) {
-      return;
-    }
-    const prefersDark = window.matchMedia(
-      "(prefers-color-scheme: dark)",
-    ).matches;
-    const palette =
-      this.mode() === "dark" || (this.mode() === "system" && prefersDark)
-        ? config.theme.dark
-        : config.theme.light;
-    const root = document.documentElement;
-    const entries: [string, string][] = [
-      ["--kb-bg", palette.bg],
-      ["--kb-card", palette.card],
-      ["--kb-line", palette.line],
-      ["--kb-line-soft", palette.lineSoft],
-      ["--kb-line-strong", palette.lineStrong],
-      ["--kb-ink", palette.ink],
-      ["--kb-body", palette.body],
-      ["--kb-ink2", palette.ink2],
-      ["--kb-muted", palette.muted],
-      ["--kb-accent", palette.accent],
-      ["--kb-accent-ink", palette.accentInk],
-      ["--kb-accent-hover", palette.accentHover],
-      ["--kb-link", palette.link],
-      ["--kb-tint", palette.tint],
-      ["--kb-hover", palette.hover],
-      ["--kb-stripe-a", palette.stripeA],
-      ["--kb-stripe-b", palette.stripeB],
-      ["--kb-stripe-c", palette.stripeC],
-      ["--kb-stripe-d", palette.stripeD],
-      ["--kb-chip-review-ink", palette.chipReviewInk],
-      ["--kb-amber", palette.amber],
-      ["--kb-magenta", palette.magenta],
-      ["--kb-overlay", palette.overlay],
-      ["--kb-chrome", palette.chrome],
-      ["--kb-chrome-ink", palette.chromeInk],
-    ];
-    for (const [name, value] of entries) {
-      root.style.setProperty(name, value);
-    }
-  }
+function cssVariable(token: string): string {
+  return `--kb-${token.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
 }

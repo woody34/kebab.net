@@ -1,11 +1,22 @@
-import { CommonModule } from "@angular/common";
-import { Component, computed, inject, signal } from "@angular/core";
-import { ActivatedRoute, RouterLink } from "@angular/router";
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from "@angular/core";
+import { RouterLink } from "@angular/router";
+import { ApiService, describeError } from "../api";
 import { ArticleBodyComponent } from "../markdown/article-body.component";
+import { VersionEntry } from "../models";
+import { AvatarComponent } from "../shared/avatar.component";
+import { VersionHistoryComponent } from "../shared/version-history.component";
 import { SessionStore } from "../session";
 
 interface ReviewDetail {
-  article: { id: string; slug: string; title: string; category: string };
+  article: { slug: string; title: string };
   publishedBody?: string | null;
   proposedBody?: string | null;
   review?: {
@@ -16,12 +27,9 @@ interface ReviewDetail {
       kind: string;
       actor: string;
       actorName?: string | null;
-      comment?: string | null;
       createdAt: string;
     }[];
     merge: {
-      approvals: string[];
-      changesRequested: string[];
       approvalsRemaining: number;
       unmetReasons: string[];
       overrideRequired: boolean;
@@ -33,23 +41,36 @@ interface ReviewDetail {
     createdByName?: string | null;
     overrideReasons: string[];
   }[];
-  versions: {
-    version?: string | null;
-    publishedAt: string;
-    current: boolean;
-  }[];
+  versions: VersionEntry[];
 }
 
 @Component({
   selector: "kb-review-detail",
-  standalone: true,
-  imports: [CommonModule, RouterLink, ArticleBodyComponent],
+  imports: [
+    RouterLink,
+    ArticleBodyComponent,
+    AvatarComponent,
+    VersionHistoryComponent,
+  ],
   template: `
     <section class="page">
       <p><a routerLink="/reviews">← Review queue</a></p>
-      @if (error()) {
-        <p class="error">{{ error() }}</p>
+      @if (session.signedOut()) {
+        <p class="lede">
+          Paste a session token under
+          <a routerLink="/account">Account → Session</a>.
+        </p>
+      } @else if (loadError()) {
+        <p class="error">{{ loadError() }}</p>
       } @else if (detail()) {
+        @if (actionError()) {
+          <p class="error">
+            {{ actionError() }}
+            <button type="button" class="ghost" (click)="actionError.set(null)">
+              Dismiss
+            </button>
+          </p>
+        }
         <header class="page-head">
           <div>
             <h1>{{ detail()!.article.title }}</h1>
@@ -59,67 +80,69 @@ interface ReviewDetail {
             </p>
           </div>
           <div class="row">
-            <button type="button" (click)="verdict('Approve')">Approve</button>
-            <button
-              type="button"
-              class="ghost"
-              (click)="verdict('RequestChanges')"
-            >
-              Request changes
-            </button>
-            <button type="button" class="ghost" (click)="drive('reject')">
-              Deny
-            </button>
-            @if (session.mayAdmin()) {
-              <button type="button" (click)="drive('publish')">
-                {{
-                  detail()!.review?.merge?.overrideRequired
-                    ? "Publish anyway"
-                    : "Publish"
-                }}
+            @if (detail()!.review; as review) {
+              <button type="button" (click)="verdict('Approve')">
+                Approve
               </button>
+              <button
+                type="button"
+                class="ghost"
+                (click)="verdict('RequestChanges')"
+              >
+                Request changes
+              </button>
+              <button type="button" class="ghost" (click)="drive('reject')">
+                Deny
+              </button>
+              @if (session.mayAdmin()) {
+                <button type="button" (click)="drive('publish')">
+                  {{
+                    review.merge.overrideRequired ? "Publish anyway" : "Publish"
+                  }}
+                </button>
+              }
+            }
+            @if (session.mayAdmin()) {
               <button type="button" class="ghost" (click)="drive('archive')">
                 Archive
               </button>
             }
           </div>
         </header>
-        @if (detail()!.review?.merge; as merge) {
+        @if (detail()!.review; as review) {
           <p>
-            {{ merge.approvalsRemaining }} approval(s) remaining
-            @if (merge.overrideRequired) {
+            {{ review.merge.approvalsRemaining }} approval(s) remaining
+            @if (review.merge.overrideRequired) {
               · merge gate blocked
             }
           </p>
-          @if (merge.unmetReasons.length) {
+          @if (review.merge.unmetReasons.length) {
             <ul>
-              @for (reason of merge.unmetReasons; track reason) {
+              @for (reason of review.merge.unmetReasons; track reason) {
                 <li>{{ reason }}</li>
               }
             </ul>
           }
-        }
-        <label>
-          Assignees
-          <input [value]="assigneeDraft()" (input)="onAssignees($event)" />
-        </label>
-        <button type="button" class="ghost" (click)="saveAssignees()">
-          Save assignees
-        </button>
-        @if (detail()!.review?.verdicts?.length) {
-          <div class="chips">
-            @for (
-              cast of detail()!.review!.verdicts;
-              track cast.actor + cast.createdAt
-            ) {
-              <span class="chip">
-                <span class="avatar tiny">{{
-                  initials(cast.actorName || cast.actor)
-                }}</span>
-                {{ cast.actorName || cast.actor }} · {{ cast.kind }}
-              </span>
-            }
-          </div>
+          <label>
+            Assignees
+            <input [value]="assigneeDraft()" (input)="onAssignees($event)" />
+          </label>
+          <button type="button" class="ghost" (click)="saveAssignees()">
+            Save assignees
+          </button>
+          @if (review.verdicts.length) {
+            <div class="chips">
+              @for (
+                cast of review.verdicts;
+                track cast.actor + cast.createdAt
+              ) {
+                <span class="chip">
+                  <kb-avatar tiny [name]="cast.actorName || cast.actor" />
+                  {{ cast.actorName || cast.actor }} · {{ cast.kind }}
+                </span>
+              }
+            </div>
+          }
         }
         <label>
           <input
@@ -147,19 +170,10 @@ interface ReviewDetail {
             }
           </section>
         </div>
-        @if (detail()!.versions.length) {
-          <section class="card">
-            <h2>Version list</h2>
-            <ul>
-              @for (version of detail()!.versions; track version.publishedAt) {
-                <li>
-                  {{ version.version || "unversioned" }} ·
-                  {{ version.publishedAt }}
-                </li>
-              }
-            </ul>
-          </section>
-        }
+        <kb-version-history
+          title="Version list"
+          [versions]="detail()!.versions"
+        />
         <section class="card">
           <h2>Audit timeline</h2>
           <ul>
@@ -196,22 +210,31 @@ interface ReviewDetail {
   ],
 })
 export class ReviewDetailPage {
-  private readonly route = inject(ActivatedRoute);
+  readonly articleId = input.required<string>();
+
+  private readonly api = inject(ApiService);
   readonly session = inject(SessionStore);
   readonly detail = signal<ReviewDetail | null>(null);
-  readonly error = signal<string | null>(null);
+  readonly loadError = signal<string | null>(null);
+  readonly actionError = signal<string | null>(null);
   readonly changedOnly = signal(false);
   readonly assigneeDraft = signal("");
 
-  readonly proposedView = computed(() =>
-    this.visible(this.detail()?.proposedBody ?? null),
-  );
-  readonly publishedView = computed(() =>
-    this.visible(this.detail()?.publishedBody ?? null),
-  );
+  readonly proposedView = computed(() => this.visible("proposed"));
+  readonly publishedView = computed(() => this.visible("published"));
 
   constructor() {
-    void this.load();
+    effect(() => {
+      const articleId = this.articleId();
+      untracked(() => {
+        this.detail.set(null);
+        this.loadError.set(null);
+        this.actionError.set(null);
+        this.changedOnly.set(false);
+        this.assigneeDraft.set("");
+        void this.load(articleId);
+      });
+    });
   }
 
   onChangedOnly(event: Event): void {
@@ -223,91 +246,79 @@ export class ReviewDetailPage {
   }
 
   async saveAssignees(): Promise<void> {
-    const articleId = this.route.snapshot.paramMap.get("articleId");
     const uids = this.assigneeDraft()
       .split(",")
       .map((uid) => uid.trim())
       .filter(Boolean);
-    const response = await fetch(`/api/reviews/${articleId}/assignees`, {
-      method: "PUT",
-      headers: this.session.headers(),
-      body: JSON.stringify({ uids }),
-    });
-    if (!response.ok) {
-      this.error.set("Could not update assignees.");
+    try {
+      await this.api.put(`/api/reviews/${this.articleId()}/assignees`, {
+        uids,
+      });
+    } catch (cause) {
+      this.actionError.set(describeError(cause));
       return;
     }
-    await this.load();
-  }
-
-  initials(name: string): string {
-    const parts = name.trim().split(/\s+/);
-    if (!parts[0]) return "?";
-    return parts.length === 1
-      ? parts[0][0]!.toUpperCase()
-      : (parts[0][0]! + parts[parts.length - 1]![0]!).toUpperCase();
+    await this.load(this.articleId());
   }
 
   async verdict(kind: "Approve" | "RequestChanges"): Promise<void> {
-    const articleId = this.route.snapshot.paramMap.get("articleId");
-    const response = await fetch(`/api/reviews/${articleId}/verdicts`, {
-      method: "POST",
-      headers: this.session.headers(),
-      body: JSON.stringify({ kind }),
-    });
-    if (!response.ok) {
-      this.error.set("That verdict was rejected.");
+    try {
+      await this.api.post(`/api/reviews/${this.articleId()}/verdicts`, {
+        kind,
+      });
+    } catch (cause) {
+      this.actionError.set(describeError(cause));
       return;
     }
     if (kind === "Approve") {
       await this.drive("approve");
       return;
     }
-    await this.load();
+    await this.load(this.articleId());
   }
 
   async drive(
     action: "approve" | "reject" | "publish" | "archive",
   ): Promise<void> {
-    const articleId = this.route.snapshot.paramMap.get("articleId");
     const body =
       action === "approve"
-        ? JSON.stringify({ revisionId: this.detail()?.review?.headRevisionId })
-        : "{}";
-    const response = await fetch(`/api/articles/${articleId}/${action}`, {
-      method: "POST",
-      headers: this.session.headers(),
-      body,
-    });
-    if (!response.ok) {
-      this.error.set("That action was rejected.");
+        ? { revisionId: this.detail()?.review?.headRevisionId }
+        : {};
+    try {
+      await this.api.post(`/api/articles/${this.articleId()}/${action}`, body);
+    } catch (cause) {
+      this.actionError.set(describeError(cause));
       return;
     }
-    await this.load();
+    await this.load(this.articleId());
   }
 
-  private visible(markdown: string | null): string | null {
-    if (!markdown) return markdown;
-    if (!this.changedOnly()) return markdown;
+  private visible(side: "proposed" | "published"): string | null {
+    const detail = this.detail();
+    if (!detail) {
+      return null;
+    }
+    const own =
+      (side === "proposed" ? detail.proposedBody : detail.publishedBody) ??
+      null;
+    if (!own || !this.changedOnly()) {
+      return own;
+    }
     const other =
-      markdown === this.detail()?.proposedBody
-        ? (this.detail()?.publishedBody ?? "")
-        : (this.detail()?.proposedBody ?? "");
-    return changedSections(markdown, other);
+      (side === "proposed" ? detail.publishedBody : detail.proposedBody) ?? "";
+    return changedSections(own, other);
   }
 
-  private async load(): Promise<void> {
-    const articleId = this.route.snapshot.paramMap.get("articleId");
-    const response = await fetch(`/api/reviews/${articleId}`, {
-      headers: this.session.headers(),
-    });
-    if (!response.ok) {
-      this.error.set("Could not load this review.");
-      return;
+  private async load(articleId: string): Promise<void> {
+    try {
+      const detail = await this.api.get<ReviewDetail>(
+        `/api/reviews/${encodeURIComponent(articleId)}`,
+      );
+      this.detail.set(detail);
+      this.assigneeDraft.set(detail.review?.assignees.join(", ") ?? "");
+    } catch (cause) {
+      this.loadError.set(describeError(cause));
     }
-    const detail = (await response.json()) as ReviewDetail;
-    this.detail.set(detail);
-    this.assigneeDraft.set(detail.review?.assignees.join(", ") ?? "");
   }
 }
 

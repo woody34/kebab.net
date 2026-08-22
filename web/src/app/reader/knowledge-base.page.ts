@@ -1,24 +1,14 @@
-import { CommonModule } from "@angular/common";
-import { Component, computed, inject, signal } from "@angular/core";
+import { Component, computed, inject } from "@angular/core";
 import { RouterLink } from "@angular/router";
+import { ArticlesStore } from "../articles";
+import { ArticleSummary } from "../models";
+import { SearchOverlay } from "../search/search-overlay";
 import { SessionStore } from "../session";
 import { TenantStore } from "../tenant";
 
-interface ArticleSummary {
-  articleId: string;
-  slug: string;
-  title: string;
-  category: string;
-  version?: string | null;
-  publishedAt?: string | null;
-  tags: string[];
-  stale: boolean;
-}
-
 @Component({
   selector: "kb-knowledge-base",
-  standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [RouterLink],
   template: `
     <section>
       <header class="hero">
@@ -35,8 +25,13 @@ interface ArticleSummary {
         </button>
       </header>
 
-      @if (error()) {
-        <p class="error">{{ error() }}</p>
+      @if (session.signedOut()) {
+        <p class="lede">
+          Paste a session token under
+          <a routerLink="/account">Account → Session</a>.
+        </p>
+      } @else if (store.error()) {
+        <p class="error">{{ store.error() }}</p>
       } @else {
         <div class="layout">
           <aside>
@@ -88,14 +83,14 @@ interface ArticleSummary {
   `,
 })
 export class KnowledgeBasePage {
-  private readonly session = inject(SessionStore);
+  readonly session = inject(SessionStore);
   readonly tenant = inject(TenantStore);
-  readonly articles = signal<ArticleSummary[]>([]);
-  readonly error = signal<string | null>(null);
+  readonly store = inject(ArticlesStore);
+  private readonly search = inject(SearchOverlay);
 
   readonly groups = computed(() => {
     const map = new Map<string, ArticleSummary[]>();
-    for (const article of this.articles()) {
+    for (const article of this.store.articles()) {
       const list = map.get(article.category) ?? [];
       list.push(article);
       map.set(article.category, list);
@@ -105,23 +100,7 @@ export class KnowledgeBasePage {
       .map(([category, articles]) => ({ category, articles }));
   });
 
-  constructor() {
-    void this.load();
-  }
-
   openSearch(): void {
-    window.dispatchEvent(new CustomEvent("kb:search"));
-  }
-
-  private async load(): Promise<void> {
-    const response = await fetch("/api/kb/articles", {
-      headers: this.session.headers(),
-    });
-    if (!response.ok) {
-      this.error.set("Could not load articles.");
-      return;
-    }
-    const body = (await response.json()) as { articles: ArticleSummary[] };
-    this.articles.set(body.articles ?? []);
+    this.search.show();
   }
 }

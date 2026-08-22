@@ -1,22 +1,25 @@
-import { CommonModule } from "@angular/common";
-import { Component, HostListener, inject, signal } from "@angular/core";
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from "@angular/core";
 import { Router } from "@angular/router";
-import { SessionStore } from "../session";
-
-interface ArticleSummary {
-  articleId: string;
-  slug: string;
-  title: string;
-  category: string;
-}
+import { ApiService, describeError } from "../api";
+import { ArticlesStore } from "../articles";
+import { SearchOverlay } from "./search-overlay";
 
 @Component({
   selector: "kb-search-modal",
-  standalone: true,
-  imports: [CommonModule],
   template: `
-    @if (open()) {
-      <div class="modal" (click)="close()">
+    @if (overlay.open()) {
+      <div class="modal" (click)="overlay.close()">
         <div class="card" (click)="$event.stopPropagation()">
           <h2>Search the knowledge base</h2>
           <input
@@ -24,8 +27,10 @@ interface ArticleSummary {
             [value]="term()"
             (input)="onTerm($event)"
             placeholder="Search articles"
-            autofocus
           />
+          @if (error()) {
+            <p class="error">{{ error() }}</p>
+          }
           @if (matches().length === 0 && term().trim()) {
             <p>No articles match that search.</p>
             <button type="button" (click)="requestArticle()">
@@ -52,75 +57,73 @@ interface ArticleSummary {
   `,
 })
 export class SearchModalComponent {
-  private readonly session = inject(SessionStore);
+  private readonly api = inject(ApiService);
   private readonly router = inject(Router);
-  readonly open = signal(false);
+  private readonly injector = inject(Injector);
+  private readonly store = inject(ArticlesStore);
+  readonly overlay = inject(SearchOverlay);
   readonly term = signal("");
-  readonly articles = signal<ArticleSummary[]>([]);
+  readonly error = signal<string | null>(null);
+
+  private readonly queryInput =
+    viewChild<ElementRef<HTMLInputElement>>("query");
+
+  readonly matches = computed(() => {
+    const term = this.term().trim().toLowerCase();
+    const articles = this.store.articles();
+    if (!term) {
+      return articles;
+    }
+    return articles.filter(
+      (article) =>
+        article.title.toLowerCase().includes(term) ||
+        article.category.toLowerCase().includes(term) ||
+        article.slug.toLowerCase().includes(term),
+    );
+  });
 
   constructor() {
-    window.addEventListener("kb:search", () => this.show());
-    void this.load();
+    effect(() => {
+      if (this.overlay.open()) {
+        afterNextRender(() => this.queryInput()?.nativeElement.focus(), {
+          injector: this.injector,
+        });
+      }
+    });
   }
 
   onTerm(event: Event): void {
     this.term.set((event.target as HTMLInputElement).value);
   }
 
-  matches(): ArticleSummary[] {
-    const term = this.term().trim().toLowerCase();
-    if (!term) return this.articles();
-    return this.articles().filter(
-      (article) =>
-        article.title.toLowerCase().includes(term) ||
-        article.category.toLowerCase().includes(term) ||
-        article.slug.toLowerCase().includes(term),
-    );
-  }
-
   @HostListener("document:keydown", ["$event"])
   onKey(event: KeyboardEvent): void {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
-      this.show();
+      this.overlay.show();
     }
     if (event.key === "Escape") {
-      this.close();
+      this.overlay.close();
     }
-  }
-
-  show(): void {
-    this.open.set(true);
-  }
-
-  close(): void {
-    this.open.set(false);
   }
 
   openArticle(slug: string): void {
-    this.close();
+    this.overlay.close();
     void this.router.navigate(["/articles", slug]);
   }
 
   async requestArticle(): Promise<void> {
-    await fetch("/api/kb/requests", {
-      method: "POST",
-      headers: this.session.headers(),
-      body: JSON.stringify({
+    try {
+      await this.api.post("/api/kb/requests", {
         topic: this.term(),
         query: this.term(),
         context: null,
-      }),
-    });
-    this.close();
-  }
-
-  private async load(): Promise<void> {
-    const response = await fetch("/api/kb/articles", {
-      headers: this.session.headers(),
-    });
-    if (!response.ok) return;
-    const body = (await response.json()) as { articles: ArticleSummary[] };
-    this.articles.set(body.articles ?? []);
+      });
+    } catch (requestError) {
+      this.error.set(describeError(requestError));
+      return;
+    }
+    this.error.set(null);
+    this.overlay.close();
   }
 }

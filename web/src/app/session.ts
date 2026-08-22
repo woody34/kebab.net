@@ -1,4 +1,12 @@
-import { Injectable, computed, signal } from "@angular/core";
+import {
+  Injectable,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from "@angular/core";
+import { ApiService } from "./api";
 
 export interface SessionIdentity {
   uid: string;
@@ -6,11 +14,21 @@ export interface SessionIdentity {
   roles: string[];
 }
 
+const TOKEN_KEY = "kebab-token";
+
 @Injectable({ providedIn: "root" })
 export class SessionStore {
-  readonly token = signal(localStorage.getItem("kebab-token") ?? "dev-reader");
-  readonly identity = signal<SessionIdentity | null>(null);
+  private readonly api = inject(ApiService);
 
+  /** Bearer token for the current session; null means signed out. */
+  readonly token = signal<string | null>(localStorage.getItem(TOKEN_KEY));
+  readonly identity = signal<SessionIdentity | null>(null);
+  /** True once /api/me has been consulted (or skipped for lack of a token). */
+  readonly checked = signal(false);
+
+  readonly signedOut = computed(
+    () => this.checked() && this.identity() === null,
+  );
   readonly displayName = computed(
     () => this.identity()?.name ?? this.identity()?.uid ?? "Reader",
   );
@@ -24,32 +42,38 @@ export class SessionStore {
   );
 
   constructor() {
-    void this.refresh();
+    effect(() => {
+      this.token();
+      untracked(() => void this.refresh());
+    });
   }
 
   use(token: string): void {
-    this.token.set(token);
-    localStorage.setItem("kebab-token", token);
-    void this.refresh();
+    const trimmed = token.trim();
+    if (!trimmed) {
+      return;
+    }
+    localStorage.setItem(TOKEN_KEY, trimmed);
+    this.token.set(trimmed);
   }
 
-  headers(): Record<string, string> {
-    return {
-      ...this.authorizationHeader(),
-      "Content-Type": "application/json",
-    };
-  }
-
-  authorizationHeader(): Record<string, string> {
-    return { Authorization: `Bearer ${this.token()}` };
+  signOut(): void {
+    localStorage.removeItem(TOKEN_KEY);
+    this.token.set(null);
   }
 
   async refresh(): Promise<void> {
-    const response = await fetch("/api/me", { headers: this.headers() });
-    if (!response.ok) {
+    if (!this.token()) {
       this.identity.set(null);
+      this.checked.set(true);
       return;
     }
-    this.identity.set(await response.json());
+    try {
+      this.identity.set(await this.api.get<SessionIdentity>("/api/me"));
+    } catch {
+      this.identity.set(null);
+    } finally {
+      this.checked.set(true);
+    }
   }
 }

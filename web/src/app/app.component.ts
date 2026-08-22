@@ -6,7 +6,6 @@ import { TenantStore } from "./tenant";
 
 @Component({
   selector: "kb-root",
-  standalone: true,
   imports: [RouterOutlet, RouterLink, SearchModalComponent],
   template: `
     <nav class="shell-nav">
