@@ -33,9 +33,11 @@ public abstract record IngestError(string Message)
 public sealed class IngestService(
     IArticleRepository articles,
     IReviewRepository reviews,
-    IAssetStore assets)
+    IAssetStore assets,
+    IEventPublisher events)
 {
     private static readonly Actor Pipeline = new("docs-pipeline", "Docs pipeline", [Role.Admin]);
+    private readonly EventAnnouncer _events = new(events);
 
     public async Task<Result<IngestOutcome, IngestError>> Ingest(IngestRequest request)
     {
@@ -137,6 +139,7 @@ public sealed class IngestService(
             return Result<IngestOutcome, IngestError>.Err(recorded.Error!);
         }
 
+        await AnnounceIngest(saved.Value!, revisionId, at, open.Value is not null);
         return Result<IngestOutcome, IngestError>.Ok(Written(saved.Value!, revisionId, unresolved, created: false));
     }
 
@@ -183,6 +186,7 @@ public sealed class IngestService(
             return Result<IngestOutcome, IngestError>.Err(recorded.Error!);
         }
 
+        await AnnounceIngest(saved.Value!, revisionId, at, superseded: false);
         return Result<IngestOutcome, IngestError>.Ok(Written(saved.Value!, revisionId, unresolved, created: true));
     }
 
@@ -530,4 +534,31 @@ public sealed class IngestService(
             ".json" => "application/json",
             _ => "application/octet-stream",
         };
+
+    private async Task AnnounceIngest(Article article, string revisionId, string at, bool superseded)
+    {
+        var revision = article.Revision(revisionId);
+        if (revision is null)
+        {
+            return;
+        }
+
+        DomainEvent? supersededEvent = null;
+        if (superseded)
+        {
+            var entry = article.Audit().LastOrDefault(candidate => candidate.Event == ArticleEventType.Superseded);
+            if (entry is not null)
+            {
+                supersededEvent = EventAnnouncer.StatusChanged(DomainEventTypes.Superseded, article, entry);
+            }
+        }
+
+        var submitted = article.Audit().LastOrDefault(candidate => candidate.RevisionId == revisionId);
+        await _events.Announce(
+            supersededEvent,
+            EventAnnouncer.Ingested(article, revision, at),
+            submitted is null
+                ? null
+                : EventAnnouncer.StatusChanged(DomainEventTypes.SubmittedForReview, article, submitted));
+    }
 }

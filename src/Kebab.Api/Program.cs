@@ -26,7 +26,7 @@ builder.Services.AddSingleton(ResolveTenant(builder.Configuration));
 builder.Services.AddSingleton(ResolveAuth(builder.Configuration));
 builder.Services.AddSingleton(ResolveMergePolicy(builder.Configuration));
 RegisterStores(builder.Services, builder.Configuration);
-builder.Services.AddSingleton<IEventPublisher, NullEventPublisher>();
+builder.Services.AddSingleton<IEventPublisher, MemoryEventPublisher>();
 builder.Services.AddSingleton<IngestService>();
 builder.Services.AddSingleton<VerificationService>();
 builder.Services.AddSingleton<WorkflowService>();

@@ -7,8 +7,10 @@ public sealed record VerificationReport(string? RunId, IReadOnlyList<Verificatio
 
 public sealed record VerificationResult(string Slug, string Outcome);
 
-public sealed class VerificationService(IVerificationRepository verifications)
+public sealed class VerificationService(IVerificationRepository verifications, IEventPublisher events)
 {
+    private readonly EventAnnouncer _events = new(events);
+
     public async Task<Result<int, PortError>> Record(VerificationReport report)
     {
         var recorded = 0;
@@ -21,12 +23,14 @@ public sealed class VerificationService(IVerificationRepository verifications)
                 continue;
             }
 
-            var saved = await verifications.Record(new VerificationEntry(result.Slug, outcome.Value, report.RunId, at));
+            var entry = new VerificationEntry(result.Slug, outcome.Value, report.RunId, at);
+            var saved = await verifications.Record(entry);
             if (!saved.IsOk)
             {
                 return Result<int, PortError>.Err(saved.Error!);
             }
 
+            await _events.Announce(EventAnnouncer.Verification(entry));
             recorded++;
         }
 
@@ -42,8 +46,10 @@ public sealed class WorkflowService(
     INotificationRepository inbox,
     ISubscriptionRepository subscriptions,
     IArticleRequestRepository requests,
-    MergePolicy policy)
+    MergePolicy policy,
+    IEventPublisher events)
 {
+    private readonly EventAnnouncer _events = new(events);
     public async Task<Result<AuditEntry, DomainError>> Drive(
         string articleId,
         string revisionId,
@@ -86,6 +92,7 @@ public sealed class WorkflowService(
             await FanOutPublish(saved.Value!, session);
         }
 
+        await _events.Announce(EventAnnouncer.StatusChanged(EventAnnouncer.TypeFor(to), saved.Value!, moved.Value!));
         return moved;
     }
 
@@ -121,6 +128,7 @@ public sealed class WorkflowService(
             DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"));
         review.Verdicts.Add(verdict);
         await reviews.Save(review);
+        await _events.Announce(EventAnnouncer.Verdict(article, review, verdict));
         return Result<Verdict, DomainError>.Ok(verdict);
     }
 

@@ -1,7 +1,13 @@
 namespace Kebab.Domain;
 
 /// <summary>
+/// Who caused a published fact. Roles stay off the bus.
+/// </summary>
+public sealed record EventActor(string Uid, string? Name);
+
+/// <summary>
 /// Versioned envelope published at domain seams. Consumers are idempotent on event id.
+/// Assets travel as a claim check in <see cref="Payload"/>, never as bytes.
 /// </summary>
 public sealed record DomainEvent(
     string EventId,
@@ -9,8 +15,26 @@ public sealed record DomainEvent(
     int Version,
     string AggregateId,
     string OccurredAt,
-    string Actor,
-    IReadOnlyDictionary<string, string> Payload);
+    EventActor? Actor,
+    IReadOnlyDictionary<string, string> Payload)
+{
+    public const int ContractVersion = 1;
+
+    public static DomainEvent Record(
+        string type,
+        string aggregateId,
+        string occurredAt,
+        EventActor? actor,
+        IReadOnlyDictionary<string, string>? payload = null) =>
+        new(
+            Guid.NewGuid().ToString(),
+            type,
+            ContractVersion,
+            aggregateId,
+            occurredAt,
+            actor,
+            payload ?? new Dictionary<string, string>());
+}
 
 public static class DomainEventTypes
 {

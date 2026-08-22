@@ -4,6 +4,8 @@ using Kebab.Contract;
 using Kebab.Domain;
 using Kebab.Infrastructure.Auth;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Net.Http.Headers;
 
 namespace Kebab.Api;
 
@@ -46,9 +48,9 @@ public sealed class MachineEndpoints(
         var contentType = Request.ContentType ?? "";
         JsonElement steps;
         Dictionary<string, byte[]> assets;
-        if (contentType.Contains("zip", StringComparison.OrdinalIgnoreCase))
+        if (contentType.Contains("multipart/form-data", StringComparison.OrdinalIgnoreCase))
         {
-            var opened = ZipCapture.Open(body.ToArray());
+            var opened = await ReadMultipartZip(body, contentType);
             if (opened.Capture is null)
             {
                 return Status(opened.Status, opened.Error ?? "Malformed zip");
@@ -57,18 +59,9 @@ public sealed class MachineEndpoints(
             steps = opened.Capture.Steps;
             assets = opened.Capture.Assets;
         }
-        else if (contentType.Contains("multipart/form-data", StringComparison.OrdinalIgnoreCase))
+        else if (contentType.Contains("zip", StringComparison.OrdinalIgnoreCase))
         {
-            var file = Request.Form.Files.FirstOrDefault();
-            if (file is null)
-            {
-                return Status(400, "Request body must be a valid steps.json or zip package");
-            }
-
-            using var fileStream = file.OpenReadStream();
-            using var fileBytes = new MemoryStream();
-            await fileStream.CopyToAsync(fileBytes);
-            var opened = ZipCapture.Open(fileBytes.ToArray());
+            var opened = ZipCapture.Open(body.ToArray());
             if (opened.Capture is null)
             {
                 return Status(opened.Status, opened.Error ?? "Malformed zip");
@@ -210,6 +203,37 @@ public sealed class MachineEndpoints(
         }
 
         return Ok(new { recorded = recorded.Value });
+    }
+
+    private static async Task<(ZipCapture? Capture, string? Error, int Status)> ReadMultipartZip(
+        MemoryStream body,
+        string contentType)
+    {
+        var media = MediaTypeHeaderValue.Parse(contentType);
+        var boundary = media.Boundary.HasValue ? HeaderUtilities.RemoveQuotes(media.Boundary).Value : null;
+        if (string.IsNullOrEmpty(boundary))
+        {
+            return (null, "Request body must be a valid steps.json or zip package", 400);
+        }
+
+        body.Position = 0;
+        var reader = new MultipartReader(boundary, body);
+        var section = await reader.ReadNextSectionAsync();
+        while (section is not null)
+        {
+            var disposition = ContentDispositionHeaderValue.Parse(section.ContentDisposition);
+            if (disposition.DispositionType.Equals("form-data", StringComparison.OrdinalIgnoreCase)
+                && (!string.IsNullOrEmpty(disposition.FileName.Value) || !string.IsNullOrEmpty(disposition.Name.Value)))
+            {
+                using var file = new MemoryStream();
+                await section.Body.CopyToAsync(file);
+                return ZipCapture.Open(file.ToArray());
+            }
+
+            section = await reader.ReadNextSectionAsync();
+        }
+
+        return (null, "Request body must be a valid steps.json or zip package", 400);
     }
 
     private IActionResult MapIngest(IngestError error) =>

@@ -19,6 +19,12 @@ public sealed class ZipCapture
 
     public static (ZipCapture? Capture, string? Error, int Status) Open(byte[] bytes)
     {
+        var declared = PeekDeclaredSizes(bytes);
+        if (declared is not null)
+        {
+            return (null, declared, 413);
+        }
+
         using var stream = new MemoryStream(bytes);
         ZipArchive archive;
         try
@@ -35,6 +41,23 @@ public sealed class ZipCapture
             if (archive.Entries.Count > IngestLimits.MaxEntries)
             {
                 return (null, $"Zip has too many entries: {archive.Entries.Count} > {IngestLimits.MaxEntries}", 413);
+            }
+
+            var declaredTotal = archive.Entries.Sum(entry => entry.Length);
+            if (declaredTotal > IngestLimits.MaxTotalBytes)
+            {
+                return (null, $"Zip is too large: {declaredTotal} > {IngestLimits.MaxTotalBytes} bytes", 413);
+            }
+
+            foreach (var entry in archive.Entries)
+            {
+                if (entry.Length > IngestLimits.MaxEntryBytes)
+                {
+                    var name = string.IsNullOrEmpty(entry.Name)
+                        ? entry.FullName
+                        : Path.GetFileName(entry.FullName.Replace('\\', '/'));
+                    return (null, $"{name} is too large: {entry.Length} > {IngestLimits.MaxEntryBytes} bytes", 413);
+                }
             }
 
             ZipArchiveEntry? stepsEntry = null;
@@ -62,25 +85,6 @@ public sealed class ZipCapture
             if (stepsEntry is null)
             {
                 return (null, "Zip ingest is missing steps.json", 400);
-            }
-
-            if (stepsEntry.Length > IngestLimits.MaxEntryBytes)
-            {
-                return (null, $"steps.json is too large: {stepsEntry.Length} > {IngestLimits.MaxEntryBytes} bytes", 413);
-            }
-
-            var declaredTotal = archive.Entries.Sum(entry => entry.Length);
-            if (declaredTotal > IngestLimits.MaxTotalBytes)
-            {
-                return (null, $"Zip is too large: {declaredTotal} > {IngestLimits.MaxTotalBytes} bytes", 413);
-            }
-
-            foreach (var entry in archive.Entries)
-            {
-                if (entry.Length > IngestLimits.MaxEntryBytes)
-                {
-                    return (null, $"{Path.GetFileName(entry.FullName)} is too large: {entry.Length} > {IngestLimits.MaxEntryBytes} bytes", 413);
-                }
             }
 
             JsonElement steps;
@@ -129,5 +133,47 @@ public sealed class ZipCapture
 
             return (new ZipCapture { Steps = steps, Assets = assets }, null, 200);
         }
+    }
+
+    /// <summary>
+    /// Reads local-file uncompressed sizes from the zip bytes so a zip bomb is
+    /// refused before ZipArchive inflates any entry.
+    /// </summary>
+    private static string? PeekDeclaredSizes(byte[] bytes)
+    {
+        var offset = 0;
+        var entries = 0;
+        long total = 0;
+        while (offset + 30 <= bytes.Length && BitConverter.ToUInt32(bytes, offset) == 0x04034b50)
+        {
+            var compressed = BitConverter.ToUInt32(bytes, offset + 18);
+            var uncompressed = BitConverter.ToUInt32(bytes, offset + 22);
+            var nameLength = BitConverter.ToUInt16(bytes, offset + 26);
+            var extraLength = BitConverter.ToUInt16(bytes, offset + 28);
+            entries++;
+            if (entries > IngestLimits.MaxEntries)
+            {
+                return $"Zip has too many entries: {entries} > {IngestLimits.MaxEntries}";
+            }
+
+            if (uncompressed > IngestLimits.MaxEntryBytes)
+            {
+                var nameEnd = offset + 30 + nameLength;
+                var name = nameEnd <= bytes.Length
+                    ? System.Text.Encoding.UTF8.GetString(bytes, offset + 30, nameLength)
+                    : "entry";
+                return $"{Path.GetFileName(name.Replace('\\', '/'))} is too large: {uncompressed} > {IngestLimits.MaxEntryBytes} bytes";
+            }
+
+            total += uncompressed;
+            if (total > IngestLimits.MaxTotalBytes)
+            {
+                return $"Zip is too large: {total} > {IngestLimits.MaxTotalBytes} bytes";
+            }
+
+            offset += 30 + nameLength + extraLength + (int)compressed;
+        }
+
+        return null;
     }
 }

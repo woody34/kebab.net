@@ -15,7 +15,7 @@ public sealed class IngestServiceTests
         var articles = new InMemoryArticleRepository();
         var reviews = new InMemoryReviewRepository();
         var assets = new InMemoryAssetStore();
-        var service = new IngestService(articles, reviews, assets);
+        var service = new IngestService(articles, reviews, assets, new NullEventPublisher());
         var steps = StepsValidator.Validate(JsonDocument.Parse(
             """
             {
@@ -45,7 +45,7 @@ public sealed class IngestServiceTests
     public async Task Ingest_refuses_missing_assets_before_writing()
     {
         var articles = new InMemoryArticleRepository();
-        var service = new IngestService(articles, new InMemoryReviewRepository(), new InMemoryAssetStore());
+        var service = new IngestService(articles, new InMemoryReviewRepository(), new InMemoryAssetStore(), new NullEventPublisher());
         var steps = StepsValidator.Validate(JsonDocument.Parse(
             """
             {

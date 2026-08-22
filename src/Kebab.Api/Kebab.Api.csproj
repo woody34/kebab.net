@@ -20,4 +20,18 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <Target Name="CopyAngularSpa" AfterTargets="Build">
+    <PropertyGroup>
+      <AngularBrowser>$(MSBuildProjectDirectory)\..\..\web\dist\kebab-web\browser</AngularBrowser>
+    </PropertyGroup>
+    <ItemGroup>
+      <AngularFiles Include="$(AngularBrowser)\**\*" Condition="Exists('$(AngularBrowser)\index.html')" />
+    </ItemGroup>
+    <Copy
+      SourceFiles="@(AngularFiles)"
+      DestinationFolder="$(MSBuildProjectDirectory)\wwwroot\%(RecursiveDir)"
+      SkipUnchangedFiles="true"
+      Condition="'@(AngularFiles)' != ''" />
+  </Target>
+
 </Project>

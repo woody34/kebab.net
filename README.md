@@ -48,8 +48,8 @@ npm start
 ```
 
 Production serves the Angular build as static files from the API. After
-`npm run build` in `web/`, copy `web/dist/kebab-web/browser/` into
-`src/Kebab.Api/wwwroot/`.
+`npm run build` in `web/`, `dotnet build` copies `web/dist/kebab-web/browser/`
+into `src/Kebab.Api/wwwroot/` when that folder exists.
 
 ## Tests
 
