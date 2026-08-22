@@ -15,7 +15,7 @@ review state, and the three-role gate. Everything tenant-specific — branding,
 theme, registries, auth, storage — sits behind configuration or a port
 interface.
 
-Backend: ASP.NET Core (`net8.0` and `net10.0`). Frontend: Angular 19,
+Backend: ASP.NET Core (`net10.0`). Frontend: Angular 19,
 standalone components and signals throughout.
 
 See `docs/port/dotnet-angular-port-prompt.md` for the port specification this
@@ -23,21 +23,9 @@ tree was built against.
 
 ## Prerequisites
 
-The solution multi-targets **.NET 8 and .NET 10** (`Directory.Build.props`),
-so one build proves the code against both LTS runtimes.
+The solution targets **.NET 10** (`Directory.Build.props`).
 
-- **Building requires the .NET 10 SDK.** An SDK can only target frameworks it
-  shipped with or older, so the .NET 8 SDK fails restore with `NETSDK1045` the
-  moment it sees the `net10.0` target. The .NET 10 SDK builds both.
-- **Running the `net8.0` half of the test matrix requires the .NET 8 runtime**
-  to be resolvable from the same dotnet root as the SDK (side-by-side install,
-  as `dotnet-install` sets up in `~/.dotnet`). With only the .NET 10 runtime
-  present, scope commands with `-f net10.0` — do **not** fall back to
-  `DOTNET_ROLL_FORWARD`: the app itself runs fine that way, but the .NET 8
-  in-proc test host predates `PipeWriter.UnflushedBytes`, which .NET 10's
-  `System.Text.Json` requires, so every `WebApplicationFactory` response 500s.
-  That mismatch is why the API test project pins its `Mvc.Testing` package per
-  target framework.
+- **Building and testing require the .NET 10 SDK.**
 - **Node 20+ and npm** for the Angular frontend.
 - **MongoDB is not required.** The default repository is in-memory; the Mongo
   adapter's conformance tests download and run an ephemeral `mongod`
@@ -81,8 +69,7 @@ src/
   Kebab.Api               composition root, the two controllers (machine and
                           human surfaces), tenant identity
 web/                      Angular reader, review, and account surfaces
-tests/                    domain, contract, application, and HTTP suites —
-                          each runs on both target frameworks
+tests/                    domain, contract, application, and HTTP suites
 ```
 
 Persistence documents, domain records, and API DTOs are separate types —
@@ -92,8 +79,8 @@ itself.
 ## Tasks
 
 ```bash
-moon run kebab:build        # dotnet build kebab.sln  (both TFMs)
-moon run kebab:test         # dotnet test kebab.sln   (each suite × net8.0 + net10.0)
+moon run kebab:build        # dotnet build kebab.sln
+moon run kebab:test         # dotnet test kebab.sln
 moon run kebab:format       # dotnet format --verify-no-changes
 moon run kebab:lint         # eslint web/src --max-warnings=0
 moon run kebab:web-test     # node --test  (markdown pipeline)
@@ -262,7 +249,7 @@ implementing `IEventPublisher` and registering it in `Program`.
 ## Tests
 
 ```bash
-dotnet test kebab.sln     # every suite, on net8.0 and net10.0
+dotnet test kebab.sln     # every suite, on net10.0
 cd web && npm test        # markdown pipeline, in Node's test runner
 ```
 
@@ -294,7 +281,7 @@ All of it must exit clean:
 
 ```bash
 dotnet build kebab.sln                        # warnings are errors, analyzers on
-dotnet test kebab.sln                         # both target frameworks
+dotnet test kebab.sln
 dotnet format kebab.sln --verify-no-changes
 cd web
 npx eslint src --max-warnings=0
