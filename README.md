@@ -85,15 +85,17 @@ itself.
 The API process never talks to a database or disk as `IArticleRepository` /
 `IAssetStore`. Application services call those ports; the composition root
 binds **bus clients**. A data plugin (in-process today) subscribes to
-`kebab.data.*` and forwards to an inner store selected by `KEBAB_REPOSITORY`
-(`memory` by default, or `mongodb` / `sqlserver`). Asset bytes travel on an
-object-store port (the loopback analog of a JetStream Object Store), not as
-JSON on the request-reply subjects; `KEBAB_ASSET_STORE` selects `memory`,
-`filesystem`, or `azure`. `KEBAB_BUS` defaults to `loopback` so tests and
-`kebab:dev-api` stay one process with no broker. `nats` is rejected at
+`kebab.data.*` and forwards to inner stores. The host loads that plugin by
+`KEBAB_DATA_PLUGIN` (id, assembly name, or path; `KEBAB_REPOSITORY` is an
+alias). It does not switch on vendor names — a third-party DLL that
+implements `IDataPlugin` is enough. Asset bytes travel on an object-store
+port (the loopback analog of a JetStream Object Store), not as JSON on the
+request-reply subjects; `KEBAB_OBJECT_PLUGIN` / `KEBAB_ASSET_STORE` select
+the object plugin the same way. `KEBAB_BUS` defaults to `loopback` so tests
+and `kebab:dev-api` stay one process with no broker. `nats` is rejected at
 startup until that slice lands. TypeScript MongoDB and GCS plugin bodies
 speak the same envelope as the in-process plugin and are proven against
-`mongodb-memory-server` and fake-gcs-server.
+`mongodb-memory-server` and fake-gcs-server; they attach when NATS lands.
 
 ## Tasks
 
@@ -308,8 +310,9 @@ apply.
 ## Assets
 
 Screenshots and video land in the file plugin: an in-memory object store by
-default, filesystem when `KEBAB_ASSET_DIR` is set, Azure Blob when
-`KEBAB_ASSET_STORE=azure`. The HTTP surface is
+default, filesystem when `KEBAB_ASSET_DIR` is set, or whatever object plugin
+`KEBAB_OBJECT_PLUGIN` names (in-box `azure` talks to Azure Blob). The HTTP
+surface is
 unchanged — they are served from `/assets/{key}` with content types inferred
 from the extension. The route is deliberately unauthenticated — `<img>` and
 `<video>` cannot attach a session cookie's sibling `Authorization` header,
@@ -317,6 +320,27 @@ and we do not gate assets on the session cookie either — so asset URLs are
 unguessable-by-construction (`{slug}/{revisionId}/{filename}`) rather than
 gated. The filesystem body resolves every key against its root and refuses
 anything that would escape it.
+
+
+## Publish a persistence plugin
+
+The API is not a catalog of databases. To add Postgres, S3, or anything else:
+
+1. Reference `Kebab.Infrastructure.Bus` (the contract assembly).
+2. Export a public parameterless type that implements `IDataPlugin` and/or
+   `IObjectPlugin`. `Id` is what operators put in config. `Create` reads
+   `PluginContext` for *your* keys — the host never interprets them.
+3. Ship the DLL and its dependencies next to the API, or in
+   `KEBAB_PLUGIN_DIR` (default `./plugins`). Names
+   `Kebab.Infrastructure.*.dll` / `Kebab.Plugin.*.dll` are scanned
+   automatically; any DLL in the plugin directory is eligible.
+4. Set `KEBAB_DATA_PLUGIN` / `KEBAB_OBJECT_PLUGIN` to the plugin id, the
+   assembly name, or a path to the DLL. `KEBAB_REPOSITORY` and
+   `KEBAB_ASSET_STORE` remain aliases.
+
+Out-of-process plugins (TypeScript, Python) use the same request/reply
+envelope on `kebab.data.*`. They are not loaded into this process; they wait
+on `KEBAB_BUS=nats`.
 
 ## Events
 

@@ -1,4 +1,5 @@
 using Kebab.Domain;
+using Kebab.Infrastructure.Bus;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -42,6 +43,22 @@ public sealed class SqlStores
     public required IProfileRepository Profiles { get; init; }
     public required IHelpfulnessRepository Helpfulness { get; init; }
     public required IPrintAuditRepository Prints { get; init; }
+
+    public DataStores ToDataStores() =>
+        new()
+        {
+            Articles = Articles,
+            Reviews = Reviews,
+            Verifications = Verifications,
+            Bookmarks = Bookmarks,
+            Subscriptions = Subscriptions,
+            Feedback = Feedback,
+            ArticleRequests = ArticleRequests,
+            Inbox = Inbox,
+            Profiles = Profiles,
+            Helpfulness = Helpfulness,
+            Prints = Prints,
+        };
 
     public static SqlStores Connect(string connectionString)
     {

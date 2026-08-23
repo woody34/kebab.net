@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Kebab.Domain\Kebab.Domain.csproj" />
+    <ProjectReference Include="..\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
   </ItemGroup>
 
   <ItemGroup>
