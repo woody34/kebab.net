@@ -56,6 +56,8 @@ export class StepRecorder {
       fullPage === true,
     );
     this.steps.push({ ...step, startMs });
+    // Hold so the walkthrough video (and Argo-style scene timing) is not a blur.
+    await new Promise((resolve) => setTimeout(resolve, 800));
   }
 
   /**

@@ -39,7 +39,7 @@ test("captures Access the knowledge base", async ({ page, docs }) => {
 
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL((url) => !url.pathname.endsWith("/login"));
-  await expect(page.getByRole("heading", { name: "Knowledge Base" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Knowledge Base", exact: true })).toBeVisible();
   await recorder.step({
     id: "primary-nav",
     label: "Read the primary navigation",
