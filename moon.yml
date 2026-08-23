@@ -131,6 +131,7 @@ tasks:
       runInCI: false
     script: |
       set -euo pipefail
+      export PATH="/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}"
       npm --prefix web install
       npm --prefix e2e install
       npm --prefix e2e exec -- playwright install chromium
@@ -148,6 +149,7 @@ tasks:
       runInCI: false
     script: |
       set -euo pipefail
+      export PATH="/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}"
       npm --prefix web install
       npm --prefix e2e install
       npm --prefix e2e exec -- playwright install chromium

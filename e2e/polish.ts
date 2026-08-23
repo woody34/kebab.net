@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { ingestZip, publishNewRevision, verifySlug, waitForApi } from "./support/api.ts";
 import { assertIngestable, polishCapture } from "./support/argo-adapter.ts";
 import { shouldPolishIngest, shouldPublish } from "./support/env.ts";
+import { ensureFfmpegOnPath } from "./support/ffmpeg.ts";
 import { rawVideoName } from "./support/media-names.ts";
 import { writeIngestZip } from "./support/postprocess.ts";
 
@@ -11,6 +12,7 @@ const e2eRoot = dirname(fileURLToPath(import.meta.url));
 const outputRoot = process.env.SHOT_DIR ?? join(e2eRoot, "output");
 
 async function main(): Promise<void> {
+  ensureFfmpegOnPath();
   if (!existsSync(outputRoot)) {
     throw new Error(`No capture output at ${outputRoot}. Run the Playwright capture first.`);
   }

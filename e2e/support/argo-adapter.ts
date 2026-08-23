@@ -9,6 +9,7 @@ import {
   importVideo,
 } from "@argo-video/cli";
 import { loadArgoInternals, pinnedArgoVersion, type ArgoInternals } from "./argo-runtime.ts";
+import { ensureFfmpegOnPath } from "./ffmpeg.ts";
 import { captionsName, polishedVideoName, rawVideoName } from "./media-names.ts";
 import type { ArticleManifest, ArticleStep } from "./postprocess.ts";
 import {
@@ -108,6 +109,8 @@ export async function polishCapture(
   if (!existsSync(rawPath)) {
     throw new Error(`Capture is missing ${rawVideoName(slug)}; refusing to ingest an unpolished walkthrough`);
   }
+
+  ensureFfmpegOnPath();
 
   const started = Date.now();
   const internals = await loadArgoInternals();

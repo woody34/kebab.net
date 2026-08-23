@@ -11,17 +11,9 @@ import {
   polishCapture,
   silentTtsEngine,
 } from "./argo-adapter.ts";
+import { FFMPEG_INSTALL_HINT, ensureFfmpegOnPath, hasFfmpeg } from "./ffmpeg.ts";
 import { rawVideoName } from "./media-names.ts";
 import { ingestZipEntries } from "./postprocess.ts";
-
-function hasFfmpeg(): boolean {
-  try {
-    execFileSync("ffmpeg", ["-version"], { stdio: "pipe" });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 test("polishCapture fails closed when the raw WebM is missing", async () => {
   const dir = mkdtempSync(join(tmpdir(), "kebab-argo-missing-"));
@@ -59,9 +51,10 @@ test("polishCapture fails closed when the raw WebM is missing", async () => {
 
 test("polishCapture writes a narrated mp4, vtt, provenance, and retimed chapters", async (t) => {
   if (!hasFfmpeg()) {
-    t.skip("ffmpeg is required for the Argo export fixture");
+    t.skip(FFMPEG_INSTALL_HINT);
     return;
   }
+  ensureFfmpegOnPath();
 
   const dir = mkdtempSync(join(tmpdir(), "kebab-argo-"));
   const workRoot = mkdtempSync(join(tmpdir(), "kebab-argo-work-"));
