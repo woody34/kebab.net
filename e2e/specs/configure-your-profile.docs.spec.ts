@@ -1,4 +1,5 @@
 import { accounts } from "../support/env.ts";
+import { human } from "../support/humanize.ts";
 import { signIn } from "../support/login.ts";
 import { expect, test } from "../support/recorder.ts";
 
@@ -60,7 +61,7 @@ test("captures Configure your profile", async ({ page, docs }) => {
       "Readers only see your byline if you consent. Save profile to keep the change.",
   });
 
-  await page.getByRole("button", { name: /Dark/ }).scrollIntoViewIfNeeded();
+  await human.scrollIntoView(page.getByRole("button", { name: /Dark/ }));
   await recorder.step({
     id: "appearance",
     label: "Choose Light or Dark",
@@ -71,7 +72,7 @@ test("captures Configure your profile", async ({ page, docs }) => {
       "Appearance is Light or Dark for this device. Printing always uses the light palette.",
   });
 
-  await page.locator("#inbox").scrollIntoViewIfNeeded();
+  await human.scrollIntoView(page.locator("#inbox"));
   await recorder.step({
     id: "notifications",
     label: "Read notifications",

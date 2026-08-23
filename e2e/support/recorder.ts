@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as base, type Page, type TestInfo, type Video } from "@playwright/test";
+import { installPointer } from "./humanize.ts";
 import { captureScreenshot } from "./polish.ts";
 import {
   attachVideo,
@@ -98,6 +99,7 @@ type DocsFixtures = {
 
 export const test = base.extend<DocsFixtures>({
   docs: async ({ page }, use, testInfo) => {
+    await installPointer(page);
     const videoStartedAtMs = Date.now();
     let recorder: StepRecorder | null = null;
     await use({

@@ -1,4 +1,5 @@
 import { accounts } from "../support/env.ts";
+import { human } from "../support/humanize.ts";
 import { demoAccountButton, fillCredentials, submitLogin } from "../support/login.ts";
 import { expect, test } from "../support/recorder.ts";
 
@@ -50,11 +51,11 @@ test("captures Access the knowledge base", async ({ page, docs }) => {
       "The top bar is the primary navigation. Knowledge Base is for every signed-in account. Review is for reviewers. Feedback is for admins. Settings is your profile. Control is for root.",
   });
 
-  await page.getByRole("button", { name: /Find answers/ }).click();
+  await human.click(page.getByRole("button", { name: /Find answers/ }));
   await expect(
     page.getByRole("dialog", { name: "Search the knowledge base" }),
   ).toBeVisible();
-  await page.getByPlaceholder("Search articles…").fill("credential");
+  await human.fill(page.getByPlaceholder("Search articles…"), "credential");
   await expect(page.getByRole("option").first()).toBeVisible();
   await recorder.step({
     id: "search",
@@ -65,7 +66,7 @@ test("captures Access the knowledge base", async ({ page, docs }) => {
     narration:
       "Search from the navy banner, or press command K. If nothing matches, you can request a new article.",
   });
-  await page.keyboard.press("Escape");
+  await human.press(page, "Escape");
 
   await expect(page.getByRole("tab", { name: "All" })).toBeVisible();
   await expect(page.locator("a.list-row").first()).toBeVisible();
@@ -79,7 +80,7 @@ test("captures Access the knowledge base", async ({ page, docs }) => {
       "Browse by category on the left, or switch to Saved for articles you bookmarked.",
   });
 
-  await page.locator("a.list-row").first().click();
+  await human.click(page.locator("a.list-row").first());
   await expect(page.locator("h1.article-title")).toBeVisible();
   await recorder.step({
     id: "article",

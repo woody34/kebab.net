@@ -1,5 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { accounts } from "./env.ts";
+import { human } from "./humanize.ts";
 
 export type Account = (typeof accounts)[keyof typeof accounts];
 
@@ -12,8 +14,9 @@ export async function signIn(page: Page, account: Account): Promise<void> {
 
 /** Drive the one-way Angular `[value]` inputs so the screenshot shows typed credentials. */
 export async function fillCredentials(page: Page, account: Account): Promise<void> {
-  await setInputValue(page.locator('input[name="email"]'), account.email);
-  await setInputValue(page.locator('input[name="password"]'), account.password);
+  await human.fill(page.locator('input[name="email"]'), account.email);
+  await human.fill(page.locator('input[name="password"]'), account.password);
+  await expect(page.locator('input[name="email"]')).toHaveValue(account.email);
 }
 
 /**
@@ -26,9 +29,9 @@ export async function submitLogin(page: Page, account: Account): Promise<void> {
   const demo = demoAccountButton(page, account.email);
   try {
     await demo.waitFor({ state: "visible", timeout: 10_000 });
-    await demo.click();
+    await human.click(demo);
   } catch {
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await human.click(page.getByRole("button", { name: "Sign in", exact: true }));
   }
   await waitUntilSignedIn(page);
 }
@@ -52,18 +55,4 @@ export async function waitUntilSignedIn(page: Page): Promise<void> {
         : `Sign-in did not leave /login. ${cause instanceof Error ? cause.message : cause}`,
     );
   }
-}
-
-async function setInputValue(locator: Locator, value: string): Promise<void> {
-  await locator.waitFor({ state: "visible" });
-  await locator.evaluate((el, next) => {
-    const input = el as HTMLInputElement;
-    const setter = Object.getOwnPropertyDescriptor(
-      window.HTMLInputElement.prototype,
-      "value",
-    )?.set;
-    setter?.call(input, next);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-  }, value);
 }

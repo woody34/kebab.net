@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Page } from "@playwright/test";
+import { hidePointer, showPointer } from "./humanize.ts";
 
 const STABILIZE_CSS = `
 *, *::before, *::after {
@@ -9,6 +10,9 @@ const STABILIZE_CSS = `
   caret-color: transparent !important;
 }
 .unread-dot { visibility: hidden !important; }
+[data-kebab-pointer="ripple"] {
+  animation: kebab-pointer-ripple 0.4s ease-out forwards !important;
+}
 `;
 
 /** Wait for fonts and freeze motion so PNG bytes are usable in a how-to. */
@@ -29,14 +33,19 @@ export async function captureScreenshot(
   dest: string,
   fullPage = false,
 ): Promise<void> {
-  await stabilize(page);
-  mkdirSync(dirname(dest), { recursive: true });
-  await page.screenshot({
-    path: dest,
-    type: "png",
-    fullPage,
-    animations: "disabled",
-    caret: "hide",
-    scale: "device",
-  });
+  await hidePointer(page);
+  try {
+    await stabilize(page);
+    mkdirSync(dirname(dest), { recursive: true });
+    await page.screenshot({
+      path: dest,
+      type: "png",
+      fullPage,
+      animations: "disabled",
+      caret: "hide",
+      scale: "device",
+    });
+  } finally {
+    await showPointer(page);
+  }
 }

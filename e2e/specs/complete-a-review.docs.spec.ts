@@ -1,4 +1,5 @@
 import { accounts } from "../support/env.ts";
+import { human } from "../support/humanize.ts";
 import { signIn } from "../support/login.ts";
 import { expect, test } from "../support/recorder.ts";
 
@@ -38,7 +39,7 @@ test("captures Complete a review", async ({ page, docs }) => {
       "The Review queue has three sections: in review, approved and waiting to publish, and published articles that need re-verification.",
   });
 
-  await page.locator("a.queue-row").first().click();
+  await human.click(page.locator("a.queue-row").first());
   await expect(page.locator("h1.review-page-title")).toBeVisible();
   await recorder.step({
     id: "proposal",
@@ -61,7 +62,7 @@ test("captures Complete a review", async ({ page, docs }) => {
       "The verdict card shows how many approvals remain. Approve, request changes, or deny. Comments are required when requesting changes or denying.",
   });
 
-  await page.getByRole("button", { name: "Diff" }).click();
+  await human.click(page.getByRole("button", { name: "Diff" }));
   await expect(page.getByText(/changed section/)).toBeVisible();
   await recorder.step({
     id: "diff",
@@ -73,7 +74,7 @@ test("captures Complete a review", async ({ page, docs }) => {
       "Diff shows only changed sections by default. Switch to Full preview to see the article as a reader will.",
   });
 
-  await page.getByRole("button", { name: "Assign" }).click();
+  await human.click(page.getByRole("button", { name: "Assign" }));
   await expect(page.getByPlaceholder("Comma-separated reviewer ids")).toBeVisible();
   await recorder.step({
     id: "rail",
@@ -84,9 +85,10 @@ test("captures Complete a review", async ({ page, docs }) => {
     narration:
       "Assign reviewers on the right rail, and check which version is the live published one.",
   });
-  await page.getByRole("button", { name: "Assign" }).click();
+  await human.click(page.getByRole("button", { name: "Assign" }));
 
-  await page.locator(".verdict-card textarea").fill(
+  await human.fill(
+    page.locator(".verdict-card textarea"),
     "Looks correct — approving from the living-docs capture.",
   );
   await recorder.step({
