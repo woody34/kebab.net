@@ -12,6 +12,8 @@ import { RouterLink } from "@angular/router";
 import { ApiService, describeError } from "../api";
 import { VersionEntry } from "../models";
 import { AvatarComponent } from "../shared/avatar.component";
+import { runExclusive } from "../shared/busy";
+import { StatusBlockComponent } from "../shared/status-block.component";
 import { SessionStore } from "../session";
 import { ReviewDiffComponent } from "./review-diff.component";
 
@@ -54,12 +56,25 @@ interface ReviewDetail {
 
 @Component({
   selector: "kb-review-detail",
-  imports: [RouterLink, AvatarComponent, ReviewDiffComponent],
+  imports: [
+    RouterLink,
+    AvatarComponent,
+    ReviewDiffComponent,
+    StatusBlockComponent,
+  ],
   template: `
     <main class="wide">
       <a routerLink="/reviews">← Back to queue</a>
-      @if (loadError()) {
-        <p class="error">{{ loadError() }}</p>
+      @if (loading()) {
+        <kb-status kind="loading" title="Loading this review" />
+      } @else if (loadError()) {
+        <kb-status
+          kind="empty"
+          title="Could not open this review"
+          [lede]="loadError()"
+        >
+          <a routerLink="/reviews" class="primary">Back to the queue</a>
+        </kb-status>
       } @else if (detail()) {
         @if (actionError()) {
           <p class="error">
@@ -121,31 +136,45 @@ interface ReviewDetail {
                     <button
                       type="button"
                       class="primary"
+                      [disabled]="busy() !== null"
                       (click)="verdict('Approve')"
                     >
-                      Approve
+                      {{ busy() === "Approve" ? "Approving…" : "Approve" }}
                     </button>
                     <button
                       type="button"
                       class="secondary"
+                      [disabled]="busy() !== null"
                       (click)="verdict('RequestChanges')"
                     >
-                      Request changes
+                      {{
+                        busy() === "RequestChanges"
+                          ? "Sending…"
+                          : "Request changes"
+                      }}
                     </button>
-                    <button type="button" class="deny" (click)="deny()">
-                      Deny
+                    <button
+                      type="button"
+                      class="deny"
+                      [disabled]="busy() !== null"
+                      (click)="deny()"
+                    >
+                      {{ busy() === "Deny" ? "Denying…" : "Deny" }}
                     </button>
                   </div>
                   @if (session.mayAdmin()) {
                     <button
                       type="button"
                       class="linkish"
+                      [disabled]="busy() !== null"
                       (click)="drive('publish')"
                     >
                       {{
-                        review.merge.overrideRequired
-                          ? "Override & publish…"
-                          : "Publish"
+                        busy() === "publish"
+                          ? "Publishing…"
+                          : review.merge.overrideRequired
+                            ? "Override & publish…"
+                            : "Publish"
                       }}
                     </button>
                   }
@@ -235,7 +264,12 @@ interface ReviewDetail {
             <div class="surface-card">
               <div class="section-head">
                 <h2 class="group-label">Reviewers</h2>
-                <button type="button" class="quiet" (click)="toggleAssign()">
+                <button
+                  type="button"
+                  class="quiet"
+                  [disabled]="busy() !== null"
+                  (click)="toggleAssign()"
+                >
                   Assign
                 </button>
               </div>
@@ -252,9 +286,10 @@ interface ReviewDetail {
                   type="button"
                   class="secondary"
                   style="margin-top: 10px"
+                  [disabled]="busy() !== null"
                   (click)="saveAssignees()"
                 >
-                  Save
+                  {{ busy() === "assignees" ? "Saving…" : "Save" }}
                 </button>
               } @else if (detail()!.review?.assignees?.length) {
                 <div class="chips" style="margin-top: 10px">
@@ -302,9 +337,10 @@ interface ReviewDetail {
               <button
                 type="button"
                 class="danger-quiet"
+                [disabled]="busy() !== null"
                 (click)="drive('archive')"
               >
-                Archive
+                {{ busy() === "archive" ? "Archiving…" : "Archive" }}
               </button>
             }
           </aside>
@@ -320,6 +356,7 @@ export class ReviewDetailPage {
   readonly session = inject(SessionStore);
   readonly detail = signal<ReviewDetail | null>(null);
   readonly loadError = signal<string | null>(null);
+  readonly loading = signal(true);
   readonly actionError = signal<string | null>(null);
   readonly changedOnly = signal(true);
   readonly mode = signal<"diff" | "full">("diff");
@@ -327,6 +364,7 @@ export class ReviewDetailPage {
   readonly assigning = signal(false);
   readonly comment = signal("");
   readonly exportOpen = signal(false);
+  readonly busy = signal<string | null>(null);
 
   readonly approvalPercent = computed(() => {
     const review = this.detail()?.review;
@@ -342,6 +380,7 @@ export class ReviewDetailPage {
       untracked(() => {
         this.detail.set(null);
         this.loadError.set(null);
+        this.loading.set(true);
         this.actionError.set(null);
         this.changedOnly.set(true);
         this.mode.set("diff");
@@ -440,16 +479,18 @@ export class ReviewDetailPage {
       .split(",")
       .map((uid) => uid.trim())
       .filter(Boolean);
-    try {
-      await this.api.put(`/api/reviews/${this.articleId()}/assignees`, {
-        uids,
-      });
-    } catch (cause) {
-      this.actionError.set(describeError(cause));
-      return;
-    }
-    this.assigning.set(false);
-    await this.load(this.articleId());
+    await runExclusive(this.busy, "assignees", async () => {
+      try {
+        await this.api.put(`/api/reviews/${this.articleId()}/assignees`, {
+          uids,
+        });
+      } catch (cause) {
+        this.actionError.set(describeError(cause));
+        return;
+      }
+      this.assigning.set(false);
+      await this.load(this.articleId(), { quiet: true });
+    });
   }
 
   async verdict(kind: "Approve" | "RequestChanges"): Promise<void> {
@@ -457,20 +498,22 @@ export class ReviewDetailPage {
       this.actionError.set("A comment is required when requesting changes.");
       return;
     }
-    try {
-      await this.api.post(`/api/reviews/${this.articleId()}/verdicts`, {
-        kind,
-        comment: this.comment() || null,
-      });
-    } catch (cause) {
-      this.actionError.set(describeError(cause));
-      return;
-    }
-    if (kind === "Approve") {
-      await this.drive("approve");
-      return;
-    }
-    await this.load(this.articleId());
+    await runExclusive(this.busy, kind, async () => {
+      try {
+        await this.api.post(`/api/reviews/${this.articleId()}/verdicts`, {
+          kind,
+          comment: this.comment() || null,
+        });
+      } catch (cause) {
+        this.actionError.set(describeError(cause));
+        return;
+      }
+      if (kind === "Approve") {
+        await this.drive("approve", { nested: true });
+        return;
+      }
+      await this.load(this.articleId(), { quiet: true });
+    });
   }
 
   async deny(): Promise<void> {
@@ -478,32 +521,66 @@ export class ReviewDetailPage {
       this.actionError.set("A comment is required when denying.");
       return;
     }
-    try {
-      await this.api.post(`/api/reviews/${this.articleId()}/verdicts`, {
-        kind: "Comment",
-        comment: this.comment(),
-      });
-    } catch (cause) {
-      this.actionError.set(describeError(cause));
-      return;
-    }
-    await this.drive("reject");
+    await runExclusive(this.busy, "Deny", async () => {
+      try {
+        await this.api.post(`/api/reviews/${this.articleId()}/verdicts`, {
+          kind: "Comment",
+          comment: this.comment(),
+        });
+      } catch (cause) {
+        this.actionError.set(describeError(cause));
+        return;
+      }
+      await this.drive("reject", { nested: true });
+    });
   }
 
   async drive(
     action: "approve" | "reject" | "publish" | "archive",
+    options?: { nested?: boolean },
   ): Promise<void> {
-    const body =
-      action === "approve"
-        ? { revisionId: this.detail()?.review?.headRevisionId }
-        : {};
-    try {
-      await this.api.post(`/api/articles/${this.articleId()}/${action}`, body);
-    } catch (cause) {
-      this.actionError.set(describeError(cause));
+    const run = async () => {
+      const body =
+        action === "approve"
+          ? { revisionId: this.detail()?.review?.headRevisionId }
+          : {};
+      try {
+        await this.api.post(
+          `/api/articles/${this.articleId()}/${action}`,
+          body,
+        );
+      } catch (cause) {
+        this.actionError.set(describeError(cause));
+        return;
+      }
+      await this.load(this.articleId(), { quiet: true });
+    };
+    if (options?.nested) {
+      await run();
       return;
     }
-    await this.load(this.articleId());
+    await runExclusive(this.busy, action, run);
+  }
+
+  private async load(
+    articleId: string,
+    options?: { quiet?: boolean },
+  ): Promise<void> {
+    if (!options?.quiet) {
+      this.loading.set(true);
+    }
+    try {
+      const detail = await this.api.get<ReviewDetail>(
+        `/api/reviews/${encodeURIComponent(articleId)}`,
+      );
+      this.detail.set(detail);
+      this.assigneeDraft.set(detail.review?.assignees.join(", ") ?? "");
+      this.loadError.set(null);
+    } catch (cause) {
+      this.loadError.set(describeError(cause));
+    } finally {
+      this.loading.set(false);
+    }
   }
 
   downloadProposed(): void {
@@ -546,18 +623,6 @@ export class ReviewDetailPage {
       csv,
       "text/csv",
     );
-  }
-
-  private async load(articleId: string): Promise<void> {
-    try {
-      const detail = await this.api.get<ReviewDetail>(
-        `/api/reviews/${encodeURIComponent(articleId)}`,
-      );
-      this.detail.set(detail);
-      this.assigneeDraft.set(detail.review?.assignees.join(", ") ?? "");
-    } catch (cause) {
-      this.loadError.set(describeError(cause));
-    }
   }
 }
 

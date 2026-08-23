@@ -3,6 +3,8 @@ import { RouterLink } from "@angular/router";
 import { ApiError, ApiService, describeError } from "../api";
 import { queueAge } from "../models";
 import { SessionStore } from "../session";
+import { runExclusive } from "../shared/busy";
+import { StatusBlockComponent } from "../shared/status-block.component";
 import { TenantStore } from "../tenant";
 
 interface ReviewQueueItem {
@@ -25,7 +27,7 @@ interface ReviewQueue {
 
 @Component({
   selector: "kb-review-queue",
-  imports: [RouterLink],
+  imports: [RouterLink, StatusBlockComponent],
   template: `
     <main class="narrow">
       <div class="queue-head">
@@ -36,10 +38,14 @@ interface ReviewQueue {
           </p>
         </div>
         <div class="counts">
-          <span class="chip">{{ queue().inReview.length }} in review</span>
-          <span class="chip ok">
-            {{ queue().awaitingPublish.length }} awaiting publish
-          </span>
+          @if (loading()) {
+            <span class="chip">Loading queue…</span>
+          } @else {
+            <span class="chip">{{ queue().inReview.length }} in review</span>
+            <span class="chip ok">
+              {{ queue().awaitingPublish.length }} awaiting publish
+            </span>
+          }
         </div>
       </div>
       @if (error()) {
@@ -48,95 +54,129 @@ interface ReviewQueue {
       @if (message()) {
         <p class="page-lede">{{ message() }}</p>
       }
-      <div class="list-card" style="margin-top: 20px">
-        @for (item of queue().inReview; track item.articleId) {
-          <a
-            class="list-row queue-row"
-            [routerLink]="['/reviews', item.articleId]"
-          >
-            <span>
-              <span class="queue-title">{{ item.title }}</span>
-              <span class="meta">{{ meta(item, "submitted") }}</span>
-            </span>
-            <span class="queue-end">
-              @if (item.noteCount) {
-                <span class="note-count">{{ notes(item.noteCount) }}</span>
-              }
-              <span class="chip">In review</span>
-            </span>
-          </a>
-        }
-        @if (queue().inReview.length === 0) {
-          <p class="empty">Nothing in review.</p>
-        }
-      </div>
-
-      <section style="margin-top: 36px">
-        <div class="section-head">
-          <div>
-            <h2 class="group-label">Approved — awaiting publish</h2>
-            <p class="page-lede">
-              Reviewed and cleared. Not live until an admin publishes them.
-            </p>
-          </div>
-          @if (session.mayAdmin() && queue().awaitingPublish.length) {
-            <button type="button" class="primary" (click)="publishAll()">
-              Publish all ({{ queue().awaitingPublish.length }})
-            </button>
-          }
+      @if (loading()) {
+        <div style="margin-top: 20px">
+          <kb-status
+            kind="loading"
+            layout="list"
+            title="Loading the review queue"
+          />
         </div>
-        <div class="list-card" style="margin-top: 12px">
-          @for (item of queue().awaitingPublish; track item.articleId) {
+      } @else if (!error()) {
+        <div class="list-card" style="margin-top: 20px">
+          @for (item of queue().inReview; track item.articleId) {
             <a
               class="list-row queue-row"
               [routerLink]="['/reviews', item.articleId]"
             >
               <span>
                 <span class="queue-title">{{ item.title }}</span>
-                <span class="meta">{{ meta(item, "approved") }}</span>
+                <span class="meta">{{ meta(item, "submitted") }}</span>
               </span>
               <span class="queue-end">
                 @if (item.noteCount) {
                   <span class="note-count">{{ notes(item.noteCount) }}</span>
                 }
-                <span class="chip ok">Approved</span>
+                <span class="chip">In review</span>
               </span>
             </a>
           }
-          @if (queue().awaitingPublish.length === 0) {
-            <p class="empty">No approved drafts waiting to publish.</p>
+          @if (queue().inReview.length === 0) {
+            <kb-status
+              kind="empty"
+              layout="list"
+              title="Queue is clear"
+              lede="New proposals land here when a capture is ingested and needs a verdict."
+            />
           }
         </div>
-      </section>
 
-      <section style="margin-top: 36px">
-        <h2 class="group-label">Needs re-verification</h2>
-        <p class="page-lede">
-          Published articles whose automated check is failing or skipped, or
-          whose review is overdue.
-        </p>
-        <div class="list-card" style="margin-top: 12px">
-          @for (item of queue().needsReverification; track item.articleId) {
-            <a
-              class="list-row queue-row"
-              [routerLink]="['/reviews', item.articleId]"
-            >
-              <span>
-                <span class="queue-title">{{ item.title }}</span>
-                <span class="meta">{{ publishedMeta(item) }}</span>
-              </span>
-              <span class="queue-end">
-                <span class="chip warn">{{
-                  item.staleReason || "Needs re-verification"
-                }}</span>
-              </span>
-            </a>
-          }
-          @if (queue().needsReverification.length === 0) {
-            <p class="empty">Every published article is current.</p>
-          }
-        </div>
-      </section>
+        <section style="margin-top: 36px">
+          <div class="section-head">
+            <div>
+              <h2 class="group-label">Approved — awaiting publish</h2>
+              <p class="page-lede">
+                Reviewed and cleared. Not live until an admin publishes them.
+              </p>
+            </div>
+            @if (session.mayAdmin() && queue().awaitingPublish.length) {
+              <button
+                type="button"
+                class="primary"
+                [disabled]="busy() !== null"
+                (click)="publishAll()"
+              >
+                {{
+                  busy() === "publish-all"
+                    ? "Publishing…"
+                    : "Publish all (" + queue().awaitingPublish.length + ")"
+                }}
+              </button>
+            }
+          </div>
+          <div class="list-card" style="margin-top: 12px">
+            @for (item of queue().awaitingPublish; track item.articleId) {
+              <a
+                class="list-row queue-row"
+                [routerLink]="['/reviews', item.articleId]"
+              >
+                <span>
+                  <span class="queue-title">{{ item.title }}</span>
+                  <span class="meta">{{ meta(item, "approved") }}</span>
+                </span>
+                <span class="queue-end">
+                  @if (item.noteCount) {
+                    <span class="note-count">{{ notes(item.noteCount) }}</span>
+                  }
+                  <span class="chip ok">Approved</span>
+                </span>
+              </a>
+            }
+            @if (queue().awaitingPublish.length === 0) {
+              <kb-status
+                kind="empty"
+                layout="list"
+                title="Nothing waiting to publish"
+                lede="Approved drafts appear here until an admin publishes them."
+              />
+            }
+          </div>
+        </section>
+
+        <section style="margin-top: 36px">
+          <h2 class="group-label">Needs re-verification</h2>
+          <p class="page-lede">
+            Published articles whose automated check is failing or skipped, or
+            whose review is overdue.
+          </p>
+          <div class="list-card" style="margin-top: 12px">
+            @for (item of queue().needsReverification; track item.articleId) {
+              <a
+                class="list-row queue-row"
+                [routerLink]="['/reviews', item.articleId]"
+              >
+                <span>
+                  <span class="queue-title">{{ item.title }}</span>
+                  <span class="meta">{{ publishedMeta(item) }}</span>
+                </span>
+                <span class="queue-end">
+                  <span class="chip warn">{{
+                    item.staleReason || "Needs re-verification"
+                  }}</span>
+                </span>
+              </a>
+            }
+            @if (queue().needsReverification.length === 0) {
+              <kb-status
+                kind="empty"
+                layout="list"
+                title="Published articles are current"
+                lede="This list fills when an automated check fails or a review is overdue."
+              />
+            }
+          </div>
+        </section>
+      }
     </main>
   `,
 })
@@ -151,6 +191,8 @@ export class ReviewQueuePage {
   });
   readonly error = signal<string | null>(null);
   readonly message = signal<string | null>(null);
+  readonly loading = signal(true);
+  readonly busy = signal<string | null>(null);
 
   constructor() {
     void this.load();
@@ -172,25 +214,30 @@ export class ReviewQueuePage {
   }
 
   async publishAll(): Promise<void> {
-    let published = 0;
-    let failed = 0;
-    for (const item of this.queue().awaitingPublish) {
-      try {
-        await this.api.post(`/api/articles/${item.articleId}/publish`);
-        published += 1;
-      } catch {
-        failed += 1;
+    await runExclusive(this.busy, "publish-all", async () => {
+      let published = 0;
+      let failed = 0;
+      for (const item of this.queue().awaitingPublish) {
+        try {
+          await this.api.post(`/api/articles/${item.articleId}/publish`);
+          published += 1;
+        } catch {
+          failed += 1;
+        }
       }
-    }
-    this.message.set(
-      failed === 0
-        ? `Published ${published} article(s).`
-        : `Published ${published} article(s), ${failed} failed.`,
-    );
-    await this.load();
+      this.message.set(
+        failed === 0
+          ? `Published ${published} article(s).`
+          : `Published ${published} article(s), ${failed} failed.`,
+      );
+      await this.load({ quiet: true });
+    });
   }
 
-  private async load(): Promise<void> {
+  private async load(options?: { quiet?: boolean }): Promise<void> {
+    if (!options?.quiet) {
+      this.loading.set(true);
+    }
     try {
       this.queue.set(await this.api.get<ReviewQueue>("/api/reviews"));
       this.error.set(null);
@@ -201,6 +248,8 @@ export class ReviewQueuePage {
           ? "Review queue is restricted to reviewers and admins."
           : describeError(cause),
       );
+    } finally {
+      this.loading.set(false);
     }
   }
 }

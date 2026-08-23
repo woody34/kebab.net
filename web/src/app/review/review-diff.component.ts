@@ -1,5 +1,6 @@
 import { Component, computed, input, signal } from "@angular/core";
 import { ArticleBodyComponent } from "../markdown/article-body.component";
+import { StatusBlockComponent } from "../shared/status-block.component";
 import {
   ReviewRegion,
   changedRegionCount,
@@ -8,14 +9,19 @@ import {
 
 @Component({
   selector: "kb-review-diff",
-  imports: [ArticleBodyComponent],
+  imports: [ArticleBodyComponent, StatusBlockComponent],
   template: `
     @if (mode() === "full") {
       <div class="surface-card pad" style="margin-top: 10px">
         @if (proposed()) {
           <kb-article-body [markdown]="proposed()!" />
         } @else {
-          <p class="empty">No proposed revision.</p>
+          <kb-status
+            kind="empty"
+            layout="list"
+            title="No proposed revision"
+            lede="This article does not have a draft waiting for review."
+          />
         }
       </div>
     } @else {
@@ -85,7 +91,11 @@ import {
         </section>
       }
       @if (visible().length === 0) {
-        <p class="empty">No sections to compare.</p>
+        <kb-status
+          kind="empty"
+          title="No sections to compare"
+          lede="Turn off Changed sections only to see the full article, or wait for a proposal that edits the body."
+        />
       }
     }
   `,

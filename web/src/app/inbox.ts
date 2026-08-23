@@ -17,6 +17,8 @@ export class InboxStore {
 
   readonly items = signal<InboxItem[]>([]);
   readonly error = signal<string | null>(null);
+  readonly loading = signal(false);
+  private generation = 0;
   readonly unread = computed(
     () => this.items().filter((item) => !item.readAt).length,
   );
@@ -54,17 +56,31 @@ export class InboxStore {
   }
 
   private async load(uid: string | null): Promise<void> {
+    const gen = ++this.generation;
     if (!uid) {
       this.items.set([]);
       this.error.set(null);
+      this.loading.set(false);
       return;
     }
+    this.loading.set(true);
     try {
-      this.items.set(await this.api.get<InboxItem[]>("/api/me/inbox"));
+      const items = await this.api.get<InboxItem[]>("/api/me/inbox");
+      if (gen !== this.generation) {
+        return;
+      }
+      this.items.set(items);
       this.error.set(null);
     } catch (cause) {
+      if (gen !== this.generation) {
+        return;
+      }
       this.items.set([]);
       this.error.set(describeError(cause));
+    } finally {
+      if (gen === this.generation) {
+        this.loading.set(false);
+      }
     }
   }
 }

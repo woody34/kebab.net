@@ -10,6 +10,8 @@ import { RouterLink } from "@angular/router";
 import { ApiService, describeError } from "../api";
 import { relativeWhen } from "../models";
 import { SessionStore } from "../session";
+import { runExclusive } from "../shared/busy";
+import { StatusBlockComponent } from "../shared/status-block.component";
 
 interface FeedbackItem {
   id: string;
@@ -36,50 +38,62 @@ interface ArticleRequest {
  */
 @Component({
   selector: "kb-admin-triage",
-  imports: [RouterLink],
+  imports: [RouterLink, StatusBlockComponent],
   template: `
     <div class="list-card" style="margin-top: 20px">
-      @for (item of feedback(); track item.id) {
-        <article class="list-row" style="align-items: flex-start">
-          <div>
-            <p class="quote">{{ item.body }}</p>
-            <p class="page-lede">
-              <a [routerLink]="['/articles', item.articleSlug]">{{
-                item.articleSlug
-              }}</a>
-              @if (item.createdAt) {
-                · {{ relativeWhen(item.createdAt) }}
-              }
-              @if (item.resolvedAt) {
-                · resolved
-              }
-              @if (item.redactedAt) {
-                · redacted
-              }
-            </p>
-          </div>
-          @if (!item.redactedAt && !item.resolvedAt) {
-            <div class="feedback-actions">
-              <button
-                type="button"
-                class="quiet"
-                (click)="resolveFeedback(item.id)"
-              >
-                Resolve
-              </button>
-              <button
-                type="button"
-                class="danger-quiet"
-                (click)="redact(item.id)"
-              >
-                Redact
-              </button>
+      @if (loading()) {
+        <kb-status kind="loading" title="Loading reader feedback" />
+      } @else if (feedback().length === 0) {
+        <kb-status
+          kind="empty"
+          layout="list"
+          title="No reader notes"
+          lede="Private comments from article pages land here for triage. Redact anything that contains patient information."
+        />
+      } @else {
+        @for (item of feedback(); track item.id) {
+          <article class="list-row" style="align-items: flex-start">
+            <div>
+              <p class="quote">{{ item.body }}</p>
+              <p class="page-lede">
+                <a [routerLink]="['/articles', item.articleSlug]">{{
+                  item.articleSlug
+                }}</a>
+                @if (item.createdAt) {
+                  · {{ relativeWhen(item.createdAt) }}
+                }
+                @if (item.resolvedAt) {
+                  · resolved
+                }
+                @if (item.redactedAt) {
+                  · redacted
+                }
+              </p>
             </div>
-          }
-        </article>
-      }
-      @if (feedback().length === 0) {
-        <p class="empty">No reader feedback yet.</p>
+            @if (!item.redactedAt && !item.resolvedAt) {
+              <div class="feedback-actions">
+                <button
+                  type="button"
+                  class="quiet"
+                  [disabled]="busy() !== null"
+                  (click)="resolveFeedback(item.id)"
+                >
+                  {{
+                    busy() === item.id + ":resolve" ? "Resolving…" : "Resolve"
+                  }}
+                </button>
+                <button
+                  type="button"
+                  class="danger-quiet"
+                  [disabled]="busy() !== null"
+                  (click)="redact(item.id)"
+                >
+                  {{ busy() === item.id + ":redact" ? "Redacting…" : "Redact" }}
+                </button>
+              </div>
+            }
+          </article>
+        }
       }
     </div>
     <section style="margin-top: 36px">
@@ -89,47 +103,68 @@ interface ArticleRequest {
         are notified on publish.
       </p>
       <div class="list-card" style="margin-top: 12px">
-        @for (item of requests(); track item.id) {
-          <article class="list-row" style="align-items: flex-start">
-            <div>
-              <p>
-                <strong>{{ item.title }}</strong>
-              </p>
-              <p class="page-lede">{{ item.reason }} — {{ item.status }}</p>
-            </div>
-            @if (!item.redactedAt) {
-              <div class="feedback-actions">
-                @if (item.status === "queued") {
-                  <button
-                    type="button"
-                    class="primary"
-                    (click)="resolveRequest(item.id, 'in_progress')"
-                  >
-                    Start article
-                  </button>
-                }
-                @if (item.status !== "fulfilled") {
-                  <button
-                    type="button"
-                    class="quiet"
-                    (click)="resolveRequest(item.id, 'fulfilled')"
-                  >
-                    Fulfil
-                  </button>
-                }
-                <button
-                  type="button"
-                  class="danger-quiet"
-                  (click)="redactRequest(item.id)"
-                >
-                  Redact
-                </button>
+        @if (loading()) {
+          <kb-status kind="loading" title="Loading article requests" />
+        } @else if (requests().length === 0) {
+          <kb-status
+            kind="empty"
+            layout="list"
+            title="No article requests"
+            lede="Readers can request a topic when search finds nothing."
+          />
+        } @else {
+          @for (item of requests(); track item.id) {
+            <article class="list-row" style="align-items: flex-start">
+              <div>
+                <p>
+                  <strong>{{ item.title }}</strong>
+                </p>
+                <p class="page-lede">{{ item.reason }} — {{ item.status }}</p>
               </div>
-            }
-          </article>
-        }
-        @if (requests().length === 0) {
-          <p class="empty">No article requests.</p>
+              @if (!item.redactedAt) {
+                <div class="feedback-actions">
+                  @if (item.status === "queued") {
+                    <button
+                      type="button"
+                      class="primary"
+                      [disabled]="busy() !== null"
+                      (click)="resolveRequest(item.id, 'in_progress')"
+                    >
+                      {{
+                        busy() === item.id + ":start"
+                          ? "Starting…"
+                          : "Start article"
+                      }}
+                    </button>
+                  }
+                  @if (item.status !== "fulfilled") {
+                    <button
+                      type="button"
+                      class="quiet"
+                      [disabled]="busy() !== null"
+                      (click)="resolveRequest(item.id, 'fulfilled')"
+                    >
+                      {{
+                        busy() === item.id + ":fulfil" ? "Updating…" : "Fulfil"
+                      }}
+                    </button>
+                  }
+                  <button
+                    type="button"
+                    class="danger-quiet"
+                    [disabled]="busy() !== null"
+                    (click)="redactRequest(item.id)"
+                  >
+                    {{
+                      busy() === item.id + ":redact-request"
+                        ? "Redacting…"
+                        : "Redact"
+                    }}
+                  </button>
+                </div>
+              }
+            </article>
+          }
         }
       </div>
     </section>
@@ -141,6 +176,8 @@ export class AdminTriageComponent {
   readonly errored = output<string>();
   readonly feedback = signal<FeedbackItem[]>([]);
   readonly requests = signal<ArticleRequest[]>([]);
+  readonly loading = signal(true);
+  readonly busy = signal<string | null>(null);
   readonly relativeWhen = relativeWhen;
 
   constructor() {
@@ -152,57 +189,70 @@ export class AdminTriageComponent {
         } else {
           this.feedback.set([]);
           this.requests.set([]);
+          this.loading.set(false);
         }
       });
     });
   }
 
   async redact(id: string): Promise<void> {
-    try {
-      await this.api.post(`/api/admin/feedback/${id}/redact`);
-    } catch (cause) {
-      this.errored.emit(describeError(cause));
-      return;
-    }
-    await this.loadAdmin();
+    await runExclusive(this.busy, `${id}:redact`, async () => {
+      try {
+        await this.api.post(`/api/admin/feedback/${id}/redact`);
+      } catch (cause) {
+        this.errored.emit(describeError(cause));
+        return;
+      }
+      await this.loadAdmin({ quiet: true });
+    });
   }
 
   async resolveFeedback(id: string): Promise<void> {
-    try {
-      await this.api.post(`/api/admin/feedback/${id}/resolve`);
-    } catch (cause) {
-      this.errored.emit(describeError(cause));
-      return;
-    }
-    await this.loadAdmin();
+    await runExclusive(this.busy, `${id}:resolve`, async () => {
+      try {
+        await this.api.post(`/api/admin/feedback/${id}/resolve`);
+      } catch (cause) {
+        this.errored.emit(describeError(cause));
+        return;
+      }
+      await this.loadAdmin({ quiet: true });
+    });
   }
 
   async resolveRequest(
     id: string,
     status: "in_progress" | "fulfilled",
   ): Promise<void> {
-    try {
-      await this.api.post(`/api/admin/article-requests/${id}/resolve`, {
-        status,
-      });
-    } catch (cause) {
-      this.errored.emit(describeError(cause));
-      return;
-    }
-    await this.loadAdmin();
+    const key = status === "in_progress" ? `${id}:start` : `${id}:fulfil`;
+    await runExclusive(this.busy, key, async () => {
+      try {
+        await this.api.post(`/api/admin/article-requests/${id}/resolve`, {
+          status,
+        });
+      } catch (cause) {
+        this.errored.emit(describeError(cause));
+        return;
+      }
+      await this.loadAdmin({ quiet: true });
+    });
   }
 
   async redactRequest(id: string): Promise<void> {
-    try {
-      await this.api.post(`/api/admin/article-requests/${id}/redact`);
-    } catch (cause) {
-      this.errored.emit(describeError(cause));
-      return;
-    }
-    await this.loadAdmin();
+    await runExclusive(this.busy, `${id}:redact-request`, async () => {
+      try {
+        await this.api.post(`/api/admin/article-requests/${id}/redact`);
+      } catch (cause) {
+        this.errored.emit(describeError(cause));
+        return;
+      }
+      await this.loadAdmin({ quiet: true });
+    });
   }
 
-  private async loadAdmin(): Promise<void> {
+  private async loadAdmin(options?: { quiet?: boolean }): Promise<void> {
+    if (!options?.quiet) {
+      this.loading.set(true);
+    }
     try {
       this.feedback.set(
         await this.api.get<FeedbackItem[]>("/api/admin/feedback"),
@@ -212,6 +262,8 @@ export class AdminTriageComponent {
       );
     } catch (cause) {
       this.errored.emit(describeError(cause));
+    } finally {
+      this.loading.set(false);
     }
   }
 }

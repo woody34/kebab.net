@@ -14,7 +14,10 @@ import { TenantStore } from "../tenant";
         <div class="banner-inner">
           <p class="wordmark">
             @if (tenant.copy().logoUrl) {
-              <img [src]="tenant.copy().logoUrl" [alt]="tenant.copy().companyName" />
+              <img
+                [src]="tenant.copy().logoUrl"
+                [alt]="tenant.copy().companyName"
+              />
             } @else {
               {{ tenant.copy().logoText }}
             }
@@ -22,14 +25,20 @@ import { TenantStore } from "../tenant";
           <h1>{{ tenant.copy().appTitle }}</h1>
         </div>
       </div>
-      <form class="login-card" (submit)="submit($event)">
+      <form
+        class="login-card"
+        (submit)="submit($event)"
+        [attr.aria-busy]="session.loading()"
+      >
         <h1>Sign in</h1>
         <p class="page-lede">
           There is no public knowledge base. Use the email and password for your
           kebab account.
         </p>
         @if (plugin(); as id) {
-          <p class="auth-plugin">Signing in with the <code>{{ id }}</code> auth plugin.</p>
+          <p class="auth-plugin">
+            Signing in with the <code>{{ id }}</code> auth plugin.
+          </p>
         }
         @if (session.error(); as message) {
           <p class="error" role="alert">{{ message }}</p>
@@ -41,6 +50,7 @@ import { TenantStore } from "../tenant";
             name="email"
             autocomplete="username"
             required
+            [disabled]="session.loading()"
             [value]="email()"
             (input)="onEmail($event)"
           />
@@ -52,6 +62,7 @@ import { TenantStore } from "../tenant";
             name="password"
             autocomplete="current-password"
             required
+            [disabled]="session.loading()"
             [value]="password()"
             (input)="onPassword($event)"
           />

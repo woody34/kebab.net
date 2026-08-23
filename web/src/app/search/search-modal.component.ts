@@ -15,11 +15,14 @@ import { ApiService, describeError } from "../api";
 import { ArticlesStore } from "../articles";
 import { SearchOverlay } from "./search-overlay";
 import { TenantStore } from "../tenant";
+import { StatusBlockComponent } from "../shared/status-block.component";
+import { runExclusive } from "../shared/busy";
 
 type SearchMode = "results" | "request" | "sent";
 
 @Component({
   selector: "kb-search-modal",
+  imports: [StatusBlockComponent],
   template: `
     @if (overlay.open()) {
       <div class="modal" (click)="close()">
@@ -70,7 +73,9 @@ type SearchMode = "results" | "request" | "sent";
             @if (error()) {
               <p class="error">{{ error() }}</p>
             }
-            @if (mode() === "sent") {
+            @if (store.loading()) {
+              <kb-status kind="loading" title="Loading articles" />
+            } @else if (mode() === "sent") {
               <div class="request-sent">
                 <p>Request sent</p>
                 <p class="page-lede">
@@ -105,28 +110,38 @@ type SearchMode = "results" | "request" | "sent";
                   <button
                     type="button"
                     class="secondary"
+                    [disabled]="busy() !== null"
                     (click)="mode.set('results')"
                   >
                     Cancel
                   </button>
-                  <button type="submit" class="primary">Submit request</button>
+                  <button
+                    type="submit"
+                    class="primary"
+                    [disabled]="busy() !== null"
+                  >
+                    {{
+                      busy() === "request" ? "Submitting…" : "Submit request"
+                    }}
+                  </button>
                 </div>
               </form>
             } @else if (matches().length === 0 && term().trim()) {
-              <div class="empty" style="text-align: center">
-                <p>No articles match "{{ term() }}".</p>
-                <button
-                  type="button"
-                  class="primary"
-                  style="margin-top: 14px"
-                  (click)="openRequest()"
-                >
+              <kb-status
+                kind="empty"
+                [title]="emptySearchTitle()"
+                lede="Request a write-up and you'll be notified when it publishes."
+              >
+                <button type="button" class="primary" (click)="openRequest()">
                   Request this article
                 </button>
-                <p class="page-lede">
-                  We'll write it up and notify you when it's published.
-                </p>
-              </div>
+              </kb-status>
+            } @else if (matches().length === 0) {
+              <kb-status
+                kind="empty"
+                title="No published articles"
+                lede="Search looks through the live knowledge base. Nothing has been published yet."
+              />
             } @else {
               @for (article of matches(); track article.slug; let i = $index) {
                 <button
@@ -160,7 +175,7 @@ export class SearchModalComponent {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
-  private readonly store = inject(ArticlesStore);
+  readonly store = inject(ArticlesStore);
   readonly overlay = inject(SearchOverlay);
   readonly term = signal("");
   readonly error = signal<string | null>(null);
@@ -168,6 +183,7 @@ export class SearchModalComponent {
   readonly mode = signal<SearchMode>("results");
   readonly requestTopic = signal("");
   readonly requestDetails = signal("");
+  readonly busy = signal<string | null>(null);
 
   private readonly queryInput =
     viewChild<ElementRef<HTMLInputElement>>("query");
@@ -191,6 +207,10 @@ export class SearchModalComponent {
     this.mode() === "results" && this.matches().length
       ? `search-opt-${this.active()}`
       : null,
+  );
+
+  readonly emptySearchTitle = computed(
+    () => `No articles match "${this.term()}"`,
   );
 
   constructor() {
@@ -284,18 +304,20 @@ export class SearchModalComponent {
     event.preventDefault();
     const topic = this.requestTopic().trim();
     if (!topic) return;
-    try {
-      await this.api.post("/api/kb/requests", {
-        topic,
-        query: this.term() || topic,
-        context: this.requestDetails().trim() || null,
-      });
-    } catch (requestError) {
-      this.error.set(describeError(requestError));
-      return;
-    }
-    this.error.set(null);
-    this.mode.set("sent");
+    await runExclusive(this.busy, "request", async () => {
+      try {
+        await this.api.post("/api/kb/requests", {
+          topic,
+          query: this.term() || topic,
+          context: this.requestDetails().trim() || null,
+        });
+      } catch (requestError) {
+        this.error.set(describeError(requestError));
+        return;
+      }
+      this.error.set(null);
+      this.mode.set("sent");
+    });
   }
 
   private trapFocus(event: KeyboardEvent): void {

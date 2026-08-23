@@ -15,6 +15,8 @@ export class ArticlesStore {
 
   readonly articles = signal<ArticleSummary[]>([]);
   readonly error = signal<string | null>(null);
+  readonly loading = signal(false);
+  private generation = 0;
 
   constructor() {
     effect(() => {
@@ -24,20 +26,33 @@ export class ArticlesStore {
   }
 
   private async load(uid: string | null): Promise<void> {
+    const gen = ++this.generation;
     if (!uid) {
       this.articles.set([]);
       this.error.set(null);
+      this.loading.set(false);
       return;
     }
+    this.loading.set(true);
     try {
       const body = await this.api.get<{ articles: ArticleSummary[] }>(
         "/api/kb/articles",
       );
+      if (gen !== this.generation) {
+        return;
+      }
       this.articles.set(body.articles ?? []);
       this.error.set(null);
     } catch (error) {
+      if (gen !== this.generation) {
+        return;
+      }
       this.articles.set([]);
       this.error.set(describeError(error));
+    } finally {
+      if (gen === this.generation) {
+        this.loading.set(false);
+      }
     }
   }
 }

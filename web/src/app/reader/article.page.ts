@@ -12,6 +12,8 @@ import { ApiError, ApiService, describeError } from "../api";
 import { ArticleBodyComponent } from "../markdown/article-body.component";
 import { VersionEntry, relativeWhen } from "../models";
 import { AvatarComponent } from "../shared/avatar.component";
+import { runExclusive } from "../shared/busy";
+import { StatusBlockComponent } from "../shared/status-block.component";
 import { VersionHistoryComponent } from "../shared/version-history.component";
 import { SessionStore } from "../session";
 import { TenantStore } from "../tenant";
@@ -50,6 +52,7 @@ interface PublishedArticle {
     AvatarComponent,
     VersionHistoryComponent,
     SideNavComponent,
+    StatusBlockComponent,
   ],
   template: `
     <div class="kb-layout" [class.solo]="!tenant.copy().showSideNav">
@@ -57,8 +60,16 @@ interface PublishedArticle {
         <kb-side-nav />
       }
       <article>
-        @if (error()) {
-          <p class="error">{{ error() }}</p>
+        @if (loading()) {
+          <kb-status kind="loading" title="Loading article" />
+        } @else if (error()) {
+          <kb-status
+            kind="empty"
+            [title]="error() ?? 'Unavailable'"
+            lede="It may have been unpublished, or the link is out of date."
+          >
+            <a routerLink="/" class="primary">Back to the knowledge base</a>
+          </kb-status>
         } @else if (detail()) {
           <nav class="crumb" aria-label="Breadcrumb">
             <a routerLink="/">KB</a>
@@ -86,20 +97,43 @@ interface PublishedArticle {
                 type="button"
                 class="quiet"
                 [class.on]="subscribed()"
+                [disabled]="busy() !== null"
                 (click)="toggleSubscription()"
               >
-                {{ subscribed() ? "Following" : "Follow updates" }}
+                {{
+                  busy() === "subscribe"
+                    ? subscribed()
+                      ? "Updating…"
+                      : "Following…"
+                    : subscribed()
+                      ? "Following"
+                      : "Follow updates"
+                }}
               </button>
               <button
                 type="button"
                 class="quiet"
                 [class.on]="bookmarked()"
+                [disabled]="busy() !== null"
                 (click)="toggleBookmark()"
               >
-                {{ bookmarked() ? "Saved" : "☆ Save" }}
+                {{
+                  busy() === "bookmark"
+                    ? bookmarked()
+                      ? "Removing…"
+                      : "Saving…"
+                    : bookmarked()
+                      ? "Saved"
+                      : "☆ Save"
+                }}
               </button>
-              <button type="button" class="quiet" (click)="recordPrint()">
-                Print
+              <button
+                type="button"
+                class="quiet"
+                [disabled]="busy() !== null"
+                (click)="recordPrint()"
+              >
+                {{ busy() === "print" ? "Preparing…" : "Print" }}
               </button>
             </div>
           </div>
@@ -199,11 +233,21 @@ interface PublishedArticle {
           <kb-article-body [markdown]="detail()!.body" />
           <section class="helpful">
             <span>Was this article helpful?</span>
-            <button type="button" class="quiet" (click)="vote(true)">
-              Yes
+            <button
+              type="button"
+              class="quiet"
+              [disabled]="busy() !== null"
+              (click)="vote(true)"
+            >
+              {{ busy() === "vote-yes" ? "Sending…" : "Yes" }}
             </button>
-            <button type="button" class="quiet" (click)="vote(false)">
-              No
+            <button
+              type="button"
+              class="quiet"
+              [disabled]="busy() !== null"
+              (click)="vote(false)"
+            >
+              {{ busy() === "vote-no" ? "Sending…" : "No" }}
             </button>
             @if (voteMessage()) {
               <span class="page-lede">{{ voteMessage() }}</span>
@@ -215,13 +259,26 @@ interface PublishedArticle {
               Private note to the documentation team. Do not include patient
               information.
             </p>
-            <form (submit)="sendFeedback($event)">
+            <form
+              (submit)="sendFeedback($event)"
+              [attr.aria-busy]="busy() === 'feedback'"
+            >
               <label class="field">
                 <span>What should change?</span>
-                <textarea name="message" rows="3" required></textarea>
+                <textarea
+                  name="message"
+                  rows="3"
+                  required
+                  [disabled]="busy() === 'feedback'"
+                ></textarea>
               </label>
-              <button type="submit" class="primary" style="margin-top: 14px">
-                Send
+              <button
+                type="submit"
+                class="primary"
+                style="margin-top: 14px"
+                [disabled]="busy() !== null"
+              >
+                {{ busy() === "feedback" ? "Sending…" : "Send" }}
               </button>
             </form>
           </section>
@@ -238,11 +295,13 @@ export class ArticlePage {
   readonly tenant = inject(TenantStore);
   readonly detail = signal<PublishedArticle | null>(null);
   readonly error = signal<string | null>(null);
+  readonly loading = signal(true);
   readonly actionError = signal<string | null>(null);
   readonly voteMessage = signal<string | null>(null);
   readonly bookmarked = signal(false);
   readonly subscribed = signal(false);
   readonly changedOpen = signal(false);
+  readonly busy = signal<string | null>(null);
   readonly relativeWhen = relativeWhen;
 
   readonly documentId = computed(() => {
@@ -264,6 +323,7 @@ export class ArticlePage {
       untracked(() => {
         this.detail.set(null);
         this.error.set(null);
+        this.loading.set(true);
         this.actionError.set(null);
         this.voteMessage.set(null);
         this.bookmarked.set(false);
@@ -277,46 +337,56 @@ export class ArticlePage {
   async toggleBookmark(): Promise<void> {
     const slug = this.detail()?.slug;
     if (!slug) return;
-    try {
-      if (this.bookmarked()) {
-        await this.api.delete(`/api/me/bookmarks/${encodeURIComponent(slug)}`);
-      } else {
-        await this.api.post(`/api/me/bookmarks/${encodeURIComponent(slug)}`);
+    await runExclusive(this.busy, "bookmark", async () => {
+      try {
+        if (this.bookmarked()) {
+          await this.api.delete(
+            `/api/me/bookmarks/${encodeURIComponent(slug)}`,
+          );
+        } else {
+          await this.api.post(`/api/me/bookmarks/${encodeURIComponent(slug)}`);
+        }
+        this.bookmarked.set(!this.bookmarked());
+      } catch (cause) {
+        this.actionError.set(describeError(cause));
       }
-      this.bookmarked.set(!this.bookmarked());
-    } catch (cause) {
-      this.actionError.set(describeError(cause));
-    }
+    });
   }
 
   async toggleSubscription(): Promise<void> {
     const category = this.detail()?.category;
     if (!category) return;
-    try {
-      if (this.subscribed()) {
-        await this.api.delete(
-          `/api/me/subscriptions/${encodeURIComponent(category)}`,
-        );
-      } else {
-        await this.api.post(
-          `/api/me/subscriptions/${encodeURIComponent(category)}`,
-        );
+    await runExclusive(this.busy, "subscribe", async () => {
+      try {
+        if (this.subscribed()) {
+          await this.api.delete(
+            `/api/me/subscriptions/${encodeURIComponent(category)}`,
+          );
+        } else {
+          await this.api.post(
+            `/api/me/subscriptions/${encodeURIComponent(category)}`,
+          );
+        }
+        this.subscribed.set(!this.subscribed());
+      } catch (cause) {
+        this.actionError.set(describeError(cause));
       }
-      this.subscribed.set(!this.subscribed());
-    } catch (cause) {
-      this.actionError.set(describeError(cause));
-    }
+    });
   }
 
   async recordPrint(): Promise<void> {
     const slug = this.detail()?.slug;
     if (!slug) return;
-    try {
-      await this.api.post(`/api/kb/articles/${encodeURIComponent(slug)}/print`);
-      window.print();
-    } catch (cause) {
-      this.actionError.set(describeError(cause));
-    }
+    await runExclusive(this.busy, "print", async () => {
+      try {
+        await this.api.post(
+          `/api/kb/articles/${encodeURIComponent(slug)}/print`,
+        );
+        window.print();
+      } catch (cause) {
+        this.actionError.set(describeError(cause));
+      }
+    });
   }
 
   async sendFeedback(event: Event): Promise<void> {
@@ -325,39 +395,49 @@ export class ArticlePage {
     if (!slug) return;
     const form = event.target as HTMLFormElement;
     const data = new FormData(form);
-    try {
-      await this.api.post(
-        `/api/kb/articles/${encodeURIComponent(slug)}/feedback`,
-        { message: String(data.get("message") ?? "") },
-      );
-      form.reset();
-      this.voteMessage.set("Feedback sent.");
-    } catch (cause) {
-      this.actionError.set(describeError(cause));
-    }
+    await runExclusive(this.busy, "feedback", async () => {
+      try {
+        await this.api.post(
+          `/api/kb/articles/${encodeURIComponent(slug)}/feedback`,
+          { message: String(data.get("message") ?? "") },
+        );
+        form.reset();
+        this.voteMessage.set("Feedback sent.");
+      } catch (cause) {
+        this.actionError.set(describeError(cause));
+      }
+    });
   }
 
   async vote(helpful: boolean): Promise<void> {
     const slug = this.detail()?.slug;
     if (!slug) return;
-    try {
-      await this.api.post(
-        `/api/kb/articles/${encodeURIComponent(slug)}/helpfulness`,
-        { helpful },
-      );
-      this.voteMessage.set("Thanks for the feedback.");
-    } catch {
-      this.voteMessage.set("Could not record that vote.");
-    }
+    await runExclusive(
+      this.busy,
+      helpful ? "vote-yes" : "vote-no",
+      async () => {
+        try {
+          await this.api.post(
+            `/api/kb/articles/${encodeURIComponent(slug)}/helpfulness`,
+            { helpful },
+          );
+          this.voteMessage.set("Thanks for the feedback.");
+        } catch {
+          this.voteMessage.set("Could not record that vote.");
+        }
+      },
+    );
   }
 
   private async load(slug: string): Promise<void> {
+    this.loading.set(true);
     try {
       this.detail.set(
         await this.api.get<PublishedArticle>(
           `/api/kb/articles/${encodeURIComponent(slug)}`,
         ),
       );
+      this.error.set(null);
     } catch (cause) {
       this.error.set(
         cause instanceof ApiError && cause.status === 404
@@ -365,6 +445,8 @@ export class ArticlePage {
           : describeError(cause),
       );
       return;
+    } finally {
+      this.loading.set(false);
     }
     await this.loadReaderState(slug);
   }
