@@ -79,6 +79,10 @@ public sealed class KebabWebFactory : WebApplicationFactory<Program>
             ["KEBAB_JWT_ROLE_MAP"] = "",
             ["KEBAB_MONGO_URL"] = "",
             ["KEBAB_MONGO_DATABASE"] = "",
+            ["KEBAB_SQLSERVER_CONNECTION"] = "",
+            ["KEBAB_ASSET_STORE"] = "",
+            ["KEBAB_AZURE_BLOB_CONNECTION"] = "",
+            ["KEBAB_AZURE_BLOB_CONTAINER"] = "",
             ["KEBAB_NOTIFICATION_CATALOG"] = "",
             ["KEBAB_STANDARDS_REGISTRY"] = "",
         };

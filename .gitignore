@@ -2,6 +2,7 @@ bin/
 obj/
 .kebab-assets/
 web/node_modules/
+plugins/**/node_modules/
 web/dist/
 web/.angular/
 src/Kebab.Api/wwwroot/*

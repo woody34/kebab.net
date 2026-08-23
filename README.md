@@ -65,10 +65,15 @@ src/
   Kebab.Application       ingest, workflow, reader, and record services; the
                           event announcer and its JSON Schema
   Kebab.Infrastructure.*  adapters behind Domain ports: Bus (loopback
-                          request-reply + object store; NATS later), Memory
-                          and Mongo plugin bodies, Assets, Auth (static / JWT)
+                          request-reply + object store; NATS later), Memory,
+                          Mongo, and SQL plugin bodies, Azure Blob object
+                          store, Assets, Auth (static / JWT)
   Kebab.Api               composition root, the two controllers (machine and
                           human surfaces), tenant identity
+plugins/                  protocol-compatible TypeScript plugin bodies
+                          (MongoDB driver, Google Cloud Storage) tested
+                          against emulators; not wired to in-process loopback
+                          until NATS
 web/                      Angular reader, review, and account surfaces
 tests/                    domain, contract, application, and HTTP suites
 ```
@@ -81,11 +86,14 @@ The API process never talks to a database or disk as `IArticleRepository` /
 `IAssetStore`. Application services call those ports; the composition root
 binds **bus clients**. A data plugin (in-process today) subscribes to
 `kebab.data.*` and forwards to an inner store selected by `KEBAB_REPOSITORY`
-(`memory` by default, or `mongodb`). Asset bytes travel on an object-store
-port (the loopback analog of a JetStream Object Store), not as JSON on the
-request-reply subjects. `KEBAB_BUS` defaults to `loopback` so tests and
+(`memory` by default, or `mongodb` / `sqlserver`). Asset bytes travel on an
+object-store port (the loopback analog of a JetStream Object Store), not as
+JSON on the request-reply subjects; `KEBAB_ASSET_STORE` selects `memory`,
+`filesystem`, or `azure`. `KEBAB_BUS` defaults to `loopback` so tests and
 `kebab:dev-api` stay one process with no broker. `nats` is rejected at
-startup until that slice lands.
+startup until that slice lands. TypeScript MongoDB and GCS plugin bodies
+speak the same envelope as the in-process plugin and are proven against
+`mongodb-memory-server` and fake-gcs-server.
 
 ## Tasks
 
@@ -300,7 +308,8 @@ apply.
 ## Assets
 
 Screenshots and video land in the file plugin: an in-memory object store by
-default, filesystem when `KEBAB_ASSET_DIR` is set. The HTTP surface is
+default, filesystem when `KEBAB_ASSET_DIR` is set, Azure Blob when
+`KEBAB_ASSET_STORE=azure`. The HTTP surface is
 unchanged — they are served from `/assets/{key}` with content types inferred
 from the extension. The route is deliberately unauthenticated — `<img>` and
 `<video>` cannot attach a session cookie's sibling `Authorization` header,
@@ -324,6 +333,7 @@ directly still cover sequencing without a bus.
 ```bash
 dotnet test kebab.sln     # every suite, on net10.0
 cd web && npm test        # markdown pipeline, in Node's test runner
+moon run kebab:plugin-test  # TypeScript MongoDB + GCS plugin bodies
 ```
 
 What the suites pin, beyond the usual:
@@ -336,12 +346,14 @@ What the suites pin, beyond the usual:
   GitHub semantic that a comment never dismisses a standing approval.
 - **Role gates over HTTP** — a table-driven matrix of every human route ×
   {anonymous, reader, reviewer, admin}.
-- **Repository conformance** — the in-memory and Mongo adapters proven
-  behaviorally identical (round-trips, listing order, miss paths) against a
-  real ephemeral `mongod`, so "tests pass in memory mode" cannot hide a Mongo
-  divergence. The two asset stores get the same treatment. The same
-  article/record semantics are also proven through loopback bus clients so
-  the plugin boundary cannot drift from the inner stores.
+- **Repository conformance** — memory, Mongo, and SQL Server plugin bodies
+  proven indistinguishable (round-trips, listing order, miss paths, unique
+  slug on create and save). Mongo uses an ephemeral `mongod`; SQL Server uses
+  the official Microsoft image via Testcontainers. Azure Blob is proven
+  against Azurite. TypeScript MongoDB and GCS bodies use `mongodb-memory-server`
+  and fake-gcs-server. The same article/record semantics are also proven
+  through loopback bus clients so the plugin boundary cannot drift from the
+  inner stores.
 - **Zip safety** — refusal above every cap, acceptance at the limit, and
   hostile inputs: forged declared sizes, traversal paths, duplicate basenames.
 - **Auth** — timing-safe machine-token comparison, bare-vs-Bearer parsing,

@@ -28,6 +28,12 @@ tasks:
       - "tests/**/*"
       - "kebab.sln"
 
+  plugin-test:
+    command: "npm --prefix plugins/mongodb-ts test && npm --prefix plugins/gcs-ts test"
+    toolchain: "system"
+    inputs:
+      - "plugins/**/*"
+
   format:
     command: "dotnet format kebab.sln --verify-no-changes"
     toolchain: "system"

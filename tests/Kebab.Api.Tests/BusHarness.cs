@@ -27,4 +27,27 @@ internal static class BusHarness
             });
         return (bus, plugin);
     }
+
+    public static (LoopbackMessageBus Bus, DataPlugin Plugin) Start(DataStores stores)
+    {
+        var bus = new LoopbackMessageBus();
+        var plugin = new DataPlugin(bus, stores);
+        return (bus, plugin);
+    }
+
+    public static DataStores FromSql(Kebab.Infrastructure.Sql.SqlStores sql) =>
+        new()
+        {
+            Articles = sql.Articles,
+            Reviews = sql.Reviews,
+            Verifications = sql.Verifications,
+            Bookmarks = sql.Bookmarks,
+            Subscriptions = sql.Subscriptions,
+            Feedback = sql.Feedback,
+            ArticleRequests = sql.ArticleRequests,
+            Inbox = sql.Inbox,
+            Profiles = sql.Profiles,
+            Helpfulness = sql.Helpfulness,
+            Prints = sql.Prints,
+        };
 }

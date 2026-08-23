@@ -16,6 +16,10 @@
     <PackageReference Include="MongoDB.Driver" Version="3.11.0" />
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+    <PackageReference Include="Xunit.SkippableFact" Version="1.4.13" />
+    <PackageReference Include="Testcontainers" Version="4.14.0" />
+    <PackageReference Include="Testcontainers.MsSql" Version="4.14.0" />
+    <PackageReference Include="Testcontainers.Azurite" Version="4.14.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -32,6 +36,8 @@
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Assets\Kebab.Infrastructure.Assets.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Auth\Kebab.Infrastructure.Auth.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
+    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Sql\Kebab.Infrastructure.Sql.csproj" />
+    <ProjectReference Include="..\..\src\Kebab.Infrastructure.AzureBlobs\Kebab.Infrastructure.AzureBlobs.csproj" />
   </ItemGroup>
 
 </Project>

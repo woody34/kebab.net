@@ -1,0 +1,16 @@
+{
+  "name": "@kebab/plugin-mongodb",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --import tsx --test test/plugin.test.ts"
+  },
+  "dependencies": {
+    "mongodb": "^6.16.0"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^10.1.4",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}

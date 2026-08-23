@@ -1,0 +1,359 @@
+import { MongoServerError, type Db } from "mongodb";
+import { subjects } from "./subjects.ts";
+
+export type BusError = {
+  code: string;
+  message: string;
+  slug?: string;
+  aggregateId?: string;
+  expected?: number;
+  actual?: number;
+};
+
+export type BusRequest = { requestId: string; payload: unknown };
+export type BusReply = {
+  requestId: string;
+  ok: boolean;
+  body: unknown;
+  error: BusError | null;
+};
+
+type ArticleDoc = {
+  _id: string;
+  slug: string;
+  category: string;
+  title: string;
+  publishedRevisionId: string | null;
+  revisions: Array<{ id: string; status: string } & Record<string, unknown>>;
+  audit: unknown[];
+};
+
+const newestFirst = (left: string, right: string) => (left < right ? 1 : left > right ? -1 : 0);
+
+const slugConflict = (slug: string): BusError => ({
+  code: "slug_conflict",
+  message: `An article with slug "${slug}" already exists`,
+  slug,
+});
+
+const backend = (message: string): BusError => ({ code: "backend", message });
+
+const ok = (requestId: string, body: unknown): BusReply => ({
+  requestId,
+  ok: true,
+  body,
+  error: null,
+});
+
+const fail = (requestId: string, error: BusError): BusReply => ({
+  requestId,
+  ok: false,
+  body: null,
+  error,
+});
+
+const isDuplicate = (error: unknown) => error instanceof MongoServerError && error.code === 11000;
+
+const articleBody = (doc: ArticleDoc) => ({
+  id: doc._id,
+  slug: doc.slug,
+  category: doc.category,
+  title: doc.title,
+  publishedRevisionId: doc.publishedRevisionId,
+  revisions: doc.revisions,
+  audit: doc.audit,
+});
+
+const fromArticlePayload = (payload: Record<string, unknown>): ArticleDoc => ({
+  _id: String(payload.id),
+  slug: String(payload.slug),
+  category: String(payload.category),
+  title: String(payload.title),
+  publishedRevisionId: (payload.publishedRevisionId as string | null) ?? null,
+  revisions: (payload.revisions as ArticleDoc["revisions"]) ?? [],
+  audit: (payload.audit as unknown[]) ?? [],
+});
+
+async function newest<T extends { createdAt: string }>(
+  db: Db,
+  collection: string,
+  filter: object,
+): Promise<T | null> {
+  const rows = await db
+    .collection<T>(collection)
+    .find(filter)
+    .sort({ createdAt: -1 })
+    .limit(1)
+    .toArray();
+  return rows[0] ?? null;
+}
+
+async function listNewest<T extends { createdAt?: string; printedAt?: string }>(
+  db: Db,
+  collection: string,
+  filter: object,
+  field: "createdAt" | "printedAt",
+): Promise<T[]> {
+  return db.collection<T>(collection).find(filter).sort({ [field]: -1 }).toArray();
+}
+
+export async function ensureIndexes(db: Db): Promise<void> {
+  await db.collection("articles").createIndex({ slug: 1 }, { unique: true });
+  await db.collection("reviews").createIndex({ articleId: 1 });
+  await db.collection("bookmarks").createIndex({ uid: 1 });
+  await db.collection("subscriptions").createIndex({ uid: 1 });
+  await db.collection("subscriptions").createIndex({ category: 1 });
+  await db.collection("articleRequests").createIndex({ articleId: 1 });
+  await db.collection("inbox").createIndex({ recipientUid: 1 });
+  await db.collection("helpfulness").createIndex({ slug: 1 });
+  await db.collection("printAudits").createIndex({ articleId: 1 });
+}
+
+export async function handle(db: Db, subject: string, raw: Buffer | Uint8Array): Promise<Buffer> {
+  const request = JSON.parse(Buffer.from(raw).toString("utf8")) as BusRequest;
+  try {
+    const reply = await dispatch(db, subject, request);
+    return Buffer.from(JSON.stringify(reply), "utf8");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return Buffer.from(JSON.stringify(fail(request.requestId ?? "unknown", backend(message))), "utf8");
+  }
+}
+
+async function dispatch(db: Db, subject: string, request: BusRequest): Promise<BusReply> {
+  const payload = (request.payload ?? {}) as Record<string, unknown>;
+  const id = request.requestId;
+
+  switch (subject) {
+    case subjects.articlesFindBySlug: {
+      const doc = await db.collection<ArticleDoc>("articles").findOne({ slug: payload.slug });
+      return ok(id, doc ? articleBody(doc) : null);
+    }
+    case subjects.articlesFindById: {
+      const doc = await db.collection<ArticleDoc>("articles").findOne({ _id: String(payload.id) });
+      return ok(id, doc ? articleBody(doc) : null);
+    }
+    case subjects.articlesCreate: {
+      const doc = fromArticlePayload(payload);
+      try {
+        await db.collection<ArticleDoc>("articles").insertOne(doc);
+        return ok(id, articleBody(doc));
+      } catch (error) {
+        if (isDuplicate(error)) {
+          return fail(id, slugConflict(doc.slug));
+        }
+        throw error;
+      }
+    }
+    case subjects.articlesSave: {
+      const doc = fromArticlePayload(payload);
+      try {
+        await db.collection<ArticleDoc>("articles").replaceOne({ _id: doc._id }, doc, { upsert: true });
+        return ok(id, articleBody(doc));
+      } catch (error) {
+        if (isDuplicate(error)) {
+          return fail(id, slugConflict(doc.slug));
+        }
+        throw error;
+      }
+    }
+    case subjects.articlesFindPublished: {
+      const docs = await db
+        .collection<ArticleDoc>("articles")
+        .find({ publishedRevisionId: { $ne: null } })
+        .sort({ slug: 1 })
+        .toArray();
+      const published = docs.filter((article) =>
+        article.revisions.some(
+          (revision) => revision.id === article.publishedRevisionId && revision.status === "published",
+        ),
+      );
+      return ok(id, published.map(articleBody));
+    }
+    case subjects.articlesFindByRevisionStatus: {
+      const status = String(payload.status);
+      const docs = await db
+        .collection<ArticleDoc>("articles")
+        .find({ "revisions.status": status })
+        .sort({ slug: 1 })
+        .toArray();
+      return ok(id, docs.map(articleBody));
+    }
+    case subjects.reviewsFindOpenByArticle: {
+      const article = fromArticlePayload(payload);
+      const reviews = await db
+        .collection<{ articleId: string; headRevisionId: string; createdAt: string }>("reviews")
+        .find({ articleId: article._id })
+        .sort({ createdAt: -1 })
+        .toArray();
+      const open = reviews.find((review) => {
+        const head = article.revisions.find((revision) => revision.id === review.headRevisionId);
+        return head?.status === "inReview" || head?.status === "approved";
+      });
+      return ok(id, open ?? null);
+    }
+    case subjects.reviewsFindByArticleId: {
+      const review = await newest(db, "reviews", { articleId: payload.articleId });
+      return ok(id, review);
+    }
+    case subjects.reviewsSave: {
+      const review = { ...payload, _id: String(payload.id) };
+      await db.collection("reviews").replaceOne({ _id: review._id }, review, { upsert: true });
+      return ok(id, payload);
+    }
+    case subjects.reviewsListByArticle: {
+      const reviews = await listNewest(db, "reviews", { articleId: payload.articleId }, "createdAt");
+      return ok(id, reviews);
+    }
+    case subjects.verificationsRecord: {
+      await db
+        .collection("verifications")
+        .replaceOne({ _id: String(payload.slug) }, { ...payload, _id: String(payload.slug) }, { upsert: true });
+      return ok(id, payload);
+    }
+    case subjects.verificationsFindBySlug: {
+      const entry = await db.collection("verifications").findOne({ _id: String(payload.slug) });
+      return ok(id, entry);
+    }
+    case subjects.verificationsFindBySlugs: {
+      const slugs = (payload.slugs as string[]) ?? [];
+      const rows = await db.collection("verifications").find({ _id: { $in: slugs } }).toArray();
+      const map: Record<string, unknown> = {};
+      for (const row of rows) {
+        map[String(row._id)] = row;
+      }
+      return ok(id, map);
+    }
+    case subjects.bookmarksSave:
+    case subjects.subscriptionsSave:
+    case subjects.feedbackSave:
+    case subjects.articleRequestsSave:
+    case subjects.inboxSave: {
+      const collection = collectionFor(subject);
+      await db.collection(collection).replaceOne({ _id: String(payload.id) }, { ...payload, _id: String(payload.id) }, {
+        upsert: true,
+      });
+      return ok(id, payload);
+    }
+    case subjects.bookmarksFind: {
+      const row = await db
+        .collection("bookmarks")
+        .findOne({ _id: `${payload.uid}:${payload.slug}` });
+      return ok(id, row);
+    }
+    case subjects.bookmarksListSaved: {
+      const rows = await listNewest(
+        db,
+        "bookmarks",
+        { uid: payload.uid, redactedAt: null },
+        "createdAt",
+      );
+      return ok(id, rows);
+    }
+    case subjects.subscriptionsFind: {
+      const row = await db
+        .collection("subscriptions")
+        .findOne({ _id: `${payload.uid}:${payload.category}` });
+      return ok(id, row);
+    }
+    case subjects.subscriptionsListFollowed: {
+      const rows = await listNewest(
+        db,
+        "subscriptions",
+        { uid: payload.uid, redactedAt: null },
+        "createdAt",
+      );
+      return ok(id, rows);
+    }
+    case subjects.subscriptionsListFollowers: {
+      const rows = await listNewest(
+        db,
+        "subscriptions",
+        { category: payload.category, redactedAt: null },
+        "createdAt",
+      );
+      return ok(id, rows);
+    }
+    case subjects.feedbackFindById:
+    case subjects.articleRequestsFindById:
+    case subjects.inboxFindById: {
+      const collection = collectionFor(subject);
+      const row = await db.collection(collection).findOne({ _id: String(payload.id) });
+      return ok(id, row);
+    }
+    case subjects.feedbackListForTriage: {
+      return ok(id, await listNewest(db, "feedback", {}, "createdAt"));
+    }
+    case subjects.articleRequestsListForTriage: {
+      return ok(id, await listNewest(db, "articleRequests", {}, "createdAt"));
+    }
+    case subjects.articleRequestsListForArticle: {
+      return ok(
+        id,
+        await listNewest(db, "articleRequests", { articleId: payload.articleId }, "createdAt"),
+      );
+    }
+    case subjects.inboxListInbox: {
+      return ok(
+        id,
+        await listNewest(
+          db,
+          "inbox",
+          { recipientUid: payload.uid, redactedAt: null },
+          "createdAt",
+        ),
+      );
+    }
+    case subjects.profilesSave: {
+      await db
+        .collection("profiles")
+        .replaceOne({ _id: String(payload.uid) }, { ...payload, _id: String(payload.uid) }, { upsert: true });
+      return ok(id, payload);
+    }
+    case subjects.profilesFindByUid: {
+      const row = await db.collection("profiles").findOne({ _id: String(payload.uid) });
+      if (!row || row.redactedAt) {
+        return ok(id, null);
+      }
+      return ok(id, row);
+    }
+    case subjects.helpfulnessRecord: {
+      await db.collection("helpfulness").insertOne({ ...payload, _id: String(payload.id) });
+      return ok(id, payload);
+    }
+    case subjects.helpfulnessListForSlug: {
+      const rows = await listNewest(db, "helpfulness", { slug: payload.slug }, "createdAt");
+      return ok(id, rows);
+    }
+    case subjects.printsRecord: {
+      await db.collection("printAudits").insertOne({ ...payload, _id: String(payload.id) });
+      return ok(id, payload);
+    }
+    case subjects.printsListForArticle: {
+      const rows = await listNewest(db, "printAudits", { articleId: payload.articleId }, "printedAt");
+      return ok(id, rows);
+    }
+    default:
+      return fail(id, backend(`Unknown subject ${subject}`));
+  }
+}
+
+function collectionFor(subject: string): string {
+  if (subject.startsWith("kebab.data.bookmarks.")) {
+    return "bookmarks";
+  }
+  if (subject.startsWith("kebab.data.subscriptions.")) {
+    return "subscriptions";
+  }
+  if (subject.startsWith("kebab.data.feedback.")) {
+    return "feedback";
+  }
+  if (subject.startsWith("kebab.data.articleRequests.")) {
+    return "articleRequests";
+  }
+  if (subject.startsWith("kebab.data.inbox.")) {
+    return "inbox";
+  }
+  throw new Error(`No collection for ${subject}`);
+}
+

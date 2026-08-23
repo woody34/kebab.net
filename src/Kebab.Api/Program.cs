@@ -6,8 +6,10 @@ using Kebab.Domain;
 using Kebab.Infrastructure.Assets;
 using Kebab.Infrastructure.Auth;
 using Kebab.Infrastructure.Bus;
+using Kebab.Infrastructure.AzureBlobs;
 using Kebab.Infrastructure.Memory;
 using Kebab.Infrastructure.Mongo;
+using Kebab.Infrastructure.Sql;
 using Microsoft.AspNetCore.StaticFiles;
 using MongoDB.Driver;
 
@@ -247,44 +249,75 @@ public partial class Program
         services.AddSingleton<IMessageBus, LoopbackMessageBus>();
 
         var repository = Configured(configuration, "KEBAB_REPOSITORY") ?? "memory";
-        if (repository.Equals("mongodb", StringComparison.OrdinalIgnoreCase))
+        switch (repository.ToLowerInvariant())
         {
-            var url = Configured(configuration, "KEBAB_MONGO_URL") ?? "mongodb://localhost:27017";
-            var databaseName = Configured(configuration, "KEBAB_MONGO_DATABASE") ?? "kebab";
-            var database = new MongoClient(url).GetDatabase(databaseName);
-            services.AddSingleton(database);
-            services.AddHostedService<MongoIndexInitializer>();
-            services.AddSingleton(_ => new DataStores
-            {
-                Articles = new MongoArticleRepository(database),
-                Reviews = new MongoReviewRepository(database),
-                Verifications = new MongoVerificationRepository(database),
-                Bookmarks = new MongoBookmarkRepository(database),
-                Subscriptions = new MongoSubscriptionRepository(database),
-                Feedback = new MongoFeedbackRepository(database),
-                ArticleRequests = new MongoArticleRequestRepository(database),
-                Inbox = new MongoNotificationRepository(database),
-                Profiles = new MongoProfileRepository(database),
-                Helpfulness = new MongoHelpfulnessRepository(database),
-                Prints = new MongoPrintAuditRepository(database),
-            });
-        }
-        else
-        {
-            services.AddSingleton(_ => new DataStores
-            {
-                Articles = new InMemoryArticleRepository(),
-                Reviews = new InMemoryReviewRepository(),
-                Verifications = new InMemoryVerificationRepository(),
-                Bookmarks = new InMemoryBookmarkRepository(),
-                Subscriptions = new InMemorySubscriptionRepository(),
-                Feedback = new InMemoryFeedbackRepository(),
-                ArticleRequests = new InMemoryArticleRequestRepository(),
-                Inbox = new InMemoryNotificationRepository(),
-                Profiles = new InMemoryProfileRepository(),
-                Helpfulness = new InMemoryHelpfulnessRepository(),
-                Prints = new InMemoryPrintAuditRepository(),
-            });
+            case "mongodb":
+                {
+                    var url = Configured(configuration, "KEBAB_MONGO_URL") ?? "mongodb://localhost:27017";
+                    var databaseName = Configured(configuration, "KEBAB_MONGO_DATABASE") ?? "kebab";
+                    var database = new MongoClient(url).GetDatabase(databaseName);
+                    services.AddSingleton(database);
+                    services.AddHostedService<MongoIndexInitializer>();
+                    services.AddSingleton(_ => new DataStores
+                    {
+                        Articles = new MongoArticleRepository(database),
+                        Reviews = new MongoReviewRepository(database),
+                        Verifications = new MongoVerificationRepository(database),
+                        Bookmarks = new MongoBookmarkRepository(database),
+                        Subscriptions = new MongoSubscriptionRepository(database),
+                        Feedback = new MongoFeedbackRepository(database),
+                        ArticleRequests = new MongoArticleRequestRepository(database),
+                        Inbox = new MongoNotificationRepository(database),
+                        Profiles = new MongoProfileRepository(database),
+                        Helpfulness = new MongoHelpfulnessRepository(database),
+                        Prints = new MongoPrintAuditRepository(database),
+                    });
+                    break;
+                }
+            case "sqlserver":
+                {
+                    var connection = Configured(configuration, "KEBAB_SQLSERVER_CONNECTION")
+                        ?? throw new InvalidOperationException(
+                            "KEBAB_REPOSITORY=sqlserver requires KEBAB_SQLSERVER_CONNECTION.");
+                    services.AddSingleton(_ =>
+                    {
+                        var sql = SqlStores.Connect(connection);
+                        return new DataStores
+                        {
+                            Articles = sql.Articles,
+                            Reviews = sql.Reviews,
+                            Verifications = sql.Verifications,
+                            Bookmarks = sql.Bookmarks,
+                            Subscriptions = sql.Subscriptions,
+                            Feedback = sql.Feedback,
+                            ArticleRequests = sql.ArticleRequests,
+                            Inbox = sql.Inbox,
+                            Profiles = sql.Profiles,
+                            Helpfulness = sql.Helpfulness,
+                            Prints = sql.Prints,
+                        };
+                    });
+                    break;
+                }
+            case "memory":
+                services.AddSingleton(_ => new DataStores
+                {
+                    Articles = new InMemoryArticleRepository(),
+                    Reviews = new InMemoryReviewRepository(),
+                    Verifications = new InMemoryVerificationRepository(),
+                    Bookmarks = new InMemoryBookmarkRepository(),
+                    Subscriptions = new InMemorySubscriptionRepository(),
+                    Feedback = new InMemoryFeedbackRepository(),
+                    ArticleRequests = new InMemoryArticleRequestRepository(),
+                    Inbox = new InMemoryNotificationRepository(),
+                    Profiles = new InMemoryProfileRepository(),
+                    Helpfulness = new InMemoryHelpfulnessRepository(),
+                    Prints = new InMemoryPrintAuditRepository(),
+                });
+                break;
+            default:
+                throw new InvalidOperationException(
+                    $"KEBAB_REPOSITORY={repository} is not supported. Use memory, mongodb, or sqlserver.");
         }
 
         services.AddSingleton<DataPlugin>();
@@ -304,14 +337,34 @@ public partial class Program
 
         var assetDir = Configured(configuration, "KEBAB_ASSET_DIR");
         var assetBase = Configured(configuration, "KEBAB_ASSET_BASE_URL") ?? "/assets";
-        if (assetDir is null)
+        var assetStore = Configured(configuration, "KEBAB_ASSET_STORE");
+        switch ((assetStore ?? (assetDir is null ? "memory" : "filesystem")).ToLowerInvariant())
         {
-            services.AddSingleton<IObjectStore, MemoryObjectStore>();
-        }
-        else
-        {
-            services.AddSingleton<IObjectStore>(_ =>
-                new AssetStoreObjectStore(new FileSystemAssetStore(assetDir, assetBase)));
+            case "azure":
+                {
+                    var connection = Configured(configuration, "KEBAB_AZURE_BLOB_CONNECTION")
+                        ?? throw new InvalidOperationException(
+                            "KEBAB_ASSET_STORE=azure requires KEBAB_AZURE_BLOB_CONNECTION.");
+                    var container = Configured(configuration, "KEBAB_AZURE_BLOB_CONTAINER") ?? "kebab-assets";
+                    services.AddSingleton<IObjectStore>(_ => new AzureBlobObjectStore(connection, container));
+                    break;
+                }
+            case "filesystem":
+                if (assetDir is null)
+                {
+                    throw new InvalidOperationException(
+                        "KEBAB_ASSET_STORE=filesystem requires KEBAB_ASSET_DIR.");
+                }
+
+                services.AddSingleton<IObjectStore>(_ =>
+                    new AssetStoreObjectStore(new FileSystemAssetStore(assetDir, assetBase)));
+                break;
+            case "memory":
+                services.AddSingleton<IObjectStore, MemoryObjectStore>();
+                break;
+            default:
+                throw new InvalidOperationException(
+                    $"KEBAB_ASSET_STORE={assetStore} is not supported. Use memory, filesystem, or azure.");
         }
 
         services.AddSingleton<IAssetStore>(provider =>
