@@ -110,7 +110,7 @@ moon run kebab:run          # API only (production-style)
 moon run kebab:dev-api      # API on :3000 (long-running)
 moon run kebab:dev-ui       # Angular on :4200, proxied to the API
 moon run kebab:dev          # API + UI together
-moon run kebab:seed         # published article + in-review article (API must be up)
+moon run kebab:seed         # Getting Started how-tos + sample published/in-review articles (API must be up)
 ```
 
 From the repository root those names are unique, so `moon run dev`, `moon run dev-api`, and `moon run dev-ui` resolve to kebab as well.
@@ -139,13 +139,18 @@ the API is up, and again if you restart it):
 moon run kebab:seed
 ```
 
-That posts two captures to the running API: one published Knowledge Base
-article (Credentialing) and one still in the Review queue (Logs). Seed reads
-`KEBAB_INGEST_TOKEN` / `KEBAB_PUBLISH_TOKEN` the same way the API does: a
-non-empty process environment variable, then `.env`, then `.env.example`,
-then the built-in `dev-*-token` defaults. A 401 means those tokens do not
-match the running API — restart `kebab:dev-api` after editing `.env`, and
-unset a stale exported `KEBAB_INGEST_TOKEN` in the shell.
+That posts the captures under `scripts/articles/` to the running API:
+
+- **Getting Started** (published) — Access the knowledge base, Complete a
+  review, Configure your profile
+- **Credentialing** (published) — a sample document-request walkthrough
+- **Logs** (in review) — a sample template change waiting in Review
+
+Seed reads `KEBAB_INGEST_TOKEN` / `KEBAB_PUBLISH_TOKEN` the same way the API
+does: a non-empty process environment variable, then `.env`, then
+`.env.example`, then the built-in `dev-*-token` defaults. A 401 means those
+tokens do not match the running API — restart `kebab:dev-api` after editing
+`.env`, and unset a stale exported `KEBAB_INGEST_TOKEN` in the shell.
 
 ## Sign in — no Docker, no extra auth service
 

@@ -1,0 +1,23 @@
+{
+  "title": "Add a Comments field to a log template",
+  "audience": "Logs administrators",
+  "slug": "add-a-comments-field-to-a-log-template",
+  "category": "Logs",
+  "version": "1.13",
+  "lastReviewed": "2026-08-20",
+  "overview": "Add a free-text Comments field to an existing log template.",
+  "prerequisites": ["Access to Logs → Templates"],
+  "sourceRunId": "kebab-seed-review-v1",
+  "steps": [
+    {
+      "label": "Open the template",
+      "screenshotFilename": "01-template.png",
+      "caption": "Select the log template you want to change."
+    },
+    {
+      "label": "Add the Comments field",
+      "screenshotFilename": "02-add-field.png",
+      "caption": "Choose Add field, pick Comments, and save the template."
+    }
+  ]
+}

@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
- * Seeds a running kebab API with one published article and one in-review
- * article. Default storage is in-memory, so re-run this after restarting
- * the API. Requires moon run kebab:dev-api (or kebab:dev) first.
+ * Seeds a running kebab API with Getting Started how-tos (published), one
+ * sample published article, and one in-review article. Default storage is
+ * in-memory, so re-run this after restarting the API. Requires moon run
+ * kebab:dev-api (or kebab:dev) first.
  *
  * Tokens follow the API: a non-empty process environment variable wins,
  * then apps/kebab/.env, then .env.example, then the built-in defaults.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,86 +26,34 @@ const INGEST = ingest.value;
 const PUBLISH = publish.value;
 const REVIEWER = reviewer.value;
 
-const published = {
-  title: "Review and approve a pending document request",
-  audience: "Credentialing staff",
-  slug: "review-and-approve-a-pending-document-request",
-  category: "Credentialing",
-  version: "4",
-  lastReviewed: "2026-08-12",
-  overview:
-    "Watch a pending document request reviewed and approved for a Medical Staff member.",
-  prerequisites: [
-    "You are able to manage credentialing documents for the correct facility",
-    "Read-only views do not show approval actions.",
-  ],
-  whatsNext: "After approval, the document is filed on the provider profile.",
-  sourceRunId: "kebab-seed-published-v1",
-  steps: [
-    {
-      label: "Open Document Requests",
-      screenshotFilename: "01-document-requests.png",
-      caption:
-        "From the facility dashboard, open Credentialing and select Document Requests.",
-    },
-    {
-      label: "Review the submitted document",
-      screenshotFilename: "02-review-panel.png",
-      caption:
-        "Select a pending row to open the side-by-side review of the uploaded file and request details.",
-    },
-    {
-      label: "Approve or reject",
-      screenshotFilename: "03-approve.png",
-      caption:
-        "Choose Approve to file the document, or Reject with a note to return it.",
-    },
-  ],
-};
-
-const inReview = {
-  title: "Add a Comments field to a log template",
-  audience: "Logs administrators",
-  slug: "add-a-comments-field-to-a-log-template",
-  category: "Logs",
-  version: "1.13",
-  lastReviewed: "2026-08-20",
-  overview: "Add a free-text Comments field to an existing log template.",
-  prerequisites: ["Access to Logs → Templates"],
-  sourceRunId: "kebab-seed-review-v1",
-  steps: [
-    {
-      label: "Open the template",
-      screenshotFilename: "01-template.png",
-      caption: "Select the log template you want to change.",
-    },
-    {
-      label: "Add the Comments field",
-      screenshotFilename: "02-add-field.png",
-      caption: "Choose Add field, pick Comments, and save the template.",
-    },
-  ],
-};
+const articlesDir = join(kebabRoot, "scripts", "articles");
+const publishedArticles = loadJsonDir(join(articlesDir, "published"));
+const queuedArticles = loadJsonDir(join(articlesDir, "queued"));
 
 async function main() {
   await requireApi();
   console.log(`Seeding ${API} (ingest token from ${ingest.source})`);
 
-  const live = await ingestArticle(published);
-  await ensurePublished(live);
-  await verify(published.slug);
+  for (const article of publishedArticles) {
+    const live = await ingestArticle(article);
+    await ensurePublished(article, live);
+    await verify(article.slug);
+  }
 
-  const queued = await ingestArticle(inReview);
-  console.log(
-    queued.deduped
-      ? `In review (already queued): ${inReview.title}`
-      : `In review: ${inReview.title}`,
-  );
+  for (const article of queuedArticles) {
+    const queued = await ingestArticle(article);
+    console.log(
+      queued.deduped
+        ? `In review (already queued): ${article.title}`
+        : `In review: ${article.title}`,
+    );
+  }
 
   console.log("");
   console.log("Seeded. Sign in at http://localhost:4200/login");
-  console.log("  published  →  Knowledge Base / Credentialing");
-  console.log("  in review  →  rae@kebab.local / reviewer → Review");
+  console.log("  Getting Started  →  Knowledge Base");
+  console.log("  published sample →  Knowledge Base / Credentialing");
+  console.log("  in review        →  rae@kebab.local / reviewer → Review");
 }
 
 async function requireApi() {
@@ -129,16 +78,16 @@ async function ingestArticle(steps) {
   return body;
 }
 
-async function ensurePublished(outcome) {
+async function ensurePublished(article, outcome) {
   const existing = await send(
     "GET",
-    `/api/kb/articles/${published.slug}`,
+    `/api/kb/articles/${article.slug}`,
     null,
     REVIEWER,
     reviewer.source,
   );
   if (!existing.error) {
-    console.log(`Published (already live): ${published.title}`);
+    console.log(`Published (already live): ${article.title}`);
     return;
   }
 
@@ -150,7 +99,7 @@ async function ensurePublished(outcome) {
     reviewer.source,
   );
   if (approved.error) {
-    fail(`Approve ${published.slug}: ${approved.error}`);
+    fail(`Approve ${article.slug}: ${approved.error}`);
   }
 
   const publishedBody = await send(
@@ -161,16 +110,16 @@ async function ensurePublished(outcome) {
     publish.source,
   );
   if (publishedBody.error) {
-    fail(`Publish ${published.slug}: ${publishedBody.error}`);
+    fail(`Publish ${article.slug}: ${publishedBody.error}`);
   }
-  console.log(`Published: ${published.title}`);
+  console.log(`Published: ${article.title}`);
 }
 
 async function verify(slug) {
   const body = await send(
     "POST",
     "/api/verification",
-    { runId: "kebab-seed", results: [{ slug, outcome: "passed" }] },
+    { runId: `kebab-seed-${slug}`, results: [{ slug, outcome: "passed" }] },
     INGEST,
     ingest.source,
   );
@@ -240,6 +189,26 @@ function setting(name, fallback) {
 
 function present(value) {
   return value != null && value !== "";
+}
+
+function loadJsonDir(dir) {
+  if (!existsSync(dir)) {
+    fail(`Missing seed articles directory: ${dir}`);
+  }
+  const files = readdirSync(dir)
+    .filter((name) => name.endsWith(".json"))
+    .sort();
+  if (files.length === 0) {
+    fail(`No .json articles in ${dir}`);
+  }
+  return files.map((name) => {
+    const path = join(dir, name);
+    try {
+      return JSON.parse(readFileSync(path, "utf8"));
+    } catch (error) {
+      fail(`Cannot parse ${path}: ${error.message}`);
+    }
+  });
 }
 
 function loadDotEnvFile(path) {

@@ -1,0 +1,32 @@
+{
+  "title": "Review and approve a pending document request",
+  "audience": "Credentialing staff",
+  "slug": "review-and-approve-a-pending-document-request",
+  "category": "Credentialing",
+  "version": "4",
+  "lastReviewed": "2026-08-12",
+  "overview": "Watch a pending document request reviewed and approved for a Medical Staff member.",
+  "prerequisites": [
+    "You are able to manage credentialing documents for the correct facility",
+    "Read-only views do not show approval actions."
+  ],
+  "whatsNext": "After approval, the document is filed on the provider profile.",
+  "sourceRunId": "kebab-seed-published-v1",
+  "steps": [
+    {
+      "label": "Open Document Requests",
+      "screenshotFilename": "01-document-requests.png",
+      "caption": "From the facility dashboard, open Credentialing and select Document Requests."
+    },
+    {
+      "label": "Review the submitted document",
+      "screenshotFilename": "02-review-panel.png",
+      "caption": "Select a pending row to open the side-by-side review of the uploaded file and request details."
+    },
+    {
+      "label": "Approve or reject",
+      "screenshotFilename": "03-approve.png",
+      "caption": "Choose Approve to file the document, or Reject with a note to return it."
+    }
+  ]
+}
