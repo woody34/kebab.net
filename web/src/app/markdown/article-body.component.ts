@@ -1,5 +1,6 @@
 import { Component, computed, inject, input } from "@angular/core";
 import { parseMarkdown } from "./safe-markdown";
+import { seekWalkthroughFromChapter } from "./seek-walkthrough";
 import { TenantStore } from "../tenant";
 
 @Component({
@@ -19,9 +20,9 @@ import { TenantStore } from "../tenant";
                   tenant.config()?.logoText ?? "Knowledge Base"
                 }}</span>
                 <video
-                  #player
                   [src]="block.src"
                   controls
+                  preload="metadata"
                   [attr.aria-label]="'Walkthrough'"
                 >
                   @if (block.captions; as track) {
@@ -43,7 +44,7 @@ import { TenantStore } from "../tenant";
                   @for (chapter of block.chapters; track chapter.label) {
                     <button
                       type="button"
-                      (click)="seek(player, chapter.startSec)"
+                      (click)="jumpToChapter($event, chapter.startSec)"
                     >
                       {{ chapter.label }}
                     </button>
@@ -79,8 +80,7 @@ export class ArticleBodyComponent {
   readonly markdown = input<string | null | undefined>("");
   readonly blocks = computed(() => parseMarkdown(this.markdown() ?? ""));
 
-  seek(video: HTMLVideoElement, startSec: number): void {
-    video.currentTime = startSec;
-    void video.play();
+  jumpToChapter(event: Event, startSec: number): void {
+    seekWalkthroughFromChapter(event, startSec);
   }
 }

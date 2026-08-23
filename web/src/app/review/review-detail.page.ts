@@ -12,6 +12,7 @@ import { RouterLink } from "@angular/router";
 import { ApiService, describeError } from "../api";
 import { VersionEntry } from "../models";
 import { AvatarComponent } from "../shared/avatar.component";
+import { ArticlesStore } from "../articles";
 import { runExclusive } from "../shared/busy";
 import { StatusBlockComponent } from "../shared/status-block.component";
 import { SessionStore } from "../session";
@@ -353,6 +354,7 @@ export class ReviewDetailPage {
   readonly articleId = input.required<string>();
 
   private readonly api = inject(ApiService);
+  private readonly articles = inject(ArticlesStore);
   readonly session = inject(SessionStore);
   readonly detail = signal<ReviewDetail | null>(null);
   readonly loadError = signal<string | null>(null);
@@ -552,6 +554,9 @@ export class ReviewDetailPage {
       } catch (cause) {
         this.actionError.set(describeError(cause));
         return;
+      }
+      if (action === "publish") {
+        await this.articles.refresh();
       }
       await this.load(this.articleId(), { quiet: true });
     };

@@ -66,6 +66,7 @@ public sealed class HumanEndpoints(
             return this.StorageFailure(logger, listed.Error!.Message);
         }
 
+        ForbidCaching();
         return Ok(new ArticleListDto(listed.Value!
             .Select(row => HumanMaps.Summary(row.Article, row.Verification))
             .ToList()));
@@ -86,6 +87,7 @@ public sealed class HumanEndpoints(
             return this.Error(404, "Article not found");
         }
 
+        ForbidCaching();
         return Ok(HumanMaps.Published(
             found.Value.Article,
             found.Value.Verification,
@@ -803,6 +805,16 @@ public sealed class HumanEndpoints(
         }
 
         return Ok(new { recorded = true });
+    }
+
+    /// <summary>
+    /// Published knowledge-base payloads must not be stored by the browser:
+    /// a later publish has to show up the next time a reader opens the list
+    /// or the article, not a cached copy of the previous revision.
+    /// </summary>
+    private void ForbidCaching()
+    {
+        Response.Headers.CacheControl = "no-store";
     }
 
     private IActionResult DriveResponse(Result<AuditEntry, WorkflowError> moved) =>

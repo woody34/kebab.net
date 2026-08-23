@@ -2,6 +2,7 @@ import { Component, inject, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { ApiError, ApiService, describeError } from "../api";
 import { queueAge } from "../models";
+import { ArticlesStore } from "../articles";
 import { SessionStore } from "../session";
 import { runExclusive } from "../shared/busy";
 import { StatusBlockComponent } from "../shared/status-block.component";
@@ -184,6 +185,7 @@ export class ReviewQueuePage {
   readonly tenant = inject(TenantStore);
   readonly session = inject(SessionStore);
   private readonly api = inject(ApiService);
+  private readonly articles = inject(ArticlesStore);
   readonly queue = signal<ReviewQueue>({
     inReview: [],
     awaitingPublish: [],
@@ -230,6 +232,7 @@ export class ReviewQueuePage {
           ? `Published ${published} article(s).`
           : `Published ${published} article(s), ${failed} failed.`,
       );
+      await this.articles.refresh();
       await this.load({ quiet: true });
     });
   }

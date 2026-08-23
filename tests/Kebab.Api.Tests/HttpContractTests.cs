@@ -174,6 +174,15 @@ public sealed class HttpContractTests : IClassFixture<KebabWebFactory>
         Assert.NotNull(body!["articles"]);
     }
 
+    [Fact]
+    public async Task Published_knowledge_base_responses_are_not_cached()
+    {
+        var client = _factory.CreateClient("dev-reader");
+        var list = await client.GetAsync("/api/kb/articles");
+        list.EnsureSuccessStatusCode();
+        Assert.Contains("no-store", list.Headers.CacheControl?.ToString() ?? "", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Ingest, approve as reviewer, machine-publish; returns the ingest body.</summary>
     private async Task<JsonObject> PublishedArticle(string slug)
     {

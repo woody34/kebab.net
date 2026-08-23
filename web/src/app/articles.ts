@@ -25,6 +25,11 @@ export class ArticlesStore {
     });
   }
 
+  /** Re-read the published list after a publish so the knowledge base is current. */
+  refresh(): Promise<void> {
+    return this.load(this.session.identity()?.uid ?? null);
+  }
+
   private async load(uid: string | null): Promise<void> {
     const gen = ++this.generation;
     if (!uid) {

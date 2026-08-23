@@ -36,19 +36,20 @@ app.MapControllers();
 // are unguessable (slug/revision-guid/filename) and the stores refuse any key
 // that resolves outside the asset root.
 var assetContentTypes = new FileExtensionContentTypeProvider();
-app.MapGet("/assets/{**key}", async (string key, IAssetStore store, HttpContext context) =>
+app.MapGet("/assets/{**key}", async (string key, IAssetStore store) =>
 {
     var bytes = await store.Get(key);
     if (!bytes.IsOk || bytes.Value is null)
     {
-        context.Response.StatusCode = 404;
-        return;
+        return Results.NotFound();
     }
 
-    context.Response.ContentType = assetContentTypes.TryGetContentType(key, out var contentType)
-        ? contentType
+    var contentType = assetContentTypes.TryGetContentType(key, out var type)
+        ? type
         : "application/octet-stream";
-    await context.Response.Body.WriteAsync(bytes.Value);
+    // Range requests are required for HTML video seeking; a full-body write
+    // makes chapter buttons appear to do nothing.
+    return Results.File(bytes.Value, contentType, enableRangeProcessing: true);
 });
 
 // Unknown /api routes are errors, not SPA entry points — the frontend treats

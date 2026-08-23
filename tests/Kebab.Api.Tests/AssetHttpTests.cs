@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Kebab.Domain;
@@ -50,6 +51,23 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
 
         var unknown = await client.GetAsync("/assets/content-type/blob.unknownext");
         Assert.Equal("application/octet-stream", unknown.Content.Headers.ContentType?.MediaType);
+    }
+
+
+    [Fact]
+    public async Task A_range_request_returns_the_requested_bytes_so_a_walkthrough_can_seek()
+    {
+        var store = _factory.Services.GetRequiredService<IAssetStore>();
+        var payload = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray();
+        Assert.True((await store.Put("range/walk.mp4", payload)).IsOk);
+
+        var request = new HttpRequestMessage(HttpMethod.Get, "/assets/range/walk.mp4");
+        request.Headers.Range = new RangeHeaderValue(10, 19);
+        var response = await _factory.CreateClient().SendAsync(request);
+        Assert.Equal(HttpStatusCode.PartialContent, response.StatusCode);
+        Assert.Contains("bytes", response.Headers.AcceptRanges.ToString());
+        var body = await response.Content.ReadAsByteArrayAsync();
+        Assert.Equal(payload[10..20], body);
     }
 
     [Fact]
