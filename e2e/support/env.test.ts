@@ -6,14 +6,12 @@ test("accountsFromTokens reads email and password from the static map", () => {
   const accounts = accountsFromTokens(
     '{"dev-reader":{"uid":"u1","email":"rhea@kebab.local","password":"reader","roles":["Reader"]},"dev-reviewer":{"uid":"u2","email":"rae@kebab.local","password":"reviewer","roles":["Reviewer"]},"dev-admin":{"uid":"u3","email":"ada@kebab.local","password":"admin","roles":["Admin"]}}',
   );
-  assert.deepEqual(accounts.reader, {
-    email: "rhea@kebab.local",
-    password: "reader",
-  });
-  assert.deepEqual(accounts.reviewer, {
-    email: "rae@kebab.local",
-    password: "reviewer",
-  });
+  assert.equal(accounts.reader.email, "rhea@kebab.local");
+  assert.equal(accounts.reader.password, "reader");
+  assert.equal(accounts.reader.role, "Reader");
+  assert.equal(accounts.reader.name, "Rhea");
+  assert.equal(accounts.reviewer.email, "rae@kebab.local");
+  assert.equal(accounts.reviewer.password, "reviewer");
 });
 
 test("accountsFromTokens falls back to the token name when password is omitted", () => {
@@ -22,6 +20,32 @@ test("accountsFromTokens falls back to the token name when password is omitted",
   );
   assert.equal(accounts.reader.password, "dev-reader");
   assert.equal(accounts.reviewer.password, "dev-reviewer");
+});
+
+test("accountsFromTokens uses bundled emails when the map only has token keys", () => {
+  const accounts = accountsFromTokens(
+    '{"dev-reader":{"uid":"u1","roles":["Reader"]},"dev-reviewer":{"uid":"u2","roles":["Reviewer"]},"dev-admin":{"uid":"u3","roles":["Admin"]}}',
+  );
+  assert.equal(accounts.reader.email, "rhea@kebab.local");
+  assert.equal(accounts.reader.password, "reader");
+  assert.equal(accounts.reader.name, "Rhea");
+  assert.equal(accounts.reviewer.email, "rae@kebab.local");
+  assert.equal(accounts.reviewer.password, "reviewer");
+});
+
+test("accountsFromTokens unwraps quoted dotenv JSON", () => {
+  const accounts = accountsFromTokens(
+    `'{"dev-reader":{"uid":"u1","email":"rhea@kebab.local","password":"reader","roles":["Reader"]},"dev-reviewer":{"uid":"u2","email":"rae@kebab.local","password":"reviewer","roles":["Reviewer"]},"dev-admin":{"uid":"u3","email":"ada@kebab.local","password":"admin","roles":["Admin"]}}'`,
+  );
+  assert.equal(accounts.reader.email, "rhea@kebab.local");
+  assert.equal(accounts.reviewer.email, "rae@kebab.local");
+});
+
+test("accountsFromTokens uses the bundled map when JSON is invalid", () => {
+  const accounts = accountsFromTokens("{not-json");
+  assert.equal(accounts.reader.email, "rhea@kebab.local");
+  assert.equal(accounts.reader.password, "reader");
+  assert.equal(accounts.reviewer.email, "rae@kebab.local");
 });
 
 test("ttsDevice defaults to wasm so polish does not load native onnxruntime-node", () => {

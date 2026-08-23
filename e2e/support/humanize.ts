@@ -19,7 +19,6 @@ export type Box = { x: number; y: number; width: number; height: number };
 const POINTER_ATTR = "data-kebab-pointer";
 const TYPE_DELAY_MS = 60;
 const CLICK_DWELL_MS = 120;
-const MOUSE_DOWN_MS = 70;
 const SEED = 0x6b656261;
 
 type PageMotion = {
@@ -173,9 +172,14 @@ export async function click(locator: Locator): Promise<void> {
   const to = targetPoint(box, state(page).rand);
   await moveTo(page, to);
   await pause(CLICK_DWELL_MS);
-  await page.mouse.down();
-  await pause(MOUSE_DOWN_MS);
-  await page.mouse.up();
+  // Playwright's click does actionability and hits the same point we walked to.
+  // Raw mouse.down/up missed Angular buttons when the path ended on padding.
+  await locator.click({
+    position: {
+      x: Math.max(1, Math.min(box.width - 1, to.x - box.x)),
+      y: Math.max(1, Math.min(box.height - 1, to.y - box.y)),
+    },
+  });
 }
 
 export async function fill(locator: Locator, value: string): Promise<void> {
@@ -183,13 +187,13 @@ export async function fill(locator: Locator, value: string): Promise<void> {
   await locator.press("ControlOrMeta+A");
   if (value.length === 0) {
     await locator.press("Backspace");
+    await setNativeValue(locator, "");
     return;
   }
   await locator.pressSequentially(value, { delay: TYPE_DELAY_MS });
-  const typed = await locator.inputValue().catch(() => value);
-  if (typed !== value) {
-    await setNativeValue(locator, value);
-  }
+  // Sequential keys are for the video. Native setter keeps Angular `[value]`
+  // + `(input)` signals in sync, which Playwright fill() often skipped.
+  await setNativeValue(locator, value);
 }
 
 export async function press(page: Page, key: string): Promise<void> {

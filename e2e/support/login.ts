@@ -1,9 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { accounts } from "./env.ts";
+import { type DocsAccount } from "./env.ts";
 import { human } from "./humanize.ts";
 
-export type Account = (typeof accounts)[keyof typeof accounts];
+export type Account = DocsAccount;
 
 export async function signIn(page: Page, account: Account): Promise<void> {
   await page.goto("/login");
@@ -26,7 +26,7 @@ export async function fillCredentials(page: Page, account: Account): Promise<voi
  * submit was posting rhea@/rae@ with a blank password.
  */
 export async function submitLogin(page: Page, account: Account): Promise<void> {
-  const demo = demoAccountButton(page, account.email);
+  const demo = demoAccountButton(page, account);
   try {
     await demo.waitFor({ state: "visible", timeout: 10_000 });
     await human.click(demo);
@@ -36,16 +36,31 @@ export async function submitLogin(page: Page, account: Account): Promise<void> {
   await waitUntilSignedIn(page);
 }
 
-export function demoAccountButton(page: Page, email: string): Locator {
-  const pattern = email.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function demoAccountButton(page: Page, account: Account | string): Locator {
+  const needles =
+    typeof account === "string"
+      ? [account]
+      : [account.email, account.name, `(${account.role})`, account.token];
+  const pattern = needles
+    .filter((value) => value.length > 0)
+    .map(escapeRegex)
+    .join("|");
   return page.getByRole("button", { name: new RegExp(pattern) });
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 export async function waitUntilSignedIn(page: Page): Promise<void> {
   try {
-    await page.waitForURL((url) => !url.pathname.endsWith("/login"), {
-      timeout: 15_000,
-    });
+    // Angular signs in with history navigation. waitForURL defaults to
+    // waitUntil: "load", which never fires on a same-document route change.
+    await expect
+      .poll(() => new URL(page.url()).pathname.replace(/\/+$/, "") || "/", {
+        timeout: 15_000,
+      })
+      .not.toBe("/login");
   } catch (cause) {
     const alert = page.getByRole("alert");
     const message = (await alert.isVisible()) ? (await alert.innerText()).trim() : "";

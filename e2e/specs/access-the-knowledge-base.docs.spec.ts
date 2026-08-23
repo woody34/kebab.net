@@ -28,7 +28,7 @@ test("captures Access the knowledge base", async ({ page, docs }) => {
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await fillCredentials(page, accounts.reader);
-  await expect(demoAccountButton(page, accounts.reader.email)).toBeVisible();
+  await expect(demoAccountButton(page, accounts.reader)).toBeVisible();
   await recorder.step({
     id: "sign-in",
     label: "Sign in",

@@ -23,41 +23,92 @@ export const reviewerToken = setting("KEBAB_REVIEWER_TOKEN", "dev-reviewer");
 const bundledDevTokens =
   '{"dev-reader":{"uid":"u1","name":"Rhea","email":"rhea@kebab.local","password":"reader","roles":["Reader"]},"dev-reviewer":{"uid":"u2","name":"Rae","email":"rae@kebab.local","password":"reviewer","roles":["Reviewer"]},"dev-admin":{"uid":"u3","name":"Ada","email":"ada@kebab.local","password":"admin","roles":["Admin"]},"dev-root":{"uid":"u0","name":"Root","email":"root@kebab.local","password":"root","roles":["Root"]}}';
 
-/** Same map the API uses: process env, then .env, then the Development built-in. */
-export const accounts = accountsFromTokens(setting("KEBAB_DEV_TOKENS", bundledDevTokens));
+export type DocsAccount = {
+  email: string;
+  password: string;
+  name: string;
+  role: "Reader" | "Reviewer" | "Admin";
+  token: string;
+};
 
-export function accountsFromTokens(json: string): {
-  reader: { email: string; password: string };
-  reviewer: { email: string; password: string };
-  admin: { email: string; password: string };
-} {
-  let parsed: Record<string, { email?: string; password?: string; roles?: string[] }>;
-  try {
-    parsed = JSON.parse(json) as typeof parsed;
-  } catch {
-    parsed = JSON.parse(bundledDevTokens) as typeof parsed;
-  }
-  const rows = Object.entries(parsed).map(([token, value]) => ({
-    email: value.email ?? token,
-    password: value.password ?? token,
+type TokenRow = {
+  token: string;
+  name: string;
+  email: string;
+  password: string;
+  passwordProvided: boolean;
+  roles: string[];
+};
+
+function parseTokenRows(json: string): TokenRow[] {
+  const parsed = JSON.parse(unwrapEnvJson(json)) as Record<
+    string,
+    { name?: string; email?: string; password?: string; roles?: string[] }
+  >;
+  return Object.entries(parsed).map(([token, value]) => ({
+    token,
+    name: typeof value.name === "string" ? value.name : "",
+    email: typeof value.email === "string" ? value.email : token,
+    password: typeof value.password === "string" ? value.password : token,
+    passwordProvided: typeof value.password === "string",
     roles: value.roles ?? [],
   }));
+}
+
+function unwrapEnvJson(json: string): string {
+  let text = json.trim();
+  if (
+    (text.startsWith("'") && text.endsWith("'")) ||
+    (text.startsWith('"') && text.endsWith('"'))
+  ) {
+    text = text.slice(1, -1).trim();
+  }
+  return text;
+}
+
+const bundledRows = parseTokenRows(bundledDevTokens);
+
+export function accountsFromTokens(json: string): {
+  reader: DocsAccount;
+  reviewer: DocsAccount;
+  admin: DocsAccount;
+} {
+  let rows: TokenRow[];
+  try {
+    rows = parseTokenRows(json);
+  } catch {
+    rows = bundledRows;
+  }
   return {
-    reader: pickAccount(rows, "Reader"),
-    reviewer: pickAccount(rows, "Reviewer"),
-    admin: pickAccount(rows, "Admin"),
+    reader: resolveAccount(rows, "Reader"),
+    reviewer: resolveAccount(rows, "Reviewer"),
+    admin: resolveAccount(rows, "Admin"),
   };
 }
 
-function pickAccount(
-  rows: { email: string; password: string; roles: string[] }[],
-  role: string,
-): { email: string; password: string } {
-  const match = rows.find((row) => row.roles.includes(role));
-  if (!match) {
+/** Same map the API uses: process env, then .env, then the Development built-in. */
+export const accounts = accountsFromTokens(setting("KEBAB_DEV_TOKENS", bundledDevTokens));
+
+function resolveAccount(rows: TokenRow[], role: DocsAccount["role"]): DocsAccount {
+  const fallback = bundledRows.find((row) => row.roles.includes(role));
+  if (!fallback) {
     throw new Error(`KEBAB_DEV_TOKENS has no account with role ${role}`);
   }
-  return { email: match.email, password: match.password };
+  const row = rows.find((candidate) => candidate.roles.includes(role)) ?? fallback;
+  const email = looksLikeEmail(row.email) ? row.email : fallback.email;
+  const password =
+    row.passwordProvided || looksLikeEmail(row.email) ? row.password : fallback.password;
+  return {
+    token: row.token,
+    name: row.name || fallback.name,
+    email,
+    password,
+    role,
+  };
+}
+
+function looksLikeEmail(value: string): boolean {
+  return value.includes("@");
 }
 
 /** Polish is the ingest step; it posts unless explicitly disabled. */
