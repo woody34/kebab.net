@@ -7,7 +7,7 @@ export function seekWalkthrough(video: HTMLVideoElement, startSec: number): void
     video.currentTime = startSec;
     void video.play();
   };
-  if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
+  if (video.readyState >= 1 /* HAVE_METADATA */) {
     jump();
     return;
   }
