@@ -74,6 +74,16 @@ public sealed class LoginHttpTests : IClassFixture<KebabWebFactory>
     }
 
     [Fact]
+    public async Task Reports_the_loaded_auth_plugin_id()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.GetAsync("/api/auth/plugin");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<PluginBody>();
+        Assert.Equal("memory", body!.Id);
+    }
+
+    [Fact]
     public async Task Development_demo_accounts_include_the_built_in_logins()
     {
         var client = _factory.CreateClient();
@@ -87,4 +97,6 @@ public sealed class LoginHttpTests : IClassFixture<KebabWebFactory>
     private sealed record SessionBody(string Uid, string? Name, string? Email, string[] Roles);
 
     private sealed record DemoBody(string Email, string Password, string Name, string[] Roles);
+
+    private sealed record PluginBody(string Id);
 }

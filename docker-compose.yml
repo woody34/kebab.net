@@ -1,4 +1,5 @@
-# Local stack: SQL Server (kebab data), Azurite (blob/logo), Better Auth.
+# Local stack: SQL Server (kebab data), Azurite (blob/logo), Better Auth,
+# and an Entra ID emulator.
 # The kebab API/UI still run on the host (moon run kebab:dev). Point them at
 # this compose file with the env in .env.compose.
 name: kebab
@@ -50,5 +51,42 @@ services:
     volumes:
       - better-auth-data:/data
 
+
+  entra:
+    image: ghcr.io/calvinchengx/entra-emulator:latest
+    ports:
+      - "8443:8443"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8443"
+      ORIGIN_MODE: "compat"
+      TLS_ENABLED: "false"
+      PUBLIC_ORIGIN: "http://127.0.0.1:8443"
+      TENANT_ID: "6f89cf12-978b-4d23-ac18-9ef0c127cf87"
+      REQUIRE_PASSWORD: "true"
+      SEED_ON_START: "true"
+    volumes:
+      - entra-data:/app/data
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/entra-emulator", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+
+  entra-seed:
+    image: python:3.12-alpine
+    depends_on:
+      entra:
+        condition: service_healthy
+    environment:
+      ENTRA_URL: http://entra:8443
+      TENANT_ID: "6f89cf12-978b-4d23-ac18-9ef0c127cf87"
+    volumes:
+      - ./plugins/entra-auth/seed.py:/seed.py:ro
+    entrypoint: ["python", "/seed.py"]
+    restart: "no"
+
 volumes:
   better-auth-data:
+  entra-data:

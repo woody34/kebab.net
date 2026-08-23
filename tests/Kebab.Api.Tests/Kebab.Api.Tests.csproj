@@ -42,6 +42,7 @@
     <ProjectReference Include="..\..\plugins\memory-auth\Kebab.Plugin.MemoryAuth.csproj" />
     <ProjectReference Include="..\..\plugins\jwt-auth\Kebab.Plugin.JwtAuth.csproj" />
     <ProjectReference Include="..\..\plugins\better-auth\Kebab.Plugin.BetterAuth.csproj" />
+    <ProjectReference Include="..\..\plugins\entra-auth\Kebab.Plugin.EntraAuth.csproj" />
   </ItemGroup>
 
 </Project>

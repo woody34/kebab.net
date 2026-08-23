@@ -192,8 +192,8 @@ tokens do not match the running API — restart `kebab:dev-api` after editing
 
 Auth is a plugin, the same way persistence is. The API loads
 `IAuthPlugin` by id (`KEBAB_AUTH_PLUGIN`, with `KEBAB_AUTH` as an alias) and
-never names a vendor type. In-box ids: `memory` (alias `static`), `jwt`,
-`better-auth`. Cookie issuance stays on the host.
+never names a vendor type. Plugins that ship under `plugins/`: `memory` (alias `static`), `jwt`,
+`better-auth`, `entra`. Cookie issuance stays on the host.
 
 1. Run `moon run kebab:dev` (API :3000, UI :4200).
 2. Open **http://localhost:4200/login** — the Angular app, not the API.
@@ -244,8 +244,16 @@ cookie and `Authorization` are present, the header wins.
 - `better-auth` — the API verifies email/password against a Better Auth
   process (the Docker image in `plugins/better-auth/server`). The host still
   issues `kebab.sid`. Point `KEBAB_BETTER_AUTH_URL` at that process.
+- `entra` — the API verifies Microsoft Entra v2.0 JWTs against the tenant
+  JWKS (`oid`/`sub`, `name`, `preferred_username`/`upn`/`email`, `roles`)
+  and signs in through the resource-owner password grant. Point
+  `KEBAB_ENTRA_AUTHORITY` at a real tenant or the compose emulator
+  (`ghcr.io/calvinchengx/entra-emulator`). `KEBAB_ENTRA_ROLE_MAP` is
+  exhaustive when set, the same way the jwt plugin is; email keys cover
+  emulator accounts whose tokens omit app roles. The host still issues
+  `kebab.sid`.
 
-## Docker Compose (SQL Server, Azurite, Better Auth)
+## Docker Compose (SQL Server, Azurite, Better Auth, Entra emulator)
 
 ```bash
 docker compose up -d
@@ -254,9 +262,13 @@ moon run kebab:dev
 ```
 
 That starts SQL Server (kebab data), Azurite (blobs, including the control-
-panel logo), and Better Auth. The kebab API and Angular app still run on the
-host. `.env.compose` selects `sqlserver`, `azure`, and `better-auth` plugins
-and the local connection strings.
+panel logo), Better Auth, and a Microsoft Entra emulator (HTTP on :8443,
+seeded with the kebab demo users). The kebab API and Angular app still run
+on the host. `.env.compose` selects `sqlserver`, `azure`, and the `entra`
+auth plugin by default (the emulator in this compose file). The login page
+shows the loaded plugin id. Switch `KEBAB_AUTH_PLUGIN=better-auth` to use
+Better Auth instead. If you already copied `.env.compose` into `.env`, recopy
+or set `KEBAB_AUTH_PLUGIN=entra` and the `KEBAB_ENTRA_*` keys.
 
 Cookie signing uses `KEBAB_SESSION_SECRET`, then `KEBAB_JWT_SECRET`, then a
 Development-only fallback. The secret must be at least 32 characters.
@@ -375,7 +387,7 @@ apply.
 
 Screenshots and video land in the file plugin: an in-memory object store by
 default, filesystem when `KEBAB_ASSET_DIR` is set, or whatever object plugin
-`KEBAB_OBJECT_PLUGIN` names (in-box `azure` talks to Azure Blob). The HTTP
+`KEBAB_OBJECT_PLUGIN` names (`azure` under `plugins/` talks to Azure Blob). The HTTP
 surface is
 unchanged — they are served from `/assets/{key}` with content types inferred
 from the extension. The route is deliberately unauthenticated — `<img>` and
@@ -395,10 +407,10 @@ The API is not a catalog of databases. To add Postgres, S3, or anything else:
    `IObjectPlugin`. `Id` is what operators put in config. `Create` reads
    `PluginContext` for *your* keys — the host never interprets them.
 3. Ship the DLL and its dependencies in `KEBAB_PLUGIN_DIR` (the API copies
-   in-box plugins next to the host at build time). Names
+   plugins that ship in this repo next to the host at build time). Names
    `Kebab.Plugin.*.dll` / `Kebab.Infrastructure.*.dll` are scanned
    automatically, including one directory of subfolders; any other DLL in
-   the plugin directory is eligible. In-box projects live under `plugins/`
+   the plugin directory is eligible. Projects that ship in this repo live under `plugins/`
    and do not appear in `Kebab.Api.csproj`.
 4. Set `KEBAB_DATA_PLUGIN` / `KEBAB_OBJECT_PLUGIN` to the plugin id, the
    assembly name, or a path to the DLL. `KEBAB_REPOSITORY` and

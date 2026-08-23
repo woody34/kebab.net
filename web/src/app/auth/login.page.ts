@@ -28,6 +28,9 @@ import { TenantStore } from "../tenant";
           There is no public knowledge base. Use the email and password for your
           kebab account.
         </p>
+        @if (plugin(); as id) {
+          <p class="auth-plugin">Signing in with the <code>{{ id }}</code> auth plugin.</p>
+        }
         @if (session.error(); as message) {
           <p class="error" role="alert">{{ message }}</p>
         }
@@ -85,8 +88,10 @@ export class LoginPage {
   readonly email = signal("");
   readonly password = signal("");
   readonly demo = signal<DemoAccount[]>([]);
+  readonly plugin = signal<string | null>(null);
 
   constructor() {
+    void this.loadPlugin();
     void this.loadDemo();
   }
 
@@ -117,6 +122,15 @@ export class LoginPage {
     }
     const next = this.route.snapshot.queryParamMap.get("next");
     await this.router.navigateByUrl(next && next.startsWith("/") ? next : "/");
+  }
+
+  private async loadPlugin(): Promise<void> {
+    try {
+      const loaded = await this.api.get<{ id: string }>("/api/auth/plugin");
+      this.plugin.set(loaded.id);
+    } catch {
+      this.plugin.set(null);
+    }
   }
 
   private async loadDemo(): Promise<void> {

@@ -17,6 +17,7 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
 
     [Theory]
     // Open surfaces.
+    [InlineData(null, "GET", "/api/auth/plugin", 200)]
     [InlineData(null, "GET", "/api/auth/demo", 200)]
     [InlineData("dev-reader", "GET", "/api/auth/demo", 200)]
     [InlineData("dev-admin", "GET", "/api/auth/demo", 200)]

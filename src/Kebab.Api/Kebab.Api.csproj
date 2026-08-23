@@ -8,7 +8,7 @@
     <ProjectReference Include="..\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
   </ItemGroup>
 
-  <!-- Build in-box plugins with the host, but do not compile against their types. -->
+  <!-- Build plugins that ship in this repo with the host, but do not compile against their types. -->
   <ItemGroup>
     <ProjectReference Include="..\..\plugins\memory\Kebab.Plugin.Memory.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
@@ -39,6 +39,10 @@
       <Private>false</Private>
     </ProjectReference>
     <ProjectReference Include="..\..\plugins\better-auth\Kebab.Plugin.BetterAuth.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\..\plugins\entra-auth\Kebab.Plugin.EntraAuth.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <Private>false</Private>
     </ProjectReference>
