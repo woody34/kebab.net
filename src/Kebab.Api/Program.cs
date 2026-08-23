@@ -178,7 +178,7 @@ public partial class Program
             throw new InvalidOperationException(
                 "Memory auth is selected but KEBAB_DEV_TOKENS is not set. "
                 + "The built-in dev tokens are only available in the Development environment; "
-                + "configure KEBAB_DEV_TOKENS or switch KEBAB_AUTH_PLUGIN to jwt or better-auth.");
+                + "configure KEBAB_DEV_TOKENS or switch KEBAB_AUTH_PLUGIN to jwt, better-auth, or entra.");
         }
 
         if (spec.Equals("jwt", StringComparison.OrdinalIgnoreCase)

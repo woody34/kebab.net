@@ -53,11 +53,12 @@ public sealed class PluginHostTests
     }
 
     [Fact]
-    public void Loads_memory_jwt_and_better_auth_plugins_by_id()
+    public void Loads_memory_jwt_better_auth_and_entra_plugins_by_id()
     {
         Assert.Equal("memory", PluginLoader.LoadAuth("memory").Id);
         Assert.Equal("jwt", PluginLoader.LoadAuth("jwt").Id);
         Assert.Equal("better-auth", PluginLoader.LoadAuth("better-auth").Id);
+        Assert.Equal("entra", PluginLoader.LoadAuth("entra").Id);
     }
 
     [Fact]
@@ -82,9 +83,11 @@ public sealed class PluginHostTests
         Assert.DoesNotContain("Kebab.Plugin.MemoryAuth", names);
         Assert.DoesNotContain("Kebab.Plugin.JwtAuth", names);
         Assert.DoesNotContain("Kebab.Plugin.BetterAuth", names);
+        Assert.DoesNotContain("Kebab.Plugin.EntraAuth", names);
         Assert.DoesNotContain("Kebab.Infrastructure.MemoryAuth", names);
         Assert.DoesNotContain("Kebab.Infrastructure.JwtAuth", names);
         Assert.DoesNotContain("Kebab.Infrastructure.BetterAuth", names);
+        Assert.DoesNotContain("Kebab.Infrastructure.EntraAuth", names);
     }
 
     [Fact]
