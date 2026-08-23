@@ -21,7 +21,7 @@ export const publishToken = setting("KEBAB_PUBLISH_TOKEN", "dev-publish-token");
 export const reviewerToken = setting("KEBAB_REVIEWER_TOKEN", "dev-reviewer");
 
 const bundledDevTokens =
-  '{"dev-reader":{"uid":"u1","name":"Rhea","email":"rhea@kebab.local","password":"reader","roles":["Reader"]},"dev-reviewer":{"uid":"u2","name":"Rae","email":"rae@kebab.local","password":"reviewer","roles":["Reviewer"]},"dev-admin":{"uid":"u3","name":"Ada","email":"ada@kebab.local","password":"admin","roles":["Admin"]}}';
+  '{"dev-reader":{"uid":"u1","name":"Rhea","email":"rhea@kebab.local","password":"reader","roles":["Reader"]},"dev-reviewer":{"uid":"u2","name":"Rae","email":"rae@kebab.local","password":"reviewer","roles":["Reviewer"]},"dev-admin":{"uid":"u3","name":"Ada","email":"ada@kebab.local","password":"admin","roles":["Admin"]},"dev-root":{"uid":"u0","name":"Root","email":"root@kebab.local","password":"root","roles":["Root"]}}';
 
 /** Same map the API uses: process env, then .env, then the Development built-in. */
 export const accounts = accountsFromTokens(setting("KEBAB_DEV_TOKENS", bundledDevTokens));
