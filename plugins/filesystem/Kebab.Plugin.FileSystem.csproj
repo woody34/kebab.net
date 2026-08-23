@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Assets\Kebab.Infrastructure.Assets.csproj" />
+    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
+using Kebab.Infrastructure.Bus;
 
-namespace Kebab.Infrastructure.Bus;
+namespace Kebab.Infrastructure.Memory;
 
 public sealed class MemoryObjectStore : IObjectStore
 {

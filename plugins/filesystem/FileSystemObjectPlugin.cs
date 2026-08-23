@@ -1,14 +1,9 @@
 using Kebab.Infrastructure.Assets;
+using Kebab.Infrastructure.Bus;
 
-namespace Kebab.Infrastructure.Bus;
+namespace Kebab.Infrastructure.FileSystem;
 
-public sealed class MemoryObjectPlugin : IObjectPlugin
-{
-    public string Id => "memory";
-
-    public IObjectStore Create(PluginContext context) => new MemoryObjectStore();
-}
-
+/// <summary>Filesystem object-store plugin. Loaded by id <c>filesystem</c>.</summary>
 public sealed class FileSystemObjectPlugin : IObjectPlugin
 {
     public string Id => "filesystem";

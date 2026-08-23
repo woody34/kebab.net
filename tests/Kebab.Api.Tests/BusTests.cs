@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Kebab.Domain;
 using Kebab.Infrastructure.Bus;
+using Kebab.Infrastructure.Memory;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;

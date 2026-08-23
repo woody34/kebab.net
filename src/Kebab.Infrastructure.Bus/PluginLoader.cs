@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 
 namespace Kebab.Infrastructure.Bus;
@@ -9,6 +10,31 @@ namespace Kebab.Infrastructure.Bus;
 /// </summary>
 public static class PluginLoader
 {
+    private static readonly ConcurrentDictionary<string, byte> ProbeDirectories = new(StringComparer.OrdinalIgnoreCase);
+
+    static PluginLoader()
+    {
+        AppDomain.CurrentDomain.AssemblyResolve += (_, args) =>
+        {
+            var simple = new AssemblyName(args.Name).Name;
+            if (simple is null)
+            {
+                return null;
+            }
+
+            foreach (var directory in ProbeDirectories.Keys)
+            {
+                var candidate = Path.Combine(directory, simple + ".dll");
+                if (File.Exists(candidate))
+                {
+                    return Assembly.LoadFrom(candidate);
+                }
+            }
+
+            return null;
+        };
+    }
+
     public static IDataPlugin LoadData(string spec, string? pluginDirectory = null) =>
         Load<IDataPlugin>(spec, pluginDirectory);
 
@@ -163,38 +189,81 @@ public static class PluginLoader
                 ? Path.Combine(AppContext.BaseDirectory, "plugins")
                 : pluginDirectory);
 
-        var bases = new List<string> { AppContext.BaseDirectory, pluginRoot };
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var root in bases.Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var file in EnumeratePluginAssemblies(AppContext.BaseDirectory, recursive: false))
         {
-            if (!Directory.Exists(root))
+            if (seen.Add(file))
             {
-                continue;
+                yield return file;
             }
+        }
 
-            var named = Path.Combine(
-                root,
-                spec.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? spec : spec + ".dll");
-            if (File.Exists(named))
+        if (Directory.Exists(pluginRoot))
+        {
+            foreach (var file in EnumeratePluginAssemblies(pluginRoot, recursive: true))
             {
-                yield return named;
-            }
-
-            var scanAll = string.Equals(
-                Path.GetFullPath(root),
-                pluginRoot,
-                StringComparison.OrdinalIgnoreCase);
-            foreach (var file in Directory.EnumerateFiles(root, "*.dll"))
-            {
-                var fileName = Path.GetFileName(file);
-                if (scanAll
-                    || fileName.StartsWith("Kebab.Infrastructure.", StringComparison.OrdinalIgnoreCase)
-                    || fileName.StartsWith("Kebab.Plugin.", StringComparison.OrdinalIgnoreCase))
+                if (seen.Add(file))
                 {
                     yield return file;
                 }
             }
         }
+
+        var named = spec.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? spec : spec + ".dll";
+        foreach (var root in new[] { AppContext.BaseDirectory, pluginRoot })
+        {
+            var path = Path.Combine(root, named);
+            if (File.Exists(path) && seen.Add(path))
+            {
+                yield return path;
+            }
+        }
+    }
+
+    private static IEnumerable<string> EnumeratePluginAssemblies(string root, bool recursive)
+    {
+        if (!Directory.Exists(root))
+        {
+            yield break;
+        }
+
+        var option = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
+        foreach (var file in Directory.EnumerateFiles(root, "*.dll", option))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                || file.Contains($"{Path.AltDirectorySeparatorChar}node_modules{Path.AltDirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            var fileName = Path.GetFileName(file);
+            if (fileName.StartsWith("Kebab.Plugin.", StringComparison.OrdinalIgnoreCase)
+                || fileName.StartsWith("Kebab.Infrastructure.", StringComparison.OrdinalIgnoreCase)
+                || (recursive && LooksLikeThirdPartyPlugin(file, root)))
+            {
+                yield return file;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A DLL sitting in the plugin directory (not a host or package assembly)
+    /// is eligible even if it does not use the Kebab.Plugin.* name.
+    /// </summary>
+    private static bool LooksLikeThirdPartyPlugin(string file, string pluginRoot)
+    {
+        var fileName = Path.GetFileName(file);
+        if (fileName.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase)
+            || fileName.StartsWith("System.", StringComparison.OrdinalIgnoreCase)
+            || fileName.StartsWith("Azure.", StringComparison.OrdinalIgnoreCase)
+            || fileName.StartsWith("MongoDB.", StringComparison.OrdinalIgnoreCase)
+            || fileName.StartsWith("Kebab.", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var relative = Path.GetRelativePath(pluginRoot, file);
+        return relative.Count(character => character is '/' or '\\') <= 1;
     }
 
     private static Assembly LoadAssembly(string path)
@@ -205,6 +274,17 @@ public static class PluginLoader
             .FirstOrDefault(assembly =>
                 !assembly.IsDynamic
                 && string.Equals(assembly.GetName().Name, name, StringComparison.OrdinalIgnoreCase));
-        return loaded ?? Assembly.LoadFrom(full);
+        if (loaded is not null)
+        {
+            return loaded;
+        }
+
+        var directory = Path.GetDirectoryName(full);
+        if (directory is not null)
+        {
+            ProbeDirectories.TryAdd(directory, 0);
+        }
+
+        return Assembly.LoadFrom(full);
     }
 }

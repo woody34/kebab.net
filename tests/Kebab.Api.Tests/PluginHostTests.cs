@@ -63,6 +63,11 @@ public sealed class PluginHostTests
     public void Api_assembly_does_not_compile_against_vendor_persistence_plugins()
     {
         var names = typeof(Program).Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToHashSet();
+        Assert.DoesNotContain("Kebab.Plugin.Memory", names);
+        Assert.DoesNotContain("Kebab.Plugin.Mongo", names);
+        Assert.DoesNotContain("Kebab.Plugin.Sql", names);
+        Assert.DoesNotContain("Kebab.Plugin.AzureBlobs", names);
+        Assert.DoesNotContain("Kebab.Plugin.FileSystem", names);
         Assert.DoesNotContain("Kebab.Infrastructure.Sql", names);
         Assert.DoesNotContain("Kebab.Infrastructure.Mongo", names);
         Assert.DoesNotContain("Kebab.Infrastructure.AzureBlobs", names);

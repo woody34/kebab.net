@@ -31,13 +31,14 @@
     <ProjectReference Include="..\..\src\Kebab.Domain\Kebab.Domain.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Contract\Kebab.Contract.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Application\Kebab.Application.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Memory\Kebab.Infrastructure.Memory.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Mongo\Kebab.Infrastructure.Mongo.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Assets\Kebab.Infrastructure.Assets.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Auth\Kebab.Infrastructure.Auth.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Sql\Kebab.Infrastructure.Sql.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Infrastructure.AzureBlobs\Kebab.Infrastructure.AzureBlobs.csproj" />
+    <ProjectReference Include="..\..\plugins\memory\Kebab.Plugin.Memory.csproj" />
+    <ProjectReference Include="..\..\plugins\mongodb\Kebab.Plugin.Mongo.csproj" />
+    <ProjectReference Include="..\..\plugins\sqlserver\Kebab.Plugin.Sql.csproj" />
+    <ProjectReference Include="..\..\plugins\azure\Kebab.Plugin.AzureBlobs.csproj" />
+    <ProjectReference Include="..\..\plugins\filesystem\Kebab.Plugin.FileSystem.csproj" />
   </ItemGroup>
 
 </Project>

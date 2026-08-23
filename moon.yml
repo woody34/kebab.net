@@ -14,6 +14,7 @@ tasks:
     toolchain: "system"
     inputs:
       - "src/**/*"
+      - "plugins/**/*"
       - "tests/**/*"
       - "kebab.sln"
       - "Directory.Build.props"
@@ -25,6 +26,7 @@ tasks:
       - "~:build"
     inputs:
       - "src/**/*"
+      - "plugins/**/*"
       - "tests/**/*"
       - "kebab.sln"
 
@@ -39,6 +41,7 @@ tasks:
     toolchain: "system"
     inputs:
       - "src/**/*"
+      - "plugins/**/*"
       - "tests/**/*"
       - "kebab.sln"
       - ".editorconfig"

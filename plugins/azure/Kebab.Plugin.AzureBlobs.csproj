@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
+    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
   </ItemGroup>
 
   <ItemGroup>

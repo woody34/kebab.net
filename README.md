@@ -64,16 +64,15 @@ src/
                           referencing nothing
   Kebab.Application       ingest, workflow, reader, and record services; the
                           event announcer and its JSON Schema
-  Kebab.Infrastructure.*  adapters behind Domain ports: Bus (loopback
-                          request-reply + object store; NATS later), Memory,
-                          Mongo, and SQL plugin bodies, Azure Blob object
-                          store, Assets, Auth (static / JWT)
+  Kebab.Infrastructure.*  host adapters: Bus (loopback request-reply + plugin
+                          contracts; NATS later), Assets, Auth (static / JWT)
   Kebab.Api               composition root, the two controllers (machine and
-                          human surfaces), tenant identity
-plugins/                  protocol-compatible TypeScript plugin bodies
-                          (MongoDB driver, Google Cloud Storage) tested
-                          against emulators; not wired to in-process loopback
-                          until NATS
+                          human surfaces), tenant identity — no persistence
+                          project references
+plugins/                  one project per persistence plugin, loaded by id
+                          from KEBAB_PLUGIN_DIR: memory, mongodb, sqlserver,
+                          azure, filesystem (.NET); mongodb-ts, gcs-ts
+                          (TypeScript envelope bodies until NATS)
 web/                      Angular reader, review, and account surfaces
 tests/                    domain, contract, application, and HTTP suites
 ```
@@ -330,10 +329,12 @@ The API is not a catalog of databases. To add Postgres, S3, or anything else:
 2. Export a public parameterless type that implements `IDataPlugin` and/or
    `IObjectPlugin`. `Id` is what operators put in config. `Create` reads
    `PluginContext` for *your* keys — the host never interprets them.
-3. Ship the DLL and its dependencies next to the API, or in
-   `KEBAB_PLUGIN_DIR` (default `./plugins`). Names
-   `Kebab.Infrastructure.*.dll` / `Kebab.Plugin.*.dll` are scanned
-   automatically; any DLL in the plugin directory is eligible.
+3. Ship the DLL and its dependencies in `KEBAB_PLUGIN_DIR` (the API copies
+   in-box plugins next to the host at build time). Names
+   `Kebab.Plugin.*.dll` / `Kebab.Infrastructure.*.dll` are scanned
+   automatically, including one directory of subfolders; any other DLL in
+   the plugin directory is eligible. In-box projects live under `plugins/`
+   and do not appear in `Kebab.Api.csproj`.
 4. Set `KEBAB_DATA_PLUGIN` / `KEBAB_OBJECT_PLUGIN` to the plugin id, the
    assembly name, or a path to the DLL. `KEBAB_REPOSITORY` and
    `KEBAB_ASSET_STORE` remain aliases.

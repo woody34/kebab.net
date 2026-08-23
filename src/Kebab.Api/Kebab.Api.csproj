@@ -4,13 +4,32 @@
     <ProjectReference Include="..\Kebab.Domain\Kebab.Domain.csproj" />
     <ProjectReference Include="..\Kebab.Contract\Kebab.Contract.csproj" />
     <ProjectReference Include="..\Kebab.Application\Kebab.Application.csproj" />
-    <ProjectReference Include="..\Kebab.Infrastructure.Memory\Kebab.Infrastructure.Memory.csproj" />
-    <ProjectReference Include="..\Kebab.Infrastructure.Mongo\Kebab.Infrastructure.Mongo.csproj" />
-    <ProjectReference Include="..\Kebab.Infrastructure.Sql\Kebab.Infrastructure.Sql.csproj" />
-    <ProjectReference Include="..\Kebab.Infrastructure.AzureBlobs\Kebab.Infrastructure.AzureBlobs.csproj" />
-    <ProjectReference Include="..\Kebab.Infrastructure.Assets\Kebab.Infrastructure.Assets.csproj" />
     <ProjectReference Include="..\Kebab.Infrastructure.Auth\Kebab.Infrastructure.Auth.csproj" />
     <ProjectReference Include="..\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
+  </ItemGroup>
+
+  <!-- Build in-box plugins with the host, but do not compile against their types. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\plugins\memory\Kebab.Plugin.Memory.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\..\plugins\mongodb\Kebab.Plugin.Mongo.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\..\plugins\sqlserver\Kebab.Plugin.Sql.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\..\plugins\azure\Kebab.Plugin.AzureBlobs.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
+    <ProjectReference Include="..\..\plugins\filesystem\Kebab.Plugin.FileSystem.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
   </ItemGroup>
 
   <ItemGroup>
@@ -34,6 +53,21 @@
       DestinationFolder="$(MSBuildProjectDirectory)\wwwroot\%(RecursiveDir)"
       SkipUnchangedFiles="true"
       Condition="'@(AngularFiles)' != ''" />
+  </Target>
+
+  <Target Name="CopyInBoxPlugins" AfterTargets="Build">
+    <ItemGroup>
+      <PluginPayload Include="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\*.dll" />
+      <PluginPayload Include="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\*.pdb" />
+      <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Domain.dll" />
+      <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Infrastructure.Bus.dll" />
+      <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Infrastructure.Assets.dll" />
+    </ItemGroup>
+    <Copy
+      SourceFiles="@(PluginPayload)"
+      DestinationFolder="$(OutputPath)plugins\"
+      SkipUnchangedFiles="true"
+      Condition="'@(PluginPayload)' != ''" />
   </Target>
 
 </Project>

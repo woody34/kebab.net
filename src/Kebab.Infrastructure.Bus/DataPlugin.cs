@@ -109,12 +109,17 @@ public sealed class DataPlugin : IHostedService, IDisposable
 
     public void Dispose()
     {
-        foreach (var binding in _bindings)
+        IDisposable[] bindings;
+        lock (_bindings)
+        {
+            bindings = [.. _bindings];
+            _bindings.Clear();
+        }
+
+        foreach (var binding in bindings)
         {
             binding.Dispose();
         }
-
-        _bindings.Clear();
     }
 
     private void Bind<TRequest, TResponse>(
@@ -122,7 +127,9 @@ public sealed class DataPlugin : IHostedService, IDisposable
         string subject,
         Func<TRequest, CancellationToken, Task<Result<TResponse, PortError>>> handle)
     {
-        _bindings.Add(bus.Reply(subject, async (payload, cancellationToken) =>
+        lock (_bindings)
+        {
+            _bindings.Add(bus.Reply(subject, async (payload, cancellationToken) =>
         {
             BusRequest request;
             try
@@ -148,6 +155,7 @@ public sealed class DataPlugin : IHostedService, IDisposable
                 return BusReply.Fail(request.RequestId, new PortError.Backend(error.Message));
             }
         }));
+        }
     }
 
     private static Result<TOut, PortError> Map<TIn, TOut>(Result<TIn, PortError> result, Func<TIn, TOut> map) =>
