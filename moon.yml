@@ -104,3 +104,10 @@ tasks:
       cache: false
       runInCI: false
       runDepsInParallel: true
+
+  seed:
+    command: "node scripts/seed.mjs"
+    toolchain: "system"
+    options:
+      cache: false
+      runInCI: false

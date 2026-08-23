@@ -90,6 +90,7 @@ moon run kebab:run          # API only (production-style)
 moon run kebab:dev-api      # API on :3000 (long-running)
 moon run kebab:dev-ui       # Angular on :4200, proxied to the API
 moon run kebab:dev          # API + UI together
+moon run kebab:seed         # published article + in-review article (API must be up)
 ```
 
 From the repository root those names are unique, so `moon run dev`, `moon run dev-api`, and `moon run dev-ui` resolve to kebab as well.
@@ -111,22 +112,40 @@ moon run kebab:dev-api
 moon run kebab:dev-ui
 ```
 
-Machine tokens, accepted bare or as `Bearer <token>`:
+Then load sample articles (the default store is in-memory, so do this after
+the API is up, and again if you restart it):
 
-- ingest / verification: `KEBAB_INGEST_TOKEN` (`dev-ingest-token` in the
-  example file)
-- publish: `KEBAB_PUBLISH_TOKEN` (`dev-publish-token`) — the ingest token
-  deliberately does not authorize publish
+```bash
+moon run kebab:seed
+```
 
-With either token unset, its routes return **503**, distinguishing "not
-configured" from "bad credentials".
+That posts two captures to the running API: one published Knowledge Base
+article (Credentialing) and one still in the Review queue (Logs).
 
-Human sessions use **email + password**. `POST /api/auth/login` issues an
-HttpOnly `kebab.sid` cookie (12h, SameSite=Lax). The Angular app sends that
-cookie with every `/api` call (`withCredentials`); there is no paste-token
-field and the session is not stored in localStorage. `POST /api/auth/logout`
-clears the cookie. Bearer tokens still work for tests and machine callers —
-the `Authorization` header wins when both are present.
+## Sign in — no Docker, no extra auth service
+
+Kebab does **not** use Better Auth, Descope, Keycloak, or any other identity
+container. There is nothing to `docker compose up` for login. The API itself
+checks email/password and sets a cookie.
+
+1. Run `moon run kebab:dev` (API :3000, UI :4200).
+2. Open **http://localhost:4200/login** — the Angular app, not the API.
+3. Sign in with a Development account (or click one of the rows at the bottom
+   of the form; they submit login, they are not external links):
+
+| email | password | role |
+|---|---|---|
+| rhea@kebab.local | reader | Reader |
+| rae@kebab.local | reviewer | Reviewer |
+| ada@kebab.local | admin | Admin |
+
+`POST /api/auth/login` issues an HttpOnly `kebab.sid` cookie (12h,
+SameSite=Lax). The SPA sends that cookie on every `/api` call
+(`withCredentials`). There is no paste-token field and the session is not
+stored in localStorage. `POST /api/auth/logout` clears the cookie.
+
+Bearer tokens still work for tests, ingest, and this seed script. When both a
+cookie and `Authorization` are present, the header wins.
 
 `KEBAB_AUTH`:
 
@@ -152,6 +171,17 @@ the `Authorization` header wins when both are present.
 
 Cookie signing uses `KEBAB_SESSION_SECRET`, then `KEBAB_JWT_SECRET`, then a
 Development-only fallback. The secret must be at least 32 characters.
+
+Machine tokens, accepted bare or as `Bearer <token>` (not used by the login
+form):
+
+- ingest / verification: `KEBAB_INGEST_TOKEN` (`dev-ingest-token` in the
+  example file)
+- publish: `KEBAB_PUBLISH_TOKEN` (`dev-publish-token`) — the ingest token
+  deliberately does not authorize publish
+
+With either token unset, its routes return **503**, distinguishing "not
+configured" from "bad credentials".
 
 ## Frontend
 
