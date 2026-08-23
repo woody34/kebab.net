@@ -147,9 +147,42 @@ tasks:
     options:
       cache: false
       runInCI: false
+      timeout: 1800
     script: |
       set -euo pipefail
       export PATH="/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}"
+      API_URL="${KEBAB_API_URL:-http://127.0.0.1:3000}"
+      HEALTH="${API_URL%/}/api/health"
+      API_PID=""
+      cleanup() {
+        if [[ -n "${API_PID}" ]]; then
+          kill "${API_PID}" 2>/dev/null || true
+        fi
+      }
+      trap cleanup EXIT
+      if ! curl -sf "${HEALTH}" >/dev/null; then
+        echo "Starting kebab API for capture + polish at ${API_URL}"
+        ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="${API_URL}" \
+          dotnet run --project src/Kebab.Api --framework net10.0 --no-launch-profile \
+          >/tmp/kebab-docs-api.log 2>&1 &
+        API_PID=$!
+        for _ in $(seq 1 90); do
+          if curl -sf "${HEALTH}" >/dev/null; then
+            break
+          fi
+          if ! kill -0 "${API_PID}" 2>/dev/null; then
+            echo "kebab API exited before becoming healthy:"
+            tail -n 40 /tmp/kebab-docs-api.log || true
+            exit 1
+          fi
+          sleep 1
+        done
+        if ! curl -sf "${HEALTH}" >/dev/null; then
+          echo "kebab API did not become healthy at ${API_URL}"
+          tail -n 40 /tmp/kebab-docs-api.log || true
+          exit 1
+        fi
+      fi
       npm --prefix web install
       npm --prefix e2e install
       npm --prefix e2e exec -- playwright install chromium

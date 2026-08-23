@@ -161,6 +161,11 @@ thirds, H.264 MP4 + VTT, retimed `startMs`) and POSTs the zip
 not ingest the silent raw recording. `CAPTURE_DOCS=1` turns recording on;
 `KEBAB_DOCS_PUBLISH=1` (set by `kebab:docs-capture`) then approves and
 publishes. Omit that flag to land the capture as an In Review draft.
+Playwright's webServer is torn down when capture ends, so `docs-capture`
+starts the API itself (or reuses `moon run kebab:dev`) and keeps it up
+through polish. Polish writes every zip first, then ingests; a dead API
+no longer blocks Argo. Each article polishes in its own process so Kokoro
+can release memory between videos.
 The first polish downloads the local Kokoro model. ffmpeg **and** ffprobe
 are required (`brew install ffmpeg` installs both). Moon's task PATH often
 omits Homebrew; the polish adapter looks in `/opt/homebrew/bin` and

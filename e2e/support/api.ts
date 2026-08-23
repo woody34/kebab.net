@@ -33,7 +33,15 @@ export async function waitForApi(timeoutMs = 60_000): Promise<void> {
     }
     await new Promise((resolve) => setTimeout(resolve, 400));
   }
-  throw new Error(`kebab API not reachable at ${apiUrl} (${last})`);
+  throw new Error(apiUnreachableMessage(apiUrl, last));
+}
+
+export function apiUnreachableMessage(url: string, last: string): string {
+  return (
+    `kebab API not reachable at ${url} (${last}). ` +
+    `Playwright stops the API it started when capture ends. ` +
+    `Leave \`moon run kebab:dev\` running, or use \`moon run kebab:docs-capture\`, which holds the API through polish.`
+  );
 }
 
 export async function api(
