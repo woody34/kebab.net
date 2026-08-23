@@ -16,4 +16,6 @@ public sealed class DataStores
     public required IProfileRepository Profiles { get; init; }
     public required IHelpfulnessRepository Helpfulness { get; init; }
     public required IPrintAuditRepository Prints { get; init; }
+
+    public required IAppearanceRepository Appearance { get; init; }
 }

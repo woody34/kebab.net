@@ -1,0 +1,74 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+
+namespace Kebab.Api.Tests;
+
+public sealed class ControlHttpTests : IClassFixture<KebabWebFactory>
+{
+    private readonly KebabWebFactory _factory;
+
+    public ControlHttpTests(KebabWebFactory factory) => _factory = factory;
+
+    [Fact]
+    public async Task Root_can_override_knowledge_base_copy_and_readers_see_the_defaults_until_then()
+    {
+        var anonymous = _factory.CreateClient();
+        var before = await anonymous.GetFromJsonAsync<JsonElement>("/config.json");
+        Assert.Equal("Knowledge Base", before.GetProperty("knowledgeBaseTitle").GetString());
+        Assert.True(before.GetProperty("showSaved").GetBoolean());
+
+        var reader = _factory.CreateClient("dev-reader");
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync("/api/control/appearance")).StatusCode);
+
+        var root = _factory.CreateClient("dev-root");
+        var saved = await root.PutAsJsonAsync("/api/control/appearance", new
+        {
+            companyName = "Northwind",
+            knowledgeBaseTitle = "How we work",
+            knowledgeBaseLede = "Internal runbooks.",
+            knowledgeBaseNavTitle = "Guides",
+            showSaved = false,
+        });
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+
+        var after = await anonymous.GetFromJsonAsync<JsonElement>("/config.json");
+        Assert.Equal("Northwind", after.GetProperty("companyName").GetString());
+        Assert.Equal("How we work", after.GetProperty("knowledgeBaseTitle").GetString());
+        Assert.Equal("Guides", after.GetProperty("knowledgeBaseNavTitle").GetString());
+        Assert.False(after.GetProperty("showSaved").GetBoolean());
+        Assert.True(after.GetProperty("showSearch").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Clearing_an_override_restores_the_compiled_default()
+    {
+        var root = _factory.CreateClient("dev-root");
+        Assert.Equal(HttpStatusCode.OK, (await root.PutAsJsonAsync("/api/control/appearance", new
+        {
+            knowledgeBaseTitle = "Temporary",
+        })).StatusCode);
+
+        var cleared = await root.PutAsJsonAsync("/api/control/appearance", new
+        {
+            knowledgeBaseTitle = "",
+        });
+        Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
+        var config = await root.GetFromJsonAsync<JsonElement>("/config.json");
+        Assert.Equal("Knowledge Base", config.GetProperty("knowledgeBaseTitle").GetString());
+    }
+
+    [Fact]
+    public async Task Root_can_store_a_logo_in_the_object_plugin()
+    {
+        var root = _factory.CreateClient("dev-root");
+        using var content = new MultipartFormDataContent();
+        var png = new ByteArrayContent([137, 80, 78, 71, 13, 10, 26, 10]);
+        png.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+        content.Add(png, "logo", "mark.png");
+        var uploaded = await root.PostAsync("/api/control/logo", content);
+        Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+        var config = await root.GetFromJsonAsync<JsonElement>("/config.json");
+        Assert.False(string.IsNullOrWhiteSpace(config.GetProperty("logoUrl").GetString()));
+    }
+}

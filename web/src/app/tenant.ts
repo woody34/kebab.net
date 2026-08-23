@@ -1,4 +1,4 @@
-import { DestroyRef, Injectable, effect, inject, signal } from "@angular/core";
+import { DestroyRef, Injectable, computed, effect, inject, signal } from "@angular/core";
 import { HttpClient } from "@angular/common/http";
 
 export interface ThemeTokens {
@@ -32,14 +32,69 @@ export interface ThemeTokens {
 export interface TenantConfig {
   appTitle: string;
   logoText: string;
+  logoUrl?: string | null;
   docIdPrefix: string;
   supportContact?: string;
   theme: { light: ThemeTokens; dark: ThemeTokens };
+  companyName: string;
+  knowledgeBaseNavTitle: string;
+  reviewNavTitle: string;
+  feedbackNavTitle: string;
+  settingsNavTitle: string;
+  controlNavTitle: string;
+  signOutTitle: string;
+  notificationsTitle: string;
+  notificationsEmpty: string;
+  notificationsMarkAll: string;
+  notificationsViewAll: string;
+  knowledgeBaseTitle: string;
+  knowledgeBaseLede: string;
+  reviewTitle: string;
+  reviewLede: string;
+  feedbackTitle: string;
+  feedbackLede: string;
+  settingsTitle: string;
+  settingsLede: string;
+  showKnowledgeBaseNav: boolean;
+  showSideNav: boolean;
+  showSaved: boolean;
+  showSearch: boolean;
+  showStale: boolean;
 }
 
 export type ThemeMode = "light" | "dark" | "system";
 
 const MODE_KEY = "kebab.theme";
+
+export const BRANDING_DEFAULTS: Omit<TenantConfig, "theme" | "docIdPrefix" | "supportContact"> = {
+  appTitle: "Knowledge Base",
+  logoText: "Knowledge Base",
+  logoUrl: null,
+  companyName: "Knowledge Base",
+  knowledgeBaseNavTitle: "Knowledge Base",
+  reviewNavTitle: "Review",
+  feedbackNavTitle: "Feedback",
+  settingsNavTitle: "Settings",
+  controlNavTitle: "Control",
+  signOutTitle: "Sign out",
+  notificationsTitle: "Notifications",
+  notificationsEmpty: "No notifications.",
+  notificationsMarkAll: "Mark all read",
+  notificationsViewAll: "View all notifications",
+  knowledgeBaseTitle: "Knowledge Base",
+  knowledgeBaseLede: "How-to guides generated from verified product walks.",
+  reviewTitle: "Review queue",
+  reviewLede: "Revisions waiting on a human decision.",
+  feedbackTitle: "Feedback",
+  feedbackLede: "Reader comments and article requests.",
+  settingsTitle: "Settings",
+  settingsLede: "Your reviewer identity and how the knowledge base looks for you.",
+  showKnowledgeBaseNav: true,
+  showSideNav: true,
+  showSaved: true,
+  showSearch: true,
+  showStale: true,
+};
 
 @Injectable({ providedIn: "root" })
 export class TenantStore {
@@ -51,6 +106,11 @@ export class TenantStore {
     window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
 
+  readonly copy = computed(() => {
+    const config = this.config();
+    return { ...BRANDING_DEFAULTS, ...config };
+  });
+
   constructor() {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = (event: MediaQueryListEvent) =>
@@ -60,11 +120,7 @@ export class TenantStore {
       media.removeEventListener("change", onChange),
     );
 
-    this.http.get<TenantConfig>("/config.json").subscribe({
-      next: (config) => this.config.set(config),
-      // The stylesheet ships fallback tokens; a missing config keeps them.
-      error: () => undefined,
-    });
+    void this.reload();
 
     effect(() => {
       const config = this.config();
@@ -81,6 +137,18 @@ export class TenantStore {
           root.style.setProperty(cssVariable(token), value);
         }
       }
+    });
+  }
+
+  reload(): Promise<void> {
+    return new Promise((resolve) => {
+      this.http.get<TenantConfig>("/config.json").subscribe({
+        next: (config) => {
+          this.config.set(config);
+          resolve();
+        },
+        error: () => resolve(),
+      });
     });
   }
 

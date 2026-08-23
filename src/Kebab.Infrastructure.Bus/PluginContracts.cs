@@ -1,3 +1,4 @@
+using Kebab.Domain;
 using Microsoft.Extensions.Hosting;
 
 namespace Kebab.Infrastructure.Bus;
@@ -42,3 +43,22 @@ public interface IObjectPlugin
 
     IObjectStore Create(PluginContext context);
 }
+
+/// <summary>
+/// A process-local auth plugin. The host loads it by id or path and never
+/// names the vendor type. Cookie issuance stays on the host.
+/// </summary>
+public interface IAuthPlugin
+{
+    string Id { get; }
+
+    AuthPluginBinding Create(PluginContext context);
+}
+
+public sealed class AuthPluginBinding
+{
+    public required IAuthVerifier Verifier { get; init; }
+
+    public ICredentialLogin? Login { get; init; }
+}
+

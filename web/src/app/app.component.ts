@@ -28,20 +28,32 @@ import { relativeWhen } from "./models";
     @if (session.identity(); as identity) {
       <header class="top-nav">
         <nav aria-label="Primary">
-          <a
-            routerLink="/"
-            routerLinkActive="active"
-            [routerLinkActiveOptions]="{ exact: true }"
-            >Knowledge Base</a
-          >
-          <a routerLink="/trust" routerLinkActive="active">Trust</a>
+          @if (copy().showKnowledgeBaseNav) {
+            <a
+              routerLink="/"
+              routerLinkActive="active"
+              [routerLinkActiveOptions]="{ exact: true }"
+              >{{ copy().knowledgeBaseNavTitle }}</a
+            >
+          }
           @if (session.mayReview()) {
-            <a routerLink="/reviews" routerLinkActive="active">Review</a>
+            <a routerLink="/reviews" routerLinkActive="active">{{
+              copy().reviewNavTitle
+            }}</a>
           }
           @if (session.mayAdmin()) {
-            <a routerLink="/feedback" routerLinkActive="active">Feedback</a>
+            <a routerLink="/feedback" routerLinkActive="active">{{
+              copy().feedbackNavTitle
+            }}</a>
           }
-          <a routerLink="/settings" routerLinkActive="active">Settings</a>
+          <a routerLink="/settings" routerLinkActive="active">{{
+            copy().settingsNavTitle
+          }}</a>
+          @if (session.mayControl()) {
+            <a routerLink="/control" routerLinkActive="active">{{
+              copy().controlNavTitle
+            }}</a>
+          }
         </nav>
         <div class="nav-end">
           <span class="nav-email">{{
@@ -50,7 +62,7 @@ import { relativeWhen } from "./models";
           <button
             type="button"
             class="icon-btn"
-            aria-label="Notifications"
+            [attr.aria-label]="copy().notificationsTitle"
             (click)="toggleInbox($event)"
           >
             <svg
@@ -83,18 +95,18 @@ import { relativeWhen } from "./models";
             {{ dark() ? "☾" : "☀" }}
           </button>
           <button type="button" class="sign-out" (click)="signOut()">
-            Sign out
+            {{ copy().signOutTitle }}
           </button>
           @if (inboxOpen()) {
             <div class="notif-panel" (click)="$event.stopPropagation()">
               <div class="notif-head">
-                <span>Notifications</span>
+                <span>{{ copy().notificationsTitle }}</span>
                 <button
                   type="button"
                   class="linkish"
                   (click)="inbox.markAllRead()"
                 >
-                  Mark all read
+                  {{ copy().notificationsMarkAll }}
                 </button>
               </div>
               <div class="notif-list">
@@ -128,7 +140,7 @@ import { relativeWhen } from "./models";
                   }
                 }
                 @if (inbox.items().length === 0) {
-                  <p class="empty">No notifications.</p>
+                  <p class="empty">{{ copy().notificationsEmpty }}</p>
                 }
               </div>
               <a
@@ -137,7 +149,7 @@ import { relativeWhen } from "./models";
                 fragment="inbox"
                 (click)="inboxOpen.set(false)"
               >
-                View all notifications
+                {{ copy().notificationsViewAll }}
               </a>
             </div>
           }
@@ -148,65 +160,77 @@ import { relativeWhen } from "./models";
         <div class="banner-inner">
           @if (home()) {
             <div class="hero-stack">
-              <p class="wordmark">
-                {{ tenant.config()?.logoText ?? "Knowledge Base" }}
-              </p>
-              <h1>Search the knowledge base for answers.</h1>
-              <button
-                type="button"
-                class="search-trigger"
-                (click)="search.show()"
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  width="17"
-                  height="17"
+              <a routerLink="/" class="wordmark">
+                @if (copy().logoUrl) {
+                  <img [src]="copy().logoUrl!" [alt]="copy().companyName" />
+                } @else {
+                  {{ copy().logoText }}
+                }
+              </a>
+              @if (copy().showSearch) {
+                <h1>Search the knowledge base for answers.</h1>
+                <button
+                  type="button"
+                  class="search-trigger"
+                  (click)="search.show()"
                 >
-                  <path
-                    d="m17.5 17.5-3.5-3.5m1.667-4.167a5.833 5.833 0 1 1-11.667 0 5.833 5.833 0 0 1 11.667 0Z"
-                    stroke="#888a8b"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-                <span class="grow">Find answers</span>
-                <span class="kbd-row">
-                  <kbd>⌘</kbd>
-                  <kbd>K</kbd>
-                </span>
-              </button>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    width="17"
+                    height="17"
+                  >
+                    <path
+                      d="m17.5 17.5-3.5-3.5m1.667-4.167a5.833 5.833 0 1 1-11.667 0 5.833 5.833 0 0 1 11.667 0Z"
+                      stroke="#888a8b"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  <span class="grow">Find answers</span>
+                  <span class="kbd-row">
+                    <kbd>⌘</kbd>
+                    <kbd>K</kbd>
+                  </span>
+                </button>
+              }
             </div>
           } @else {
             <div class="slim-row">
-              <p class="wordmark">
-                {{ tenant.config()?.logoText ?? "Knowledge Base" }}
-              </p>
-              <button
-                type="button"
-                class="search-trigger"
-                (click)="search.show()"
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  width="15"
-                  height="15"
+              <a routerLink="/" class="wordmark">
+                @if (copy().logoUrl) {
+                  <img [src]="copy().logoUrl!" [alt]="copy().companyName" />
+                } @else {
+                  {{ copy().logoText }}
+                }
+              </a>
+              @if (copy().showSearch) {
+                <button
+                  type="button"
+                  class="search-trigger"
+                  (click)="search.show()"
                 >
-                  <path
-                    d="m17.5 17.5-3.5-3.5m1.667-4.167a5.833 5.833 0 1 1-11.667 0 5.833 5.833 0 0 1 11.667 0Z"
-                    stroke="rgba(255,255,255,0.65)"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-                <span class="grow">Search the knowledge base</span>
-                <span class="kbd-row"><kbd>⌘K</kbd></span>
-              </button>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    width="15"
+                    height="15"
+                  >
+                    <path
+                      d="m17.5 17.5-3.5-3.5m1.667-4.167a5.833 5.833 0 1 1-11.667 0 5.833 5.833 0 0 1 11.667 0Z"
+                      stroke="rgba(255,255,255,0.65)"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  <span class="grow">Search the knowledge base</span>
+                  <span class="kbd-row"><kbd>⌘K</kbd></span>
+                </button>
+              }
             </div>
           }
         </div>
@@ -228,6 +252,7 @@ export class AppComponent {
   private readonly router = inject(Router);
   readonly inboxOpen = signal(false);
   readonly relativeWhen = relativeWhen;
+  readonly copy = this.tenant.copy;
 
   private readonly url = toSignal(
     this.router.events.pipe(

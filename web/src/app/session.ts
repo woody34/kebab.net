@@ -26,12 +26,16 @@ export class SessionStore {
   );
   readonly email = computed(() => this.identity()?.email ?? null);
   readonly role = computed(() => this.identity()?.roles[0] ?? "Reader");
+  readonly mayControl = computed(
+    () => this.identity()?.roles.includes("Root") === true,
+  );
+  readonly mayAdmin = computed(
+    () =>
+      this.identity()?.roles.includes("Admin") === true || this.mayControl(),
+  );
   readonly mayReview = computed(
     () =>
       this.identity()?.roles.includes("Reviewer") === true || this.mayAdmin(),
-  );
-  readonly mayAdmin = computed(
-    () => this.identity()?.roles.includes("Admin") === true,
   );
 
   ensure(): Promise<void> {

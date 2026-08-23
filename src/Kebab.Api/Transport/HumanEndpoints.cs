@@ -15,6 +15,7 @@ public sealed class HumanEndpoints(
     IAuthVerifier auth,
     SessionTickets tickets,
     TenantConfig tenant,
+    IAppearanceRepository appearance,
     MergePolicy policy,
     ILogger<HumanEndpoints> logger) : ControllerBase
 {
@@ -23,10 +24,20 @@ public sealed class HumanEndpoints(
         AnyRole,
         Reviewer,
         Admin,
+        Root,
     }
 
     [HttpGet("/config.json")]
-    public IActionResult Config() => Ok(tenant);
+    public async Task<IActionResult> Config()
+    {
+        var loaded = await appearance.Load();
+        if (!loaded.IsOk)
+        {
+            return this.StorageFailure(logger, loaded.Error!.Message);
+        }
+
+        return Ok(Branding.Resolve(tenant, loaded.Value ?? SiteAppearance.Empty, assets));
+    }
 
     [HttpGet("/api/me")]
     public async Task<IActionResult> Me()
@@ -863,7 +874,12 @@ public sealed class HumanEndpoints(
             return (null, this.Error(403, "Forbidden"));
         }
 
-        if (access == Access.Admin && !session.Roles.Contains(Role.Admin))
+        if (access == Access.Admin && !session.Roles.Contains(Role.Admin) && !session.MayControl())
+        {
+            return (null, this.Error(403, "Forbidden"));
+        }
+
+        if (access == Access.Root && !session.MayControl())
         {
             return (null, this.Error(403, "Forbidden"));
         }

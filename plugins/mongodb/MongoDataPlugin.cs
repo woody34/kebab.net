@@ -28,6 +28,7 @@ public sealed class MongoDataPlugin : IDataPlugin
                 Profiles = new MongoProfileRepository(database),
                 Helpfulness = new MongoHelpfulnessRepository(database),
                 Prints = new MongoPrintAuditRepository(database),
+                Appearance = new MongoAppearanceRepository(database),
             },
             Startup = new MongoIndexInitializer(database),
         };

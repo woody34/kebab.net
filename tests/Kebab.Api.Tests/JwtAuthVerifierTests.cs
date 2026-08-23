@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using Kebab.Domain;
 using Kebab.Infrastructure.Auth;
+using Kebab.Infrastructure.JwtAuth;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Kebab.Api.Tests;

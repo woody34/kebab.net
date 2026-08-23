@@ -54,6 +54,9 @@ public static class BusSubjects
     public const string PrintsRecord = "kebab.data.prints.record";
     public const string PrintsListForArticle = "kebab.data.prints.listForArticle";
 
+    public const string AppearanceLoad = "kebab.data.appearance.load";
+    public const string AppearanceSave = "kebab.data.appearance.save";
+
     public const string EventsPrefix = "kebab.events.";
 
     public static string Event(string aggregateType, string aggregateId) =>

@@ -1,4 +1,5 @@
-import { Component, signal } from "@angular/core";
+import { Component, inject, signal } from "@angular/core";
+import { TenantStore } from "../tenant";
 import { AdminTriageComponent } from "./admin-triage.component";
 
 @Component({
@@ -6,10 +7,9 @@ import { AdminTriageComponent } from "./admin-triage.component";
   imports: [AdminTriageComponent],
   template: `
     <main class="narrow">
-      <h1 class="page-title">Feedback</h1>
+      <h1 class="page-title">{{ tenant.copy().feedbackTitle }}</h1>
       <p class="page-lede">
-        Private reader feedback, newest first. Redact anything that contains
-        patient information (PHI).
+        {{ tenant.copy().feedbackLede }}
       </p>
       @if (error()) {
         <p class="error">{{ error() }}</p>
@@ -19,5 +19,6 @@ import { AdminTriageComponent } from "./admin-triage.component";
   `,
 })
 export class FeedbackPage {
+  readonly tenant = inject(TenantStore);
   readonly error = signal<string | null>(null);
 }

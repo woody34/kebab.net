@@ -1,0 +1,54 @@
+# Local stack: SQL Server (kebab data), Azurite (blob/logo), Better Auth.
+# The kebab API/UI still run on the host (moon run kebab:dev). Point them at
+# this compose file with the env in .env.compose.
+name: kebab
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "Kebab_Dev1"
+    ports:
+      - "1433:1433"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P Kebab_Dev1 -C -Q 'SELECT 1' || /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P Kebab_Dev1 -Q 'SELECT 1'",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite
+    command: azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 --loose
+    ports:
+      - "10000:10000"
+      - "10001:10001"
+      - "10002:10002"
+
+  better-auth:
+    build:
+      context: ./plugins/better-auth/server
+    ports:
+      - "3301:3301"
+    environment:
+      PORT: "3301"
+      BETTER_AUTH_SECRET: kebab-better-auth-dev-secret-change-me!!
+      BETTER_AUTH_URL: http://127.0.0.1:3301
+      BETTER_AUTH_TRUSTED_ORIGINS: http://127.0.0.1:4200,http://localhost:4200,http://127.0.0.1:3000,http://localhost:3000
+      BETTER_AUTH_SEED: |
+        [
+          {"email":"rhea@kebab.local","password":"reader","name":"Rhea","role":"Reader"},
+          {"email":"rae@kebab.local","password":"reviewer","name":"Rae","role":"Reviewer"},
+          {"email":"ada@kebab.local","password":"admin","name":"Ada","role":"Admin"},
+          {"email":"root@kebab.local","password":"root","name":"Root","role":"Root"}
+        ]
+    volumes:
+      - better-auth-data:/data
+
+volumes:
+  better-auth-data:

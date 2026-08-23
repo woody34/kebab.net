@@ -249,3 +249,50 @@ internal static class SqlQueries
         }
     }
 }
+
+
+public sealed class SqlAppearanceRepository(IDbContextFactory<KebabDbContext> factory) : IAppearanceRepository
+{
+    public async Task<Result<SiteAppearance, PortError>> Load()
+    {
+        var found = await SqlQueries.One(factory, db => db.Appearance, row => row.Id == "site", row => row);
+        if (!found.IsOk)
+        {
+            return Result<SiteAppearance, PortError>.Err(found.Error!);
+        }
+
+        if (found.Value is null || string.IsNullOrWhiteSpace(found.Value.Json))
+        {
+            return Result<SiteAppearance, PortError>.Ok(SiteAppearance.Empty);
+        }
+
+        try
+        {
+            var parsed = System.Text.Json.JsonSerializer.Deserialize<SiteAppearance>(found.Value.Json)
+                ?? SiteAppearance.Empty;
+            return Result<SiteAppearance, PortError>.Ok(parsed);
+        }
+        catch (Exception error)
+        {
+            return Result<SiteAppearance, PortError>.Err(new PortError.Backend(error.Message));
+        }
+    }
+
+    public async Task<Result<SiteAppearance, PortError>> Save(SiteAppearance appearance)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(appearance);
+        var row = new AppearanceRow { Id = "site", Json = json };
+        var saved = await SqlQueries.Upsert(
+            factory,
+            db => db.Appearance,
+            candidate => candidate.Id == "site",
+            row,
+            stored => stored);
+        if (!saved.IsOk)
+        {
+            return Result<SiteAppearance, PortError>.Err(saved.Error!);
+        }
+
+        return Result<SiteAppearance, PortError>.Ok(appearance);
+    }
+}

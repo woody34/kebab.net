@@ -24,4 +24,7 @@ public sealed record Session(string Uid, string? Name, IReadOnlyList<Role> Roles
     /// review-surface read gate cannot drift from the approve transition.
     /// </summary>
     public bool MayReview() => ToActor().MayDrive(ArticleStatus.Approved);
+
+    public bool MayControl() => Roles.Contains(Role.Root);
 }
+

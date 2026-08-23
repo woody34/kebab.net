@@ -14,6 +14,7 @@ import { Router } from "@angular/router";
 import { ApiService, describeError } from "../api";
 import { ArticlesStore } from "../articles";
 import { SearchOverlay } from "./search-overlay";
+import { TenantStore } from "../tenant";
 
 type SearchMode = "results" | "request" | "sent";
 
@@ -155,6 +156,7 @@ type SearchMode = "results" | "request" | "sent";
   `,
 })
 export class SearchModalComponent {
+  private readonly tenant = inject(TenantStore);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
@@ -235,6 +237,9 @@ export class SearchModalComponent {
   @HostListener("document:keydown", ["$event"])
   onKey(event: KeyboardEvent): void {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      if (!this.tenant.copy().showSearch) {
+        return;
+      }
       event.preventDefault();
       this.overlay.show();
       return;

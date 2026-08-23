@@ -3,6 +3,7 @@ import { RouterLink } from "@angular/router";
 import { ApiError, ApiService, describeError } from "../api";
 import { queueAge } from "../models";
 import { SessionStore } from "../session";
+import { TenantStore } from "../tenant";
 
 interface ReviewQueueItem {
   articleId: string;
@@ -29,9 +30,9 @@ interface ReviewQueue {
     <main class="narrow">
       <div class="queue-head">
         <div>
-          <h1 class="review-page-title">Review queue</h1>
+          <h1 class="review-page-title">{{ tenant.copy().reviewTitle }}</h1>
           <p class="page-lede">
-            Articles with a revision awaiting review, oldest first.
+            {{ tenant.copy().reviewLede }}
           </p>
         </div>
         <div class="counts">
@@ -140,6 +141,7 @@ interface ReviewQueue {
   `,
 })
 export class ReviewQueuePage {
+  readonly tenant = inject(TenantStore);
   readonly session = inject(SessionStore);
   private readonly api = inject(ApiService);
   readonly queue = signal<ReviewQueue>({

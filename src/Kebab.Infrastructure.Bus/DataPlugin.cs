@@ -97,6 +97,11 @@ public sealed class DataPlugin : IHostedService, IDisposable
             await stores.Prints.Record(entry));
         Bind(bus, BusSubjects.PrintsListForArticle, async (ArticleIdQuery query, CancellationToken _) =>
             await stores.Prints.ListForArticle(query.ArticleId));
+
+        Bind(bus, BusSubjects.AppearanceLoad, async (EmptyQuery _, CancellationToken _) =>
+            Map(await stores.Appearance.Load(), AppearanceWire.From));
+        Bind(bus, BusSubjects.AppearanceSave, async (AppearanceWire wire, CancellationToken _) =>
+            Map(await stores.Appearance.Save(wire.ToAppearance()), AppearanceWire.From));
     }
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;

@@ -40,3 +40,14 @@ export const adminGuard: CanActivateFn = async () => {
   }
   return session.mayAdmin() ? true : router.createUrlTree(["/"]);
 };
+
+export const controlGuard: CanActivateFn = async () => {
+  const session = inject(SessionStore);
+  const router = inject(Router);
+  await session.ensure();
+  if (!session.identity()) {
+    return router.createUrlTree(["/login"]);
+  }
+  return session.mayControl() ? true : router.createUrlTree(["/"]);
+};
+

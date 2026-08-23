@@ -47,7 +47,7 @@ test("captures Access the knowledge base", async ({ page, docs }) => {
     caption:
       "The bar at the top is the primary navigation. Which links you see depends on your role.\n\n- Knowledge Base — published how-to articles, grouped by category. Every signed-in account can open this.\n- Trust — whether each published article is Current or Stale. Freshness comes from the generating test, not a calendar. An article is stale the moment that check fails.\n- Review — the queue of proposals waiting for a human verdict, plus approved drafts waiting to publish. Reviewers and admins only.\n- Feedback — private reader notes and article requests from zero-result searches. Admins only. Redact anything that contains patient information.\n- Settings — your reviewer identity, Light/Dark appearance, and the full notifications list.\n\nThe bell opens recent notifications. The sun/moon control switches theme for this device. Sign out ends the session.",
     narration:
-      "The top bar is the primary navigation. Knowledge Base and Trust are for every signed-in account. Review is for reviewers. Feedback is for admins. Settings is your profile.",
+      "The top bar is the primary navigation. Knowledge Base is for every signed-in account. Review is for reviewers. Feedback is for admins. Settings is your profile. Control is for root.",
   });
 
   await page.getByRole("button", { name: /Find answers/ }).click();
@@ -74,7 +74,7 @@ test("captures Access the knowledge base", async ({ page, docs }) => {
     label: "Browse categories and saved articles",
     screenshotFilename: "04-browse.png",
     caption:
-      "The home page lists published articles under category headings. The left rail is the same list: expand or collapse a category, then open an article.\n\nAll shows every published article. Saved shows only articles you bookmarked with Save on the article page. A Stale chip means the generating test is failing or skipped — read Trust for the full freshness list.",
+      "The home page lists published articles under category headings. The left rail is the same list: expand or collapse a category, then open an article.\n\nAll shows every published article. Saved shows only articles you bookmarked with Save on the article page. A Stale chip means the generating test is failing or skipped.",
     narration:
       "Browse by category on the left, or switch to Saved for articles you bookmarked.",
   });
@@ -92,17 +92,6 @@ test("captures Access the knowledge base", async ({ page, docs }) => {
       "Each article has follow, save, and print, then the body, then helpfulness and a private feedback form.",
   });
 
-  await page.getByRole("link", { name: "Trust" }).click();
-  await expect(page.getByRole("heading", { name: "Trust" })).toBeVisible();
-  await recorder.step({
-    id: "trust",
-    label: "Check Trust for freshness",
-    screenshotFilename: "06-trust.png",
-    caption:
-      "Open Trust in the primary navigation when you need to know whether published articles still match the product. Each row is Current or Stale. Stale means the automated check failed or was skipped — treat the steps as possibly out of date until a new capture publishes.",
-    narration:
-      "Trust lists every published article as Current or Stale. Stale means the generating test failed.",
-  });
 });
 
 function today(): string {

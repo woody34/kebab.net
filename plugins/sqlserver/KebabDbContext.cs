@@ -17,6 +17,7 @@ public sealed class KebabDbContext(DbContextOptions<KebabDbContext> options) : D
     public DbSet<ProfileRow> Profiles => Set<ProfileRow>();
     public DbSet<HelpfulnessRow> Helpfulness => Set<HelpfulnessRow>();
     public DbSet<PrintAuditRow> Prints => Set<PrintAuditRow>();
+    public DbSet<AppearanceRow> Appearance => Set<AppearanceRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -106,6 +107,13 @@ public sealed class KebabDbContext(DbContextOptions<KebabDbContext> options) : D
             entity.ToTable("print_audits");
             entity.HasKey(row => row.Id);
             entity.HasIndex(row => row.ArticleId);
+        });
+
+        modelBuilder.Entity<AppearanceRow>(entity =>
+        {
+            entity.ToTable("appearance");
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Json).HasColumnType("nvarchar(max)");
         });
     }
 }

@@ -13,9 +13,13 @@ import { TenantStore } from "../tenant";
         <div class="banner-dots" aria-hidden="true"></div>
         <div class="banner-inner">
           <p class="wordmark">
-            {{ tenant.config()?.logoText ?? "Knowledge Base" }}
+            @if (tenant.copy().logoUrl) {
+              <img [src]="tenant.copy().logoUrl" [alt]="tenant.copy().companyName" />
+            } @else {
+              {{ tenant.copy().logoText }}
+            }
           </p>
-          <h1>{{ tenant.config()?.appTitle ?? "Knowledge Base" }}</h1>
+          <h1>{{ tenant.copy().appTitle }}</h1>
         </div>
       </div>
       <form class="login-card" (submit)="submit($event)">

@@ -24,6 +24,7 @@ internal static class BusHarness
                 Profiles = new InMemoryProfileRepository(),
                 Helpfulness = new InMemoryHelpfulnessRepository(),
                 Prints = new InMemoryPrintAuditRepository(),
+                Appearance = new InMemoryAppearanceRepository(),
             });
         return (bus, plugin);
     }

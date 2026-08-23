@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using Kebab.Infrastructure.Auth;
+using Kebab.Infrastructure.MemoryAuth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -59,7 +60,8 @@ public sealed class KebabWebFactory : WebApplicationFactory<Program>
             ["KEBAB_INGEST_TOKEN"] = ingestToken,
             ["KEBAB_PUBLISH_TOKEN"] = publishToken,
             ["KEBAB_AUTH"] = "static",
-            ["KEBAB_DEV_TOKENS"] = DevAccounts.TokenMap,
+            ["KEBAB_AUTH_PLUGIN"] = "",
+            ["KEBAB_DEV_TOKENS"] = MemoryAuthAccounts.TokenMap,
             ["KEBAB_SESSION_SECRET"] = "kebab-test-session-secret-change-me!!",
             ["KEBAB_REPOSITORY"] = "memory",
             ["KEBAB_DATA_PLUGIN"] = "",

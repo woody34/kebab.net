@@ -373,7 +373,7 @@ public sealed class ArticleLifecycleTests
     [Fact]
     public void Lets_every_role_read_published_articles()
     {
-        foreach (var role in new[] { Role.Reader, Role.Reviewer, Role.Admin })
+        foreach (var role in new[] { Role.Reader, Role.Reviewer, Role.Admin, Role.Root })
         {
             Assert.True(new Session("uid-1", null, [role]).HasKbAccess());
         }
@@ -382,6 +382,15 @@ public sealed class ArticleLifecycleTests
     [Fact]
     public void Refuses_kb_access_to_a_session_with_no_roles() =>
         Assert.False(new Session("uid-1", null, []).HasKbAccess());
+
+    [Fact]
+    public void Root_may_control_the_site_and_still_has_kb_access()
+    {
+        var root = new Session("uid-0", "Root", [Role.Root]);
+        Assert.True(root.HasKbAccess());
+        Assert.True(root.MayControl());
+        Assert.False(root.MayReview());
+    }
 
     [Fact]
     public void Redacts_feedback_in_place_without_deleting_the_row()

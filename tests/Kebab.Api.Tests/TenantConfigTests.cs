@@ -1,5 +1,6 @@
 using Kebab.Domain;
 using Kebab.Infrastructure.Auth;
+using Kebab.Infrastructure.MemoryAuth;
 using Microsoft.Extensions.Configuration;
 
 namespace Kebab.Api.Tests;
@@ -95,7 +96,7 @@ public sealed class TenantConfigTests
     public void Static_auth_without_tokens_falls_back_to_dev_tokens_only_in_development()
     {
         var configuration = Config(new() { ["KEBAB_AUTH"] = "static" });
-        Assert.IsType<StaticTokenAuthVerifier>(Program.ResolveAuth(configuration, isDevelopment: true));
+        Assert.IsType<MemoryAuthVerifier>(Program.ResolveAuth(configuration, isDevelopment: true));
     }
 
     [Fact]

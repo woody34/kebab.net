@@ -164,35 +164,33 @@ public partial class Program
 
     public static IAuthVerifier ResolveAuth(IConfiguration configuration, bool isDevelopment)
     {
-        var mode = Configured(configuration, "KEBAB_AUTH") ?? "static";
-        if (mode.Equals("jwt", StringComparison.OrdinalIgnoreCase))
+        var spec = Configured(configuration, "KEBAB_AUTH_PLUGIN")
+            ?? Configured(configuration, "KEBAB_AUTH")
+            ?? "memory";
+        if (spec.Equals("static", StringComparison.OrdinalIgnoreCase))
         {
-            var secret = Configured(configuration, "KEBAB_JWT_SECRET")
-                ?? throw new InvalidOperationException("JWT auth is selected but KEBAB_JWT_SECRET is not set.");
-            var mapJson = Configured(configuration, "KEBAB_JWT_ROLE_MAP") ?? "{}";
-            var map = JsonSerializer.Deserialize<Dictionary<string, string>>(mapJson)
-                ?? throw new InvalidOperationException("KEBAB_JWT_ROLE_MAP is malformed.");
-            return new JwtAuthVerifier(secret, Configured(configuration, "KEBAB_JWT_ROLES_CLAIM") ?? "roles", map);
+            spec = "memory";
         }
 
-        var tokens = Configured(configuration, "KEBAB_DEV_TOKENS");
-        if (tokens is null)
+        var memoryLike = spec.Equals("memory", StringComparison.OrdinalIgnoreCase);
+        if (memoryLike && Configured(configuration, "KEBAB_DEV_TOKENS") is null && !isDevelopment)
         {
-            // The built-in dev-reader/dev-reviewer/dev-admin tokens are a
-            // development convenience only. Outside Development, static mode
-            // without an explicit token map must fail closed at startup.
-            if (!isDevelopment)
-            {
-                throw new InvalidOperationException(
-                    "Static auth is selected but KEBAB_DEV_TOKENS is not set. "
-                    + "The built-in dev tokens are only available in the Development environment; "
-                    + "configure KEBAB_DEV_TOKENS or switch KEBAB_AUTH to jwt.");
-            }
-
-            tokens = DevAccounts.TokenMap;
+            throw new InvalidOperationException(
+                "Memory auth is selected but KEBAB_DEV_TOKENS is not set. "
+                + "The built-in dev tokens are only available in the Development environment; "
+                + "configure KEBAB_DEV_TOKENS or switch KEBAB_AUTH_PLUGIN to jwt or better-auth.");
         }
 
-        return new StaticTokenAuthVerifier(tokens);
+        if (spec.Equals("jwt", StringComparison.OrdinalIgnoreCase)
+            && Configured(configuration, "KEBAB_JWT_SECRET") is null)
+        {
+            throw new InvalidOperationException("JWT auth is selected but KEBAB_JWT_SECRET is not set.");
+        }
+
+        var pluginDirectory = Configured(configuration, "KEBAB_PLUGIN_DIR");
+        var plugin = PluginLoader.LoadAuth(spec, pluginDirectory);
+        var binding = plugin.Create(new PluginContext(key => Configured(configuration, key)));
+        return binding.Verifier;
     }
 
     public static SessionTickets ResolveSessionTickets(IConfiguration configuration, bool isDevelopment)
@@ -269,6 +267,7 @@ public partial class Program
         services.AddSingleton<IProfileRepository, BusProfileRepository>();
         services.AddSingleton<IHelpfulnessRepository, BusHelpfulnessRepository>();
         services.AddSingleton<IPrintAuditRepository, BusPrintAuditRepository>();
+        services.AddSingleton<IAppearanceRepository, BusAppearanceRepository>();
         services.AddSingleton<IEventPublisher, BusEventPublisher>();
 
         var assetDir = Configured(configuration, "KEBAB_ASSET_DIR");

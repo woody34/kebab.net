@@ -11,6 +11,7 @@ import { authInterceptor } from "./app/api";
 import {
   adminGuard,
   authGuard,
+  controlGuard,
   guestGuard,
   reviewerGuard,
 } from "./app/auth/auth.guards";
@@ -37,12 +38,6 @@ const routes: Routes = [
       import("./app/reader/article.page").then((module) => module.ArticlePage),
   },
   {
-    path: "trust",
-    canActivate: [authGuard],
-    loadComponent: () =>
-      import("./app/reader/trust.page").then((module) => module.TrustPage),
-  },
-  {
     path: "reviews",
     canActivate: [reviewerGuard],
     loadComponent: () =>
@@ -64,6 +59,14 @@ const routes: Routes = [
     loadComponent: () =>
       import("./app/account/settings.page").then(
         (module) => module.SettingsPage,
+      ),
+  },
+  {
+    path: "control",
+    canActivate: [controlGuard],
+    loadComponent: () =>
+      import("./app/account/control.page").then(
+        (module) => module.ControlPage,
       ),
   },
   {

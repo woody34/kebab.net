@@ -28,9 +28,9 @@ interface Profile {
   imports: [AvatarComponent, RouterLink],
   template: `
     <main class="narrower">
-      <h1 class="page-title">Settings</h1>
+      <h1 class="page-title">{{ tenant.copy().settingsTitle }}</h1>
       <p class="page-lede">
-        Your reviewer identity and how the knowledge base looks for you.
+        {{ tenant.copy().settingsLede }}
       </p>
       @if (error()) {
         <p class="error">
@@ -172,7 +172,7 @@ interface Profile {
           </article>
         }
         @if (inbox.items().length === 0) {
-          <p class="empty">No notifications.</p>
+          <p class="empty">{{ tenant.copy().notificationsEmpty }}</p>
         }
       </section>
     </main>

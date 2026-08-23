@@ -52,8 +52,10 @@ interface PublishedArticle {
     SideNavComponent,
   ],
   template: `
-    <div class="kb-layout">
-      <kb-side-nav />
+    <div class="kb-layout" [class.solo]="!tenant.copy().showSideNav">
+      @if (tenant.copy().showSideNav) {
+        <kb-side-nav />
+      }
       <article>
         @if (error()) {
           <p class="error">{{ error() }}</p>
@@ -112,9 +114,11 @@ interface PublishedArticle {
                 Reviewed {{ relativeWhen(detail()!.publishedAt) }}
               </span>
             }
-            <span class="chip" [class.stale]="detail()!.stale">
-              {{ freshness() }}
-            </span>
+            @if (tenant.copy().showStale || !detail()!.stale) {
+              <span class="chip" [class.stale]="detail()!.stale">
+                {{ freshness() }}
+              </span>
+            }
             <span class="chip outline">{{ documentId() }}</span>
           </div>
           @if (detail()!.byline; as byline) {

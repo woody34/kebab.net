@@ -4,17 +4,20 @@ import { ArticlesStore } from "../articles";
 import { ApiService } from "../api";
 import { ArticleSummary } from "../models";
 import { SideNavComponent } from "./side-nav.component";
+import { TenantStore } from "../tenant";
 
 @Component({
   selector: "kb-knowledge-base",
   imports: [RouterLink, SideNavComponent],
   template: `
-    <div class="kb-layout">
-      <kb-side-nav />
+    <div class="kb-layout" [class.solo]="!tenant.copy().showSideNav">
+      @if (tenant.copy().showSideNav) {
+        <kb-side-nav />
+      }
       <main>
-        <h1 class="page-title">Knowledge Base</h1>
+        <h1 class="page-title">{{ tenant.copy().knowledgeBaseTitle }}</h1>
         <p class="page-lede">
-          How-to guides generated from verified product walks.
+          {{ tenant.copy().knowledgeBaseLede }}
         </p>
         <div class="segmented" role="tablist" aria-label="Article filter">
           <button
@@ -26,15 +29,17 @@ import { SideNavComponent } from "./side-nav.component";
           >
             All
           </button>
-          <button
-            type="button"
-            role="tab"
-            [class.active]="filter() === 'saved'"
-            [attr.aria-selected]="filter() === 'saved'"
-            (click)="showSaved()"
-          >
-            Saved
-          </button>
+          @if (tenant.copy().showSaved) {
+            <button
+              type="button"
+              role="tab"
+              [class.active]="filter() === 'saved'"
+              [attr.aria-selected]="filter() === 'saved'"
+              (click)="showSaved()"
+            >
+              Saved
+            </button>
+          }
         </div>
         @if (store.error()) {
           <p class="error">{{ store.error() }}</p>
@@ -59,7 +64,7 @@ import { SideNavComponent } from "./side-nav.component";
                     >
                       <span>
                         {{ article.title }}
-                        @if (article.stale) {
+                        @if (article.stale && tenant.copy().showStale) {
                           <span class="chip stale">Stale</span>
                         }
                       </span>
@@ -90,6 +95,7 @@ import { SideNavComponent } from "./side-nav.component";
   `,
 })
 export class KnowledgeBasePage {
+  readonly tenant = inject(TenantStore);
   readonly store = inject(ArticlesStore);
   private readonly api = inject(ApiService);
   readonly filter = signal<"all" | "saved">("all");

@@ -245,3 +245,55 @@ internal static class MongoQueries
         }
     }
 }
+
+
+public sealed class MongoAppearanceRepository(IMongoDatabase database) : IAppearanceRepository
+{
+    private readonly IMongoCollection<AppearanceDocument> _collection =
+        database.GetCollection<AppearanceDocument>("appearance");
+
+    public async Task<Result<SiteAppearance, PortError>> Load()
+    {
+        var found = await MongoQueries.One(_collection, candidate => candidate.Id == "site", document => document);
+        if (!found.IsOk)
+        {
+            return Result<SiteAppearance, PortError>.Err(found.Error!);
+        }
+
+        if (found.Value is null || string.IsNullOrWhiteSpace(found.Value.Json))
+        {
+            return Result<SiteAppearance, PortError>.Ok(SiteAppearance.Empty);
+        }
+
+        try
+        {
+            var parsed = System.Text.Json.JsonSerializer.Deserialize<SiteAppearance>(found.Value.Json)
+                ?? SiteAppearance.Empty;
+            return Result<SiteAppearance, PortError>.Ok(parsed);
+        }
+        catch (Exception error)
+        {
+            return Result<SiteAppearance, PortError>.Err(new PortError.Backend(error.Message));
+        }
+    }
+
+    public async Task<Result<SiteAppearance, PortError>> Save(SiteAppearance appearance)
+    {
+        var document = new AppearanceDocument
+        {
+            Id = "site",
+            Json = System.Text.Json.JsonSerializer.Serialize(appearance),
+        };
+        var saved = await MongoQueries.Replace(
+            _collection,
+            candidate => candidate.Id == "site",
+            document,
+            stored => stored);
+        if (!saved.IsOk)
+        {
+            return Result<SiteAppearance, PortError>.Err(saved.Error!);
+        }
+
+        return Result<SiteAppearance, PortError>.Ok(appearance);
+    }
+}

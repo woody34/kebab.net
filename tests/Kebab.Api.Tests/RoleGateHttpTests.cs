@@ -72,6 +72,15 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
     [InlineData("dev-reader", "GET", "/api/admin/article-requests", 403)]
     [InlineData("dev-reviewer", "GET", "/api/admin/article-requests", 403)]
     [InlineData("dev-admin", "GET", "/api/admin/article-requests", 200)]
+    [InlineData(null, "GET", "/api/control/appearance", 401)]
+    [InlineData("dev-reader", "GET", "/api/control/appearance", 403)]
+    [InlineData("dev-reviewer", "GET", "/api/control/appearance", 403)]
+    [InlineData("dev-admin", "GET", "/api/control/appearance", 403)]
+    [InlineData("dev-root", "GET", "/api/control/appearance", 200)]
+    [InlineData("dev-root", "GET", "/api/me", 200)]
+    [InlineData("dev-root", "GET", "/api/kb/articles", 200)]
+    [InlineData("dev-root", "GET", "/api/admin/feedback", 200)]
+    [InlineData("dev-root", "GET", "/api/reviews", 403)]
     public async Task Session_role_is_enforced_on_read_surfaces(string? token, string method, string path, int expected)
     {
         var response = await Send(token, method, path);
@@ -182,6 +191,10 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
     [InlineData("dev-reader", "POST", "/api/admin/feedback/missing/redact", 403)]
     [InlineData("dev-reviewer", "POST", "/api/admin/feedback/missing/redact", 403)]
     [InlineData("dev-admin", "POST", "/api/admin/feedback/missing/redact", 404)]
+    [InlineData(null, "PUT", "/api/control/appearance", 401)]
+    [InlineData("dev-reader", "PUT", "/api/control/appearance", 403)]
+    [InlineData("dev-admin", "PUT", "/api/control/appearance", 403)]
+    [InlineData("dev-root", "PUT", "/api/control/appearance", 200)]
     public async Task Session_role_is_enforced_on_writes(string? token, string method, string path, int expected)
     {
         var response = await Send(token, method, path);

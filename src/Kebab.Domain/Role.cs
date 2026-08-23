@@ -5,6 +5,7 @@ public enum Role
     Reader,
     Reviewer,
     Admin,
+    Root,
 }
 
 public static class Roles
@@ -28,6 +29,7 @@ public static class Roles
             Role.Reader => "Reader",
             Role.Reviewer => "Reviewer",
             Role.Admin => "Admin",
+            Role.Root => "Root",
             _ => throw new ArgumentOutOfRangeException(nameof(role), role, null),
         };
 

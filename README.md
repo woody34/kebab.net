@@ -169,11 +169,12 @@ way the API does: a non-empty process environment variable, then `.env`, then
 tokens do not match the running API — restart `kebab:dev-api` after editing
 `.env`, and unset a stale exported `KEBAB_INGEST_TOKEN` in the shell.
 
-## Sign in — no Docker, no extra auth service
+## Sign in
 
-Kebab does **not** use Better Auth, Descope, Keycloak, or any other identity
-container. There is nothing to `docker compose up` for login. The API itself
-checks email/password and sets a cookie.
+Auth is a plugin, the same way persistence is. The API loads
+`IAuthPlugin` by id (`KEBAB_AUTH_PLUGIN`, with `KEBAB_AUTH` as an alias) and
+never names a vendor type. In-box ids: `memory` (alias `static`), `jwt`,
+`better-auth`. Cookie issuance stays on the host.
 
 1. Run `moon run kebab:dev` (API :3000, UI :4200).
 2. Open **http://localhost:4200/login** — the Angular app, not the API.
@@ -185,6 +186,11 @@ checks email/password and sets a cookie.
 | rhea@kebab.local | reader | Reader |
 | rae@kebab.local | reviewer | Reviewer |
 | ada@kebab.local | admin | Admin |
+| root@kebab.local | root | Root |
+
+Root opens `/control`, a control panel that overlays copy, chrome, and a logo
+on the compiled defaults. Overlays persist in the data plugin; a missing row
+is a no-op.
 
 `POST /api/auth/login` issues an HttpOnly `kebab.sid` cookie (12h,
 SameSite=Lax). The SPA sends that cookie on every `/api` call
@@ -194,19 +200,20 @@ stored in localStorage. `POST /api/auth/logout` clears the cookie.
 Bearer tokens still work for tests, ingest, and this seed script. When both a
 cookie and `Authorization` are present, the header wins.
 
-`KEBAB_AUTH`:
+`KEBAB_AUTH_PLUGIN` (alias `KEBAB_AUTH`):
 
-- `static` — `KEBAB_DEV_TOKENS` maps bearer tokens to sessions. Each entry
-  may include `email` and `password` for the login form; if `password` is
-  omitted, the map key is the password. The bundled Development accounts
-  (only when `KEBAB_DEV_TOKENS` is unset **and** `ASPNETCORE_ENVIRONMENT` is
-  Development):
+- `memory` / `static` — `KEBAB_DEV_TOKENS` maps bearer tokens to sessions.
+  Each entry may include `email` and `password` for the login form; if
+  `password` is omitted, the map key is the password. The bundled Development
+  accounts (only when `KEBAB_DEV_TOKENS` is unset **and**
+  `ASPNETCORE_ENVIRONMENT` is Development):
 
   | email | password | role | bearer key |
   |---|---|---|---|
   | rhea@kebab.local | reader | Reader | `dev-reader` |
   | rae@kebab.local | reviewer | Reviewer | `dev-reviewer` |
   | ada@kebab.local | admin | Admin | `dev-admin` |
+  | root@kebab.local | root | Root | `dev-root` |
 
   `GET /api/auth/demo` lists those accounts **in Development only** so the
   login page can offer shortcuts. It is 404 anywhere else, and passwords are
@@ -215,6 +222,22 @@ cookie and `Authorization` are present, the header wins.
   `KEBAB_JWT_ROLES_CLAIM` (default `roles`). When `KEBAB_JWT_ROLE_MAP` is
   configured it is exhaustive: claim values it does not name grant nothing.
   The login form treats the password field as the JWT.
+- `better-auth` — the API verifies email/password against a Better Auth
+  process (the Docker image in `plugins/better-auth/server`). The host still
+  issues `kebab.sid`. Point `KEBAB_BETTER_AUTH_URL` at that process.
+
+## Docker Compose (SQL Server, Azurite, Better Auth)
+
+```bash
+docker compose up -d
+cp .env.compose .env
+moon run kebab:dev
+```
+
+That starts SQL Server (kebab data), Azurite (blobs, including the control-
+panel logo), and Better Auth. The kebab API and Angular app still run on the
+host. `.env.compose` selects `sqlserver`, `azure`, and `better-auth` plugins
+and the local connection strings.
 
 Cookie signing uses `KEBAB_SESSION_SECRET`, then `KEBAB_JWT_SECRET`, then a
 Development-only fallback. The secret must be at least 32 characters.
@@ -239,17 +262,18 @@ The reader is a client-rendered Angular app. Sign in at `/login`. Routes:
   article on zero results
 - `/articles/{slug}` — byline, collapsible what-changed / version history,
   branded walkthrough player, follow / save / print, helpfulness, feedback
-- `/trust` — published articles with current/stale verification
 - `/reviews` and `/reviews/{articleId}` — Clio-style queue (notes, awaiting
   publish + Publish all, re-verification reasons), one verdict card, Diff/Full
   preview, changed-sections default on, reviewers + versions rail, export menu
 - `/feedback` — admin triage of reader feedback and article requests
 - `/settings` — profile, Light/Dark appearance, inbox
+- `/control` — Root-only appearance overlays (logo, nav/copy, KB chrome)
 
 There is no anonymous surface. The navy banner stays navy in both themes;
 print output is forced light and hides chrome. Branding comes from
-`/config.json` (`logoText`, palettes) — never a tenant PNG baked into the
-bundle. The only localStorage key is the theme choice (`kebab.theme`).
+`/config.json` (`logoText`, `logoUrl`, palettes, copy, KB chrome) — never a
+tenant PNG baked into the bundle. A Root operator can overlay those values
+from `/control`; unset fields keep the compiled defaults. The only localStorage key is the theme choice (`kebab.theme`).
 
 **The markdown pipeline is escape-first.** An article body is parsed into
 typed blocks (`clio-video` / `clio-notification` / `clio-standards` fences

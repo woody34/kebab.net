@@ -386,3 +386,27 @@ public sealed class BusPrintAuditRepository(IMessageBus bus) : IPrintAuditReposi
             : Result<IReadOnlyList<PrintAudit>, PortError>.Err(result.Error!);
     }
 }
+
+
+public sealed class BusAppearanceRepository(IMessageBus bus) : IAppearanceRepository
+{
+    private readonly BusClient _client = new(bus);
+
+    public async Task<Result<SiteAppearance, PortError>> Load()
+    {
+        var result = await _client.Ask<AppearanceWire>(BusSubjects.AppearanceLoad, new EmptyQuery());
+        return result.IsOk
+            ? Result<SiteAppearance, PortError>.Ok(result.Value!.ToAppearance())
+            : Result<SiteAppearance, PortError>.Err(result.Error!);
+    }
+
+    public async Task<Result<SiteAppearance, PortError>> Save(SiteAppearance appearance)
+    {
+        var result = await _client.Ask<AppearanceWire>(
+            BusSubjects.AppearanceSave,
+            AppearanceWire.From(appearance));
+        return result.IsOk
+            ? Result<SiteAppearance, PortError>.Ok(result.Value!.ToAppearance())
+            : Result<SiteAppearance, PortError>.Err(result.Error!);
+    }
+}

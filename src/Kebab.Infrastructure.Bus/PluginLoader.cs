@@ -41,6 +41,9 @@ public static class PluginLoader
     public static IObjectPlugin LoadObject(string spec, string? pluginDirectory = null) =>
         Load<IObjectPlugin>(spec, pluginDirectory);
 
+    public static IAuthPlugin LoadAuth(string spec, string? pluginDirectory = null) =>
+        Load<IAuthPlugin>(spec, pluginDirectory);
+
     private static T Load<T>(string spec, string? pluginDirectory)
         where T : class
     {
@@ -87,7 +90,7 @@ public static class PluginLoader
 
         throw new InvalidOperationException(
             $"No {typeof(T).Name} matched '{spec}'. Publish an assembly that implements {typeof(T).Name} "
-            + "and set KEBAB_DATA_PLUGIN / KEBAB_OBJECT_PLUGIN to its id, assembly name, or path. "
+            + "and set KEBAB_DATA_PLUGIN / KEBAB_OBJECT_PLUGIN / KEBAB_AUTH_PLUGIN to its id, assembly name, or path. "
             + "Optional KEBAB_PLUGIN_DIR is scanned for plugin DLLs.");
     }
 
@@ -159,6 +162,7 @@ public static class PluginLoader
         {
             IDataPlugin data => data.Id,
             IObjectPlugin objects => objects.Id,
+            IAuthPlugin auth => auth.Id,
             _ => null,
         };
 

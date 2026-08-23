@@ -288,3 +288,10 @@ public sealed class PrintAuditDocument
     public PrintAudit ToRecord() =>
         new(Id, ArticleId, RevisionId, Enum.Parse<DistributionKind>(Kind), Uid, Name, PrintedAt);
 }
+
+
+public sealed class AppearanceDocument
+{
+    public string Id { get; set; } = "site";
+    public string Json { get; set; } = "{}";
+}

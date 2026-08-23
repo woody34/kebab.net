@@ -23,6 +23,7 @@ public sealed class MemoryDataPlugin : IDataPlugin
                 Profiles = new InMemoryProfileRepository(),
                 Helpfulness = new InMemoryHelpfulnessRepository(),
                 Prints = new InMemoryPrintAuditRepository(),
+                Appearance = new InMemoryAppearanceRepository(),
             },
         };
 }

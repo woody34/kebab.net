@@ -81,6 +81,7 @@ public sealed class LoginHttpTests : IClassFixture<KebabWebFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var accounts = await response.Content.ReadFromJsonAsync<DemoBody[]>();
         Assert.Contains(accounts!, account => account.Email == "ada@kebab.local" && account.Password == "admin");
+        Assert.Contains(accounts!, account => account.Email == "root@kebab.local" && account.Password == "root");
     }
 
     private sealed record SessionBody(string Uid, string? Name, string? Email, string[] Roles);

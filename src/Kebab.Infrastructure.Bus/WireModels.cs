@@ -299,3 +299,13 @@ internal sealed record ProfileWire(
     public UserProfile ToProfile() =>
         UserProfile.Rehydrate(Uid, DisplayName, Title, Credentials, Bio, PhotoKey, DisplayConsent, RedactedAt);
 }
+
+
+internal sealed record AppearanceWire(string Json)
+{
+    public static AppearanceWire From(SiteAppearance appearance) =>
+        new(System.Text.Json.JsonSerializer.Serialize(appearance));
+
+    public SiteAppearance ToAppearance() =>
+        System.Text.Json.JsonSerializer.Deserialize<SiteAppearance>(Json) ?? SiteAppearance.Empty;
+}

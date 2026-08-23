@@ -43,6 +43,7 @@ public sealed class SqlStores
     public required IProfileRepository Profiles { get; init; }
     public required IHelpfulnessRepository Helpfulness { get; init; }
     public required IPrintAuditRepository Prints { get; init; }
+    public required IAppearanceRepository Appearance { get; init; }
 
     public DataStores ToDataStores() =>
         new()
@@ -58,6 +59,7 @@ public sealed class SqlStores
             Profiles = Profiles,
             Helpfulness = Helpfulness,
             Prints = Prints,
+            Appearance = Appearance,
         };
 
     public static SqlStores Connect(string connectionString)
@@ -84,6 +86,7 @@ public sealed class SqlStores
             Profiles = new SqlProfileRepository(factory),
             Helpfulness = new SqlHelpfulnessRepository(factory),
             Prints = new SqlPrintAuditRepository(factory),
+            Appearance = new SqlAppearanceRepository(factory),
         };
     }
 }

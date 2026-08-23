@@ -380,6 +380,30 @@ kbd {
   align-items: start;
 }
 
+.kb-layout.solo {
+  grid-template-columns: 1fr;
+}
+
+a.wordmark {
+  text-decoration: none;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wordmark img,
+.logo-preview {
+  display: block;
+  height: 28px;
+  width: auto;
+}
+
+.logo-preview {
+  height: 48px;
+  margin: 12px 0;
+}
+
 .side-nav {
   background: var(--kb-card);
   border: 1px solid var(--kb-line);
