@@ -1,0 +1,13 @@
+{
+  "name": "kebab-docs-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test support/vtt.test.ts support/zip.test.ts support/postprocess.test.ts",
+    "test:e2e": "playwright test",
+    "capture": "CAPTURE_DOCS=1 playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.59.1"
+  }
+}

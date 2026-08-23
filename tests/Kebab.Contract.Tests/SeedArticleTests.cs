@@ -37,11 +37,12 @@ public sealed class SeedArticleTests
     }
 
     [Fact]
-    public void Published_seed_includes_getting_started_how_tos()
+    public void Seed_articles_are_helper_fixtures_not_getting_started_how_tos()
     {
-        var published = Directory.EnumerateFiles(
-                Path.Combine(ArticlesDirectory(), "published"),
-                "*.json")
+        var slugs = Directory.EnumerateFiles(
+                ArticlesDirectory(),
+                "*.json",
+                SearchOption.AllDirectories)
             .Select(path =>
             {
                 using var document = JsonDocument.Parse(File.ReadAllText(path));
@@ -51,19 +52,7 @@ public sealed class SeedArticleTests
 
         foreach (var slug in GettingStartedSlugs)
         {
-            Assert.Contains(slug, published);
-        }
-    }
-
-    [Fact]
-    public void Getting_started_how_tos_share_a_reader_facing_category()
-    {
-        foreach (var slug in GettingStartedSlugs)
-        {
-            var path = Path.Combine(ArticlesDirectory(), "published", $"{slug}.json");
-            using var document = JsonDocument.Parse(File.ReadAllText(path));
-            var article = StepsValidator.Validate(document.RootElement.Clone());
-            Assert.Equal("Getting Started", article.Category);
+            Assert.DoesNotContain(slug, slugs);
         }
     }
 

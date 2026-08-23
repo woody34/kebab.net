@@ -122,3 +122,34 @@ tasks:
     options:
       cache: false
       runInCI: false
+
+  docs-e2e:
+    description: "Playwright living-docs locators (no ingest)"
+    toolchain: "system"
+    options:
+      cache: false
+      runInCI: false
+    script: |
+      set -euo pipefail
+      npm --prefix web install
+      npm --prefix e2e install
+      npm --prefix e2e exec -- playwright install chromium
+      npm --prefix e2e test
+      npm --prefix e2e run test:e2e
+
+  docs-capture:
+    description: "Capture how-tos from the UI, polish media, ingest zip"
+    toolchain: "system"
+    env:
+      CAPTURE_DOCS: "1"
+      KEBAB_DOCS_PUBLISH: "1"
+    options:
+      cache: false
+      runInCI: false
+    script: |
+      set -euo pipefail
+      npm --prefix web install
+      npm --prefix e2e install
+      npm --prefix e2e exec -- playwright install chromium
+      npm --prefix e2e test
+      npm --prefix e2e run capture

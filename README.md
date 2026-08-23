@@ -74,6 +74,7 @@ plugins/                  one project per persistence plugin, loaded by id
                           azure, filesystem (.NET); mongodb-ts, gcs-ts
                           (TypeScript envelope bodies until NATS)
 web/                      Angular reader, review, and account surfaces
+e2e/                      Playwright living-docs captures (Clio-style producer)
 tests/                    domain, contract, application, and HTTP suites
 ```
 
@@ -110,7 +111,9 @@ moon run kebab:run          # API only (production-style)
 moon run kebab:dev-api      # API on :3000 (long-running)
 moon run kebab:dev-ui       # Angular on :4200, proxied to the API
 moon run kebab:dev          # API + UI together
-moon run kebab:seed         # Getting Started how-tos + sample published/in-review articles (API must be up)
+moon run kebab:seed         # sample published + in-review fixtures (API must be up)
+moon run kebab:docs-e2e     # Playwright living-docs locators (no ingest)
+moon run kebab:docs-capture # capture how-tos from the UI, polish media, ingest zip
 ```
 
 From the repository root those names are unique, so `moon run dev`, `moon run dev-api`, and `moon run dev-ui` resolve to kebab as well.
@@ -137,17 +140,31 @@ the API is up, and again if you restart it):
 
 ```bash
 moon run kebab:seed
+moon run kebab:docs-capture
 ```
 
-That posts the captures under `scripts/articles/` to the running API:
+`kebab:seed` posts the helper fixtures under `scripts/articles/` — JSON
+without screenshots, allowed by the ingest contract:
 
-- **Getting Started** (published) — Access the knowledge base, Complete a
-  review, Configure your profile
-- **Credentialing** (published) — a sample document-request walkthrough
+- **Credentialing** (published) — a sample document-request walkthrough so
+  the reader listing is not empty
 - **Logs** (in review) — a sample template change waiting in Review
 
-Seed reads `KEBAB_INGEST_TOKEN` / `KEBAB_PUBLISH_TOKEN` the same way the API
-does: a non-empty process environment variable, then `.env`, then
+Getting Started how-tos are **not** hand-written JSON. They are Playwright
+living-docs captures (`e2e/specs/*.docs.spec.ts`), the same producer contract
+as Loki's `clio-docs-e2e`: the spec drives the real UI, `StepRecorder` writes
+`steps.json` plus numbered PNGs (fonts ready, motion frozen), Playwright
+records a raw WebM, postprocess transcodes to 1440×900 H.264 and writes VTT /
+scene sidecars, and the zip (`steps.json` + PNGs + mp4) POSTs to
+`/api/ingest`. `CAPTURE_DOCS=1` turns recording and ingest on;
+`KEBAB_DOCS_PUBLISH=1` (set by `kebab:docs-capture`) then approves and
+publishes. Omit that flag to land the capture as an In Review draft.
+
+- **Getting Started** (published by docs-capture) — Access the knowledge
+  base, Complete a review, Configure your profile
+
+Seed and capture read `KEBAB_INGEST_TOKEN` / `KEBAB_PUBLISH_TOKEN` the same
+way the API does: a non-empty process environment variable, then `.env`, then
 `.env.example`, then the built-in `dev-*-token` defaults. A 401 means those
 tokens do not match the running API — restart `kebab:dev-api` after editing
 `.env`, and unset a stale exported `KEBAB_INGEST_TOKEN` in the shell.

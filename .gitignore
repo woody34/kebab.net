@@ -2,6 +2,10 @@ bin/
 obj/
 .kebab-assets/
 web/node_modules/
+e2e/node_modules/
+e2e/output/
+e2e/test-results/
+e2e/playwright-report/
 plugins/**/node_modules/
 web/dist/
 web/.angular/

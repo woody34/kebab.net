@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /**
- * Seeds a running kebab API with Getting Started how-tos (published), one
- * sample published article, and one in-review article. Default storage is
- * in-memory, so re-run this after restarting the API. Requires moon run
- * kebab:dev-api (or kebab:dev) first.
+ * Seeds a running kebab API with helper fixtures: one sample published
+ * article and one in-review article so the reader listing and Review queue
+ * are not empty. Getting Started how-tos are not JSON — they are captured
+ * by `moon run kebab:docs-capture`. Default storage is in-memory, so re-run
+ * this after restarting the API. Requires moon run kebab:dev-api (or
+ * kebab:dev) first.
  *
  * Tokens follow the API: a non-empty process environment variable wins,
  * then apps/kebab/.env, then .env.example, then the built-in defaults.
@@ -51,9 +53,9 @@ async function main() {
 
   console.log("");
   console.log("Seeded. Sign in at http://localhost:4200/login");
-  console.log("  Getting Started  →  Knowledge Base");
   console.log("  published sample →  Knowledge Base / Credentialing");
   console.log("  in review        →  rae@kebab.local / reviewer → Review");
+  console.log("  Getting Started  →  moon run kebab:docs-capture");
 }
 
 async function requireApi() {
