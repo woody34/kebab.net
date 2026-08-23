@@ -31,7 +31,7 @@ tasks:
       - "kebab.sln"
 
   plugin-test:
-    command: "npm --prefix plugins/mongodb-ts test && npm --prefix plugins/gcs-ts test"
+    script: "npm --prefix plugins/mongodb-ts test && npm --prefix plugins/gcs-ts test"
     toolchain: "system"
     inputs:
       - "plugins/**/*"
