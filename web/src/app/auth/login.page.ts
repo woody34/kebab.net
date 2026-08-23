@@ -54,9 +54,13 @@ import { TenantStore } from "../tenant";
         </button>
         @if (demo().length) {
           <div class="demo-list">
-            <p>Development shortcuts</p>
+            <p>Development accounts — click one to sign in</p>
             @for (account of demo(); track account.email) {
-              <button type="button" (click)="fill(account)">
+              <button
+                type="button"
+                [disabled]="session.loading()"
+                (click)="signInAs(account)"
+              >
                 {{ account.name }} · {{ account.email }} ({{
                   account.roles.join(", ")
                 }})
@@ -90,16 +94,20 @@ export class LoginPage {
     this.password.set((event.target as HTMLInputElement).value);
   }
 
-  fill(account: DemoAccount): void {
+  async signInAs(account: DemoAccount): Promise<void> {
     this.email.set(account.email);
     this.password.set(account.password);
-    this.session.error.set(null);
+    await this.completeSignIn(account.email, account.password);
   }
 
   async submit(event: Event): Promise<void> {
     event.preventDefault();
+    await this.completeSignIn(this.email().trim(), this.password());
+  }
+
+  private async completeSignIn(email: string, password: string): Promise<void> {
     try {
-      await this.session.signIn(this.email().trim(), this.password());
+      await this.session.signIn(email, password);
     } catch {
       return;
     }
