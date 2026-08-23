@@ -3,11 +3,27 @@
  * Seeds a running kebab API with one published article and one in-review
  * article. Default storage is in-memory, so re-run this after restarting
  * the API. Requires moon run kebab:dev-api (or kebab:dev) first.
+ *
+ * Tokens follow the API: a non-empty process environment variable wins,
+ * then apps/kebab/.env, then .env.example, then the built-in defaults.
  */
-const API = (process.env.KEBAB_API_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
-const INGEST = process.env.KEBAB_INGEST_TOKEN ?? "dev-ingest-token";
-const PUBLISH = process.env.KEBAB_PUBLISH_TOKEN ?? "dev-publish-token";
-const REVIEWER = process.env.KEBAB_REVIEWER_TOKEN ?? "dev-reviewer";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const kebabRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
+const exampleEnv = loadDotEnvFile(join(kebabRoot, ".env.example"));
+const localEnv = loadDotEnvFile(join(kebabRoot, ".env"));
+
+const api = setting("KEBAB_API_URL", "http://127.0.0.1:3000");
+const ingest = setting("KEBAB_INGEST_TOKEN", "dev-ingest-token");
+const publish = setting("KEBAB_PUBLISH_TOKEN", "dev-publish-token");
+const reviewer = setting("KEBAB_REVIEWER_TOKEN", "dev-reviewer");
+
+const API = api.value.replace(/\/$/, "");
+const INGEST = ingest.value;
+const PUBLISH = publish.value;
+const REVIEWER = reviewer.value;
 
 const published = {
   title: "Review and approve a pending document request",
@@ -72,12 +88,13 @@ const inReview = {
 
 async function main() {
   await requireApi();
+  console.log(`Seeding ${API} (ingest token from ${ingest.source})`);
 
-  const live = await ingest(published);
+  const live = await ingestArticle(published);
   await ensurePublished(live);
   await verify(published.slug);
 
-  const queued = await ingest(inReview);
+  const queued = await ingestArticle(inReview);
   console.log(
     queued.deduped
       ? `In review (already queued): ${inReview.title}`
@@ -104,8 +121,8 @@ async function requireApi() {
   }
 }
 
-async function ingest(steps) {
-  const body = await send("POST", "/api/ingest", steps, INGEST);
+async function ingestArticle(steps) {
+  const body = await send("POST", "/api/ingest", steps, INGEST, ingest.source);
   if (body.error) {
     fail(`Ingest ${steps.slug}: ${body.error}`);
   }
@@ -113,7 +130,13 @@ async function ingest(steps) {
 }
 
 async function ensurePublished(outcome) {
-  const existing = await send("GET", `/api/kb/articles/${published.slug}`, null, REVIEWER);
+  const existing = await send(
+    "GET",
+    `/api/kb/articles/${published.slug}`,
+    null,
+    REVIEWER,
+    reviewer.source,
+  );
   if (!existing.error) {
     console.log(`Published (already live): ${published.title}`);
     return;
@@ -124,6 +147,7 @@ async function ensurePublished(outcome) {
     `/api/articles/${outcome.articleId}/approve`,
     { revisionId: outcome.revisionId },
     REVIEWER,
+    reviewer.source,
   );
   if (approved.error) {
     fail(`Approve ${published.slug}: ${approved.error}`);
@@ -134,6 +158,7 @@ async function ensurePublished(outcome) {
     "/api/publish",
     { articleId: outcome.articleId, revisionId: outcome.revisionId },
     PUBLISH,
+    publish.source,
   );
   if (publishedBody.error) {
     fail(`Publish ${published.slug}: ${publishedBody.error}`);
@@ -147,13 +172,14 @@ async function verify(slug) {
     "/api/verification",
     { runId: "kebab-seed", results: [{ slug, outcome: "passed" }] },
     INGEST,
+    ingest.source,
   );
   if (body.error) {
     fail(`Verification ${slug}: ${body.error}`);
   }
 }
 
-async function send(method, path, body, token) {
+async function send(method, path, body, token, tokenSource) {
   const response = await fetch(`${API}${path}`, {
     method,
     headers: {
@@ -172,9 +198,78 @@ async function send(method, path, body, token) {
     }
   }
   if (!response.ok) {
-    return { error: parsed.error ?? `HTTP ${response.status}` };
+    const detail = parsed.error ?? `HTTP ${response.status}`;
+    if (response.status === 401 || response.status === 503) {
+      return { error: `${detail}\n${tokenMismatchHint(path, response.status, tokenSource)}` };
+    }
+    return { error: detail };
   }
   return parsed;
+}
+
+function tokenMismatchHint(path, status, tokenSource) {
+  const lines = [
+    `Seed presented a token loaded from ${tokenSource} to ${API}${path}.`,
+    "The API and seed must share KEBAB_INGEST_TOKEN / KEBAB_PUBLISH_TOKEN (and the reviewer bearer).",
+  ];
+  if (status === 503) {
+    lines.push(
+      "503 means that machine token is unset on the API. Copy .env.example to .env and restart kebab:dev-api.",
+    );
+  } else {
+    lines.push(
+      "401 means the presented token does not match the running API. Restart kebab:dev-api after editing .env so it reloads the file.",
+      "A non-empty exported KEBAB_INGEST_TOKEN in the shell wins over .env; unset a stale one.",
+    );
+  }
+  return lines.join("\n");
+}
+
+function setting(name, fallback) {
+  if (present(process.env[name])) {
+    return { value: process.env[name], source: `process env (${name})` };
+  }
+  if (present(localEnv[name])) {
+    return { value: localEnv[name], source: ".env" };
+  }
+  if (present(exampleEnv[name])) {
+    return { value: exampleEnv[name], source: ".env.example" };
+  }
+  return { value: fallback, source: "built-in default" };
+}
+
+function present(value) {
+  return value != null && value !== "";
+}
+
+function loadDotEnvFile(path) {
+  if (!existsSync(path)) {
+    return {};
+  }
+  return parseDotEnv(readFileSync(path, "utf8"));
+}
+
+// Same rules as Program.ParseDotEnv: skip blanks and # comments, split on
+// the first '=', strip surrounding quotes, fail on a malformed line.
+function parseDotEnv(text) {
+  const values = {};
+  for (const raw of text.split(/\r?\n/)) {
+    const trimmed = raw.trim();
+    if (trimmed.length === 0 || trimmed.startsWith("#")) {
+      continue;
+    }
+    const eq = trimmed.indexOf("=");
+    if (eq === -1) {
+      fail(`Malformed .env line: ${trimmed}`);
+    }
+    const key = trimmed.slice(0, eq).trim();
+    values[key] = stripQuotes(trimmed.slice(eq + 1).trim());
+  }
+  return values;
+}
+
+function stripQuotes(value) {
+  return value.replace(/^'+/, "").replace(/'+$/, "").replace(/^"+/, "").replace(/"+$/, "");
 }
 
 function fail(message) {

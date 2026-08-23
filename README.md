@@ -120,7 +120,12 @@ moon run kebab:seed
 ```
 
 That posts two captures to the running API: one published Knowledge Base
-article (Credentialing) and one still in the Review queue (Logs).
+article (Credentialing) and one still in the Review queue (Logs). Seed reads
+`KEBAB_INGEST_TOKEN` / `KEBAB_PUBLISH_TOKEN` the same way the API does: a
+non-empty process environment variable, then `.env`, then `.env.example`,
+then the built-in `dev-*-token` defaults. A 401 means those tokens do not
+match the running API — restart `kebab:dev-api` after editing `.env`, and
+unset a stale exported `KEBAB_INGEST_TOKEN` in the shell.
 
 ## Sign in — no Docker, no extra auth service
 
