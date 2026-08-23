@@ -62,6 +62,7 @@ public sealed class KebabWebFactory : WebApplicationFactory<Program>
             ["KEBAB_DEV_TOKENS"] = DevAccounts.TokenMap,
             ["KEBAB_SESSION_SECRET"] = "kebab-test-session-secret-change-me!!",
             ["KEBAB_REPOSITORY"] = "memory",
+            ["KEBAB_BUS"] = "loopback",
             ["KEBAB_ASSET_DIR"] = "",
             ["KEBAB_ASSET_BASE_URL"] = "/assets",
             ["KEBAB_TENANT_APP_TITLE"] = "",

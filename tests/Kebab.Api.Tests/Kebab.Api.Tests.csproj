@@ -31,6 +31,7 @@
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Mongo\Kebab.Infrastructure.Mongo.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Assets\Kebab.Infrastructure.Assets.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Auth\Kebab.Infrastructure.Auth.csproj" />
+    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
   </ItemGroup>
 
 </Project>

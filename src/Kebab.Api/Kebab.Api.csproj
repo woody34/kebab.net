@@ -8,6 +8,7 @@
     <ProjectReference Include="..\Kebab.Infrastructure.Mongo\Kebab.Infrastructure.Mongo.csproj" />
     <ProjectReference Include="..\Kebab.Infrastructure.Assets\Kebab.Infrastructure.Assets.csproj" />
     <ProjectReference Include="..\Kebab.Infrastructure.Auth\Kebab.Infrastructure.Auth.csproj" />
+    <ProjectReference Include="..\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
   </ItemGroup>
 
   <ItemGroup>

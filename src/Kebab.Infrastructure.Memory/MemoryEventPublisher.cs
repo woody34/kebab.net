@@ -11,10 +11,9 @@ namespace Kebab.Infrastructure.Memory;
 public sealed class MemoryEventPublisher : IEventPublisher
 {
     /// <summary>
-    /// Retention cap for the in-process log. This publisher is registered in
-    /// every mode, so an unbounded queue would grow for the life of the
-    /// process; 1024 comfortably covers what tests and local inspection read
-    /// while bounding memory to a few MB of envelopes.
+    /// Retention cap for the in-process log. Application tests construct this
+    /// publisher directly; 1024 comfortably covers what those tests and local
+    /// inspection read while bounding memory to a few MB of envelopes.
     /// </summary>
     public const int MaxRetainedEvents = 1024;
 

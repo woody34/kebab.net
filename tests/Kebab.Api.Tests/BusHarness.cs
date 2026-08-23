@@ -1,0 +1,30 @@
+using Kebab.Domain;
+using Kebab.Infrastructure.Bus;
+using Kebab.Infrastructure.Memory;
+
+namespace Kebab.Api.Tests;
+
+internal static class BusHarness
+{
+    public static (LoopbackMessageBus Bus, DataPlugin Plugin) StartMemory()
+    {
+        var bus = new LoopbackMessageBus();
+        var plugin = new DataPlugin(
+            bus,
+            new DataStores
+            {
+                Articles = new InMemoryArticleRepository(),
+                Reviews = new InMemoryReviewRepository(),
+                Verifications = new InMemoryVerificationRepository(),
+                Bookmarks = new InMemoryBookmarkRepository(),
+                Subscriptions = new InMemorySubscriptionRepository(),
+                Feedback = new InMemoryFeedbackRepository(),
+                ArticleRequests = new InMemoryArticleRequestRepository(),
+                Inbox = new InMemoryNotificationRepository(),
+                Profiles = new InMemoryProfileRepository(),
+                Helpfulness = new InMemoryHelpfulnessRepository(),
+                Prints = new InMemoryPrintAuditRepository(),
+            });
+        return (bus, plugin);
+    }
+}

@@ -77,7 +77,7 @@ public sealed class RepositoryConformanceTests
         await ProvePrints(new MongoPrintAuditRepository(database));
     }
 
-    private static async Task ProveArticles(IArticleRepository repository)
+    internal static async Task ProveArticles(IArticleRepository repository)
     {
         var first = Seed("alpha-slug", "Alpha");
         var second = Seed("beta-slug", "Beta");
@@ -134,7 +134,7 @@ public sealed class RepositoryConformanceTests
         Assert.Empty((await repository.FindPublished()).Value!);
     }
 
-    private static async Task ProveReviews(IReviewRepository repository)
+    internal static async Task ProveReviews(IReviewRepository repository)
     {
         var article = Seed("review-parity", "Review parity");
         var added = article.AddRevision(
@@ -168,7 +168,7 @@ public sealed class RepositoryConformanceTests
         Assert.Null((await repository.FindByArticleId("missing-article")).Value);
     }
 
-    private static async Task ProveBookmarks(IBookmarkRepository repository)
+    internal static async Task ProveBookmarks(IBookmarkRepository repository)
     {
         Assert.True((await repository.Save(Bookmark.Place("u1", "oldest-slug", "2026-01-01T00:00:00.000Z"))).IsOk);
         Assert.True((await repository.Save(Bookmark.Place("u1", "newest-slug", "2026-01-03T00:00:00.000Z"))).IsOk);
@@ -188,7 +188,7 @@ public sealed class RepositoryConformanceTests
         Assert.NotNull((await repository.Find("u1", "oldest-slug")).Value);
     }
 
-    private static async Task ProveVerifications(IVerificationRepository repository)
+    internal static async Task ProveVerifications(IVerificationRepository repository)
     {
         Assert.True((await repository.Record(new VerificationEntry("alpha-slug", VerificationOutcome.Passed, "run-1", "2026-01-01T00:00:00.000Z"))).IsOk);
         Assert.True((await repository.Record(new VerificationEntry("alpha-slug", VerificationOutcome.Failed, "run-2", "2026-01-01T00:00:01.000Z"))).IsOk);
@@ -207,7 +207,7 @@ public sealed class RepositoryConformanceTests
         Assert.False(batched.Value.ContainsKey("missing-slug"));
     }
 
-    private static async Task ProveSubscriptions(ISubscriptionRepository repository)
+    internal static async Task ProveSubscriptions(ISubscriptionRepository repository)
     {
         Assert.True((await repository.Save(CategorySubscription.Follow("u1", "ops", "2026-01-01T00:00:00.000Z"))).IsOk);
         Assert.True((await repository.Save(CategorySubscription.Follow("u1", "clinical", "2026-01-02T00:00:00.000Z"))).IsOk);
@@ -224,7 +224,7 @@ public sealed class RepositoryConformanceTests
         Assert.Equal(["clinical"], (await repository.ListFollowed("u1")).Value!.Select(subscription => subscription.Category).ToArray());
     }
 
-    private static async Task ProveFeedback(IFeedbackRepository repository)
+    internal static async Task ProveFeedback(IFeedbackRepository repository)
     {
         Assert.True((await repository.Save(Feedback("f1", "2026-01-01T00:00:00.000Z"))).IsOk);
         Assert.True((await repository.Save(Feedback("f2", "2026-01-03T00:00:00.000Z"))).IsOk);
@@ -243,7 +243,7 @@ public sealed class RepositoryConformanceTests
         Assert.NotNull(stored.RedactedAt);
     }
 
-    private static async Task ProveRequests(IArticleRequestRepository repository)
+    internal static async Task ProveRequests(IArticleRequestRepository repository)
     {
         Assert.True((await repository.Save(Request("q1", "2026-01-01T00:00:00.000Z"))).IsOk);
         Assert.True((await repository.Save(Request("q2", "2026-01-02T00:00:00.000Z"))).IsOk);
@@ -260,7 +260,7 @@ public sealed class RepositoryConformanceTests
         Assert.Equal("q1", (await repository.ListForArticle("a1")).Value![0].Id);
     }
 
-    private static async Task ProveInbox(INotificationRepository repository)
+    internal static async Task ProveInbox(INotificationRepository repository)
     {
         Assert.True((await repository.Save(Inbox("n1", "2026-01-01T00:00:00.000Z"))).IsOk);
         Assert.True((await repository.Save(Inbox("n2", "2026-01-02T00:00:00.000Z"))).IsOk);
@@ -276,7 +276,7 @@ public sealed class RepositoryConformanceTests
         Assert.Equal(["n2"], (await repository.ListInbox("u1")).Value!.Select(row => row.Id).ToArray());
     }
 
-    private static async Task ProveProfiles(IProfileRepository repository)
+    internal static async Task ProveProfiles(IProfileRepository repository)
     {
         var profile = UserProfile.New("u1", "Rhea");
         profile.Credentials = "RN";
@@ -296,7 +296,7 @@ public sealed class RepositoryConformanceTests
         Assert.Null((await repository.FindByUid("u1")).Value);
     }
 
-    private static async Task ProveHelpfulness(IHelpfulnessRepository repository)
+    internal static async Task ProveHelpfulness(IHelpfulnessRepository repository)
     {
         Assert.True((await repository.Record(Vote("h1", "2026-01-01T00:00:00.000Z"))).IsOk);
         Assert.True((await repository.Record(Vote("h2", "2026-01-02T00:00:00.000Z"))).IsOk);
@@ -305,7 +305,7 @@ public sealed class RepositoryConformanceTests
         Assert.Equal(UnhelpfulReason.Confusing, listed[1].Reason);
     }
 
-    private static async Task ProvePrints(IPrintAuditRepository repository)
+    internal static async Task ProvePrints(IPrintAuditRepository repository)
     {
         Assert.True((await repository.Record(Print("p1", "2026-01-01T00:00:00.000Z"))).IsOk);
         Assert.True((await repository.Record(Print("p2", "2026-01-02T00:00:00.000Z"))).IsOk);

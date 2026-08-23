@@ -64,8 +64,9 @@ src/
                           referencing nothing
   Kebab.Application       ingest, workflow, reader, and record services; the
                           event announcer and its JSON Schema
-  Kebab.Infrastructure.*  adapters behind the Domain ports: Memory, Mongo,
-                          Assets (in-memory / filesystem), Auth (static / JWT)
+  Kebab.Infrastructure.*  adapters behind Domain ports: Bus (loopback
+                          request-reply + object store; NATS later), Memory
+                          and Mongo plugin bodies, Assets, Auth (static / JWT)
   Kebab.Api               composition root, the two controllers (machine and
                           human surfaces), tenant identity
 web/                      Angular reader, review, and account surfaces
@@ -75,6 +76,16 @@ tests/                    domain, contract, application, and HTTP suites
 Persistence documents, domain records, and API DTOs are separate types —
 Mongo shapes never leak into the domain, and the domain never serializes
 itself.
+
+The API process never talks to a database or disk as `IArticleRepository` /
+`IAssetStore`. Application services call those ports; the composition root
+binds **bus clients**. A data plugin (in-process today) subscribes to
+`kebab.data.*` and forwards to an inner store selected by `KEBAB_REPOSITORY`
+(`memory` by default, or `mongodb`). Asset bytes travel on an object-store
+port (the loopback analog of a JetStream Object Store), not as JSON on the
+request-reply subjects. `KEBAB_BUS` defaults to `loopback` so tests and
+`kebab:dev-api` stay one process with no broker. `nats` is rejected at
+startup until that slice lands.
 
 ## Tasks
 
@@ -288,24 +299,25 @@ apply.
 
 ## Assets
 
-Screenshots and video land in the asset store: in-memory by default,
-filesystem when `KEBAB_ASSET_DIR` is set. They are served from
-`/assets/{key}` with content types inferred from the extension. The route is
-deliberately unauthenticated — `<img>` and `<video>` cannot attach a session
-cookie's sibling `Authorization` header, and we do not gate assets on the
-session cookie either — so asset URLs are unguessable-by-construction (`{slug}/{revisionId}/{filename}`) rather
-than gated. The filesystem store resolves every key against its root and
-refuses anything that would escape it.
+Screenshots and video land in the file plugin: an in-memory object store by
+default, filesystem when `KEBAB_ASSET_DIR` is set. The HTTP surface is
+unchanged — they are served from `/assets/{key}` with content types inferred
+from the extension. The route is deliberately unauthenticated — `<img>` and
+`<video>` cannot attach a session cookie's sibling `Authorization` header,
+and we do not gate assets on the session cookie either — so asset URLs are
+unguessable-by-construction (`{slug}/{revisionId}/{filename}`) rather than
+gated. The filesystem body resolves every key against its root and refuses
+anything that would escape it.
 
 ## Events
 
 Every committed domain fact publishes one event — nine types, validated
 against `src/Kebab.Application/Events/kebab-events.v1.schema.json` — after
-the write lands, never before. This port ships an in-process publisher (a
-capped ring buffer, used by the tests to assert ordering and payloads) rather
-than a broker integration: the event *contract* is the deliverable, the
-transport is a port with one implementation. Wiring a real broker means
-implementing `IEventPublisher` and registering it in `Program`.
+the write lands, never before. `IEventPublisher` publishes JSON envelopes on
+`kebab.events.{aggregateType}.{id}` (dots in the id escaped to `~`). The
+default loopback bus delivers in-process; a real NATS/JetStream adapter is
+the next slice. Application tests that construct `MemoryEventPublisher`
+directly still cover sequencing without a bus.
 
 ## Tests
 
@@ -327,15 +339,18 @@ What the suites pin, beyond the usual:
 - **Repository conformance** — the in-memory and Mongo adapters proven
   behaviorally identical (round-trips, listing order, miss paths) against a
   real ephemeral `mongod`, so "tests pass in memory mode" cannot hide a Mongo
-  divergence. The two asset stores get the same treatment.
+  divergence. The two asset stores get the same treatment. The same
+  article/record semantics are also proven through loopback bus clients so
+  the plugin boundary cannot drift from the inner stores.
 - **Zip safety** — refusal above every cap, acceptance at the limit, and
   hostile inputs: forged declared sizes, traversal paths, duplicate basenames.
 - **Auth** — timing-safe machine-token comparison, bare-vs-Bearer parsing,
   real HS256 tokens through the JWT verifier (wrong secret, expiry, missing
   subject, role-map exhaustiveness), and email/password login that issues an
   HttpOnly session cookie.
-- **Hermeticity** — the HTTP suites configure themselves entirely in-memory;
-  a developer's `.env` or exported variables cannot change their outcome.
+- **Hermeticity** — the HTTP suites configure themselves entirely in-memory
+  (loopback bus, memory plugin bodies); a developer's `.env` or exported
+  variables cannot change their outcome.
 
 ## Quality gate
 
@@ -360,8 +375,9 @@ Deliberate, not accidental:
   bytes but there is no image processing or CDN story.
 - List endpoints return full result sets — the reference contract has no
   pagination, so neither does the port.
-- Events are in-process only (see above); at-least-once delivery to external
-  consumers is the Rust reference's NATS integration, not ported.
+- Events are published on the in-process loopback bus (see above); a NATS /
+  JetStream adapter is not implemented yet. At-least-once delivery to
+  external consumers is the Rust reference's NATS integration, not ported.
 - Descope (or another hosted IdP) as a third `KEBAB_AUTH` mode is not wired;
   JWT verification covers an existing token issuer, and Development uses
   email/password against the static map.

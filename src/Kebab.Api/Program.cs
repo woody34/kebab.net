@@ -5,6 +5,7 @@ using Kebab.Contract;
 using Kebab.Domain;
 using Kebab.Infrastructure.Assets;
 using Kebab.Infrastructure.Auth;
+using Kebab.Infrastructure.Bus;
 using Kebab.Infrastructure.Memory;
 using Kebab.Infrastructure.Mongo;
 using Microsoft.AspNetCore.StaticFiles;
@@ -20,7 +21,6 @@ builder.Services.AddSingleton(Program.ResolveAuth(builder.Configuration, builder
 builder.Services.AddSingleton(Program.ResolveSessionTickets(builder.Configuration, builder.Environment.IsDevelopment()));
 builder.Services.AddSingleton(Program.ResolveMergePolicy(builder.Configuration));
 Program.RegisterStores(builder.Services, builder.Configuration);
-builder.Services.AddSingleton<IEventPublisher, MemoryEventPublisher>();
 builder.Services.AddSingleton<IngestService>();
 builder.Services.AddSingleton<VerificationService>();
 builder.Services.AddSingleton<WorkflowService>();
@@ -236,6 +236,16 @@ public partial class Program
 
     public static void RegisterStores(IServiceCollection services, IConfiguration configuration)
     {
+        var bus = Configured(configuration, "KEBAB_BUS") ?? "loopback";
+        if (!bus.Equals("loopback", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"KEBAB_BUS={bus} is not supported yet. Use loopback (the default). "
+                + "NATS/JetStream lands in a later slice.");
+        }
+
+        services.AddSingleton<IMessageBus, LoopbackMessageBus>();
+
         var repository = Configured(configuration, "KEBAB_REPOSITORY") ?? "memory";
         if (repository.Equals("mongodb", StringComparison.OrdinalIgnoreCase))
         {
@@ -244,43 +254,68 @@ public partial class Program
             var database = new MongoClient(url).GetDatabase(databaseName);
             services.AddSingleton(database);
             services.AddHostedService<MongoIndexInitializer>();
-            services.AddSingleton<IArticleRepository, MongoArticleRepository>();
-            services.AddSingleton<IReviewRepository, MongoReviewRepository>();
-            services.AddSingleton<IVerificationRepository, MongoVerificationRepository>();
-            services.AddSingleton<IBookmarkRepository, MongoBookmarkRepository>();
-            services.AddSingleton<ISubscriptionRepository, MongoSubscriptionRepository>();
-            services.AddSingleton<IFeedbackRepository, MongoFeedbackRepository>();
-            services.AddSingleton<IArticleRequestRepository, MongoArticleRequestRepository>();
-            services.AddSingleton<INotificationRepository, MongoNotificationRepository>();
-            services.AddSingleton<IProfileRepository, MongoProfileRepository>();
-            services.AddSingleton<IHelpfulnessRepository, MongoHelpfulnessRepository>();
-            services.AddSingleton<IPrintAuditRepository, MongoPrintAuditRepository>();
+            services.AddSingleton(_ => new DataStores
+            {
+                Articles = new MongoArticleRepository(database),
+                Reviews = new MongoReviewRepository(database),
+                Verifications = new MongoVerificationRepository(database),
+                Bookmarks = new MongoBookmarkRepository(database),
+                Subscriptions = new MongoSubscriptionRepository(database),
+                Feedback = new MongoFeedbackRepository(database),
+                ArticleRequests = new MongoArticleRequestRepository(database),
+                Inbox = new MongoNotificationRepository(database),
+                Profiles = new MongoProfileRepository(database),
+                Helpfulness = new MongoHelpfulnessRepository(database),
+                Prints = new MongoPrintAuditRepository(database),
+            });
         }
         else
         {
-            services.AddSingleton<IArticleRepository, InMemoryArticleRepository>();
-            services.AddSingleton<IReviewRepository, InMemoryReviewRepository>();
-            services.AddSingleton<IVerificationRepository, InMemoryVerificationRepository>();
-            services.AddSingleton<IBookmarkRepository, InMemoryBookmarkRepository>();
-            services.AddSingleton<ISubscriptionRepository, InMemorySubscriptionRepository>();
-            services.AddSingleton<IFeedbackRepository, InMemoryFeedbackRepository>();
-            services.AddSingleton<IArticleRequestRepository, InMemoryArticleRequestRepository>();
-            services.AddSingleton<INotificationRepository, InMemoryNotificationRepository>();
-            services.AddSingleton<IProfileRepository, InMemoryProfileRepository>();
-            services.AddSingleton<IHelpfulnessRepository, InMemoryHelpfulnessRepository>();
-            services.AddSingleton<IPrintAuditRepository, InMemoryPrintAuditRepository>();
+            services.AddSingleton(_ => new DataStores
+            {
+                Articles = new InMemoryArticleRepository(),
+                Reviews = new InMemoryReviewRepository(),
+                Verifications = new InMemoryVerificationRepository(),
+                Bookmarks = new InMemoryBookmarkRepository(),
+                Subscriptions = new InMemorySubscriptionRepository(),
+                Feedback = new InMemoryFeedbackRepository(),
+                ArticleRequests = new InMemoryArticleRequestRepository(),
+                Inbox = new InMemoryNotificationRepository(),
+                Profiles = new InMemoryProfileRepository(),
+                Helpfulness = new InMemoryHelpfulnessRepository(),
+                Prints = new InMemoryPrintAuditRepository(),
+            });
         }
+
+        services.AddSingleton<DataPlugin>();
+        services.AddHostedService(provider => provider.GetRequiredService<DataPlugin>());
+        services.AddSingleton<IArticleRepository, BusArticleRepository>();
+        services.AddSingleton<IReviewRepository, BusReviewRepository>();
+        services.AddSingleton<IVerificationRepository, BusVerificationRepository>();
+        services.AddSingleton<IBookmarkRepository, BusBookmarkRepository>();
+        services.AddSingleton<ISubscriptionRepository, BusSubscriptionRepository>();
+        services.AddSingleton<IFeedbackRepository, BusFeedbackRepository>();
+        services.AddSingleton<IArticleRequestRepository, BusArticleRequestRepository>();
+        services.AddSingleton<INotificationRepository, BusNotificationRepository>();
+        services.AddSingleton<IProfileRepository, BusProfileRepository>();
+        services.AddSingleton<IHelpfulnessRepository, BusHelpfulnessRepository>();
+        services.AddSingleton<IPrintAuditRepository, BusPrintAuditRepository>();
+        services.AddSingleton<IEventPublisher, BusEventPublisher>();
 
         var assetDir = Configured(configuration, "KEBAB_ASSET_DIR");
         var assetBase = Configured(configuration, "KEBAB_ASSET_BASE_URL") ?? "/assets";
         if (assetDir is null)
         {
-            services.AddSingleton<IAssetStore>(_ => new InMemoryAssetStore(assetBase));
+            services.AddSingleton<IObjectStore, MemoryObjectStore>();
         }
         else
         {
-            services.AddSingleton<IAssetStore>(_ => new FileSystemAssetStore(assetDir, assetBase));
+            services.AddSingleton<IObjectStore>(_ =>
+                new AssetStoreObjectStore(new FileSystemAssetStore(assetDir, assetBase)));
         }
+
+        services.AddSingleton<IAssetStore>(provider =>
+            new BusAssetStore(provider.GetRequiredService<IObjectStore>(), assetBase));
     }
 
     /// <summary>Reads a key treating an empty value as absent, so a test or an
