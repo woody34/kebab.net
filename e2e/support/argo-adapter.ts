@@ -9,6 +9,7 @@ import {
   importVideo,
 } from "@argo-video/cli";
 import { loadArgoInternals, pinnedArgoVersion, type ArgoInternals } from "./argo-runtime.ts";
+import { ttsDevice } from "./env.ts";
 import { ensureFfmpegOnPath } from "./ffmpeg.ts";
 import { captionsName, polishedVideoName, rawVideoName } from "./media-names.ts";
 import type { ArticleManifest, ArticleStep } from "./postprocess.ts";
@@ -261,7 +262,9 @@ export function assertIngestable(manifest: ArticleManifest, zipBytes: number): v
 
 async function defaultKokoroEngine(): Promise<unknown> {
   const { engines } = await import("@argo-video/cli");
-  return engines.kokoro();
+  const device = ttsDevice();
+  console.log(`  Kokoro TTS device: ${device}`);
+  return engines.kokoro({ device });
 }
 
 function mixAlignedWav(

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ingestZip, publishNewRevision, verifySlug, waitForApi } from "./support/api.ts";
 import { assertIngestable, polishCapture } from "./support/argo-adapter.ts";
-import { shouldPolishIngest, shouldPublish } from "./support/env.ts";
+import { polishChildCrashHint, shouldPolishIngest, shouldPublish } from "./support/env.ts";
 import { ensureFfmpegOnPath } from "./support/ffmpeg.ts";
 import { rawVideoName } from "./support/media-names.ts";
 import { writeIngestZip } from "./support/postprocess.ts";
@@ -45,6 +45,10 @@ async function main(): Promise<void> {
         ? `signal ${result.signal}`
         : `exit ${result.status ?? "unknown"}`;
     console.error(`  polish failed for ${slug} (${why})`);
+    const hint = polishChildCrashHint(result.signal);
+    if (hint != null) {
+      console.error(hint);
+    }
   }
 
   if (polished.length > 0 && shouldPolishIngest()) {

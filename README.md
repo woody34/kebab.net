@@ -26,7 +26,10 @@ tree was built against.
 The solution targets **.NET 10** (`Directory.Build.props`).
 
 - **Building and testing require the .NET 10 SDK.**
-- **Node 20+ and npm** for the Angular frontend.
+- **Node 20+ and npm** for the Angular frontend. Living-docs polish
+  (`kebab:docs-capture`) is intended for **Node 22 LTS**. Node 25 can
+  SIGSEGV native Kokoro (`onnxruntime-node`); polish therefore defaults to
+  the WASM runtime.
 - **MongoDB is not required.** The default repository is in-memory; the Mongo
   adapter's conformance tests download and run an ephemeral `mongod`
   themselves (EphemeralMongo).
@@ -166,6 +169,10 @@ starts the API itself (or reuses `moon run kebab:dev`) and keeps it up
 through polish. Polish writes every zip first, then ingests; a dead API
 no longer blocks Argo. Each article polishes in its own process so Kokoro
 can release memory between videos.
+Kokoro defaults to WASM (`engines.kokoro({ device: "wasm" })`) so polish
+does not load native `onnxruntime-node`. That binding SIGSEGVs on Node 25
+and when npm skipped the package's install scripts. Prefer **Node 22 LTS**.
+Set `KEBAB_TTS_DEVICE=cpu` only on Node 22 with install scripts allowed.
 The first polish downloads the local Kokoro model. ffmpeg **and** ffprobe
 are required (`brew install ffmpeg` installs both). Moon's task PATH often
 omits Homebrew; the polish adapter looks in `/opt/homebrew/bin` and
