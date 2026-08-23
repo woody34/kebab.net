@@ -20,11 +20,45 @@ export const ingestToken = setting("KEBAB_INGEST_TOKEN", "dev-ingest-token");
 export const publishToken = setting("KEBAB_PUBLISH_TOKEN", "dev-publish-token");
 export const reviewerToken = setting("KEBAB_REVIEWER_TOKEN", "dev-reviewer");
 
-export const accounts = {
-  reader: { email: "rhea@kebab.local", password: "reader" },
-  reviewer: { email: "rae@kebab.local", password: "reviewer" },
-  admin: { email: "ada@kebab.local", password: "admin" },
-} as const;
+const bundledDevTokens =
+  '{"dev-reader":{"uid":"u1","name":"Rhea","email":"rhea@kebab.local","password":"reader","roles":["Reader"]},"dev-reviewer":{"uid":"u2","name":"Rae","email":"rae@kebab.local","password":"reviewer","roles":["Reviewer"]},"dev-admin":{"uid":"u3","name":"Ada","email":"ada@kebab.local","password":"admin","roles":["Admin"]}}';
+
+/** Same map the API uses: process env, then .env, then the Development built-in. */
+export const accounts = accountsFromTokens(setting("KEBAB_DEV_TOKENS", bundledDevTokens));
+
+export function accountsFromTokens(json: string): {
+  reader: { email: string; password: string };
+  reviewer: { email: string; password: string };
+  admin: { email: string; password: string };
+} {
+  let parsed: Record<string, { email?: string; password?: string; roles?: string[] }>;
+  try {
+    parsed = JSON.parse(json) as typeof parsed;
+  } catch {
+    parsed = JSON.parse(bundledDevTokens) as typeof parsed;
+  }
+  const rows = Object.entries(parsed).map(([token, value]) => ({
+    email: value.email ?? token,
+    password: value.password ?? token,
+    roles: value.roles ?? [],
+  }));
+  return {
+    reader: pickAccount(rows, "Reader"),
+    reviewer: pickAccount(rows, "Reviewer"),
+    admin: pickAccount(rows, "Admin"),
+  };
+}
+
+function pickAccount(
+  rows: { email: string; password: string; roles: string[] }[],
+  role: string,
+): { email: string; password: string } {
+  const match = rows.find((row) => row.roles.includes(role));
+  if (!match) {
+    throw new Error(`KEBAB_DEV_TOKENS has no account with role ${role}`);
+  }
+  return { email: match.email, password: match.password };
+}
 
 export function capturing(): boolean {
   return process.env.CAPTURE_DOCS === "1";

@@ -1,4 +1,5 @@
 import { accounts } from "../support/env.ts";
+import { demoAccountButton, fillCredentials, submitLogin } from "../support/login.ts";
 import { expect, test } from "../support/recorder.ts";
 
 test("captures Access the knowledge base", async ({ page, docs }) => {
@@ -25,8 +26,8 @@ test("captures Access the knowledge base", async ({ page, docs }) => {
 
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-  await page.locator('input[name="email"]').fill(accounts.reader.email);
-  await page.locator('input[name="password"]').fill(accounts.reader.password);
+  await fillCredentials(page, accounts.reader);
+  await expect(demoAccountButton(page, accounts.reader.email)).toBeVisible();
   await recorder.step({
     id: "sign-in",
     label: "Sign in",
@@ -37,8 +38,7 @@ test("captures Access the knowledge base", async ({ page, docs }) => {
       "Open the knowledge base and sign in with your kebab account. There is no public anonymous view.",
   });
 
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL((url) => !url.pathname.endsWith("/login"));
+  await submitLogin(page, accounts.reader);
   await expect(page.getByRole("heading", { name: "Knowledge Base", exact: true })).toBeVisible();
   await recorder.step({
     id: "primary-nav",
