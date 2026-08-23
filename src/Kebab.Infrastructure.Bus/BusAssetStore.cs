@@ -26,6 +26,11 @@ public sealed class BusAssetStore(IObjectStore objects, string publicBaseUrl) : 
 
     public async Task<Result<byte[]?, PortError>> Get(string key)
     {
+        if (!AssetKeys.IsPathSafe(key))
+        {
+            return Result<byte[]?, PortError>.Ok(null);
+        }
+
         try
         {
             var stored = await objects.Get(key);

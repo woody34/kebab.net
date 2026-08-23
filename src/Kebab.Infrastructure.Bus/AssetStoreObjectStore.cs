@@ -22,6 +22,8 @@ public sealed class AssetStoreObjectStore(IAssetStore inner) : IObjectStore
             throw new InvalidOperationException(result.Error!.Message);
         }
 
-        return result.Value;
+        // A null byte[] must stay a null ReadOnlyMemory?. Implicit conversion
+        // would turn it into an empty memory, and GET would 200 on a miss.
+        return result.Value is { } bytes ? bytes : null;
     }
 }
