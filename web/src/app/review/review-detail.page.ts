@@ -1,5 +1,6 @@
 import {
   Component,
+  HostListener,
   computed,
   effect,
   inject,
@@ -9,16 +10,18 @@ import {
 } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { ApiService, describeError } from "../api";
-import { ArticleBodyComponent } from "../markdown/article-body.component";
 import { VersionEntry } from "../models";
 import { AvatarComponent } from "../shared/avatar.component";
-import { VersionHistoryComponent } from "../shared/version-history.component";
 import { SessionStore } from "../session";
+import { ReviewDiffComponent } from "./review-diff.component";
 
 interface ReviewDetail {
   article: { id: string; slug: string; title: string; category: string };
   publishedBody?: string | null;
   proposedBody?: string | null;
+  proposedVersion?: string | null;
+  proposedSourceRunId?: string | null;
+  publishedVersion?: string | null;
   review?: {
     state: string;
     headRevisionId: string;
@@ -27,6 +30,7 @@ interface ReviewDetail {
       kind: string;
       actor: string;
       actorName?: string | null;
+      comment?: string | null;
       createdAt: string;
     }[];
     merge: {
@@ -39,7 +43,10 @@ interface ReviewDetail {
   audit: {
     event: string;
     createdAt: string;
+    createdBy?: string | null;
     createdByName?: string | null;
+    fromStatus?: string | null;
+    toStatus?: string | null;
     overrideReasons: string[];
   }[];
   versions: VersionEntry[];
@@ -47,12 +54,7 @@ interface ReviewDetail {
 
 @Component({
   selector: "kb-review-detail",
-  imports: [
-    RouterLink,
-    ArticleBodyComponent,
-    AvatarComponent,
-    VersionHistoryComponent,
-  ],
+  imports: [RouterLink, AvatarComponent, ReviewDiffComponent],
   template: `
     <main class="wide">
       <a routerLink="/reviews">← Back to queue</a>
@@ -72,16 +74,14 @@ interface ReviewDetail {
           </p>
         }
         <div class="meta-row" style="margin-top: 14px">
-          <h1 class="page-title" style="font-size: 24px">
+          <h1 class="review-page-title">
             {{ detail()!.article.title }}
           </h1>
-          <span class="chip">{{
-            detail()!.review?.state ?? "No open review"
+          <span class="chip" [class.ok]="stateChip() === 'Approved'">{{
+            stateChip()
           }}</span>
         </div>
-        <p class="page-lede">
-          {{ detail()!.article.category }} · {{ detail()!.article.slug }}
-        </p>
+        <p class="page-lede">{{ byline() }}</p>
         <div class="review-grid">
           <div>
             @if (detail()!.review; as review) {
@@ -111,15 +111,13 @@ interface ReviewDetail {
                   <span>Comment</span>
                   <textarea
                     rows="2"
-                    placeholder="Add a comment — required when requesting changes or denying"
+                    placeholder="Add a comment — required when requesting changes or denying."
                     [value]="comment()"
                     (input)="onComment($event)"
                   ></textarea>
                 </label>
-                <div
-                  style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap"
-                >
-                  <div style="display: flex; gap: 8px; flex-wrap: wrap">
+                <div class="verdict-actions">
+                  <div class="verdict-buttons">
                     <button
                       type="button"
                       class="primary"
@@ -134,11 +132,7 @@ interface ReviewDetail {
                     >
                       Request changes
                     </button>
-                    <button
-                      type="button"
-                      class="deny"
-                      (click)="drive('reject')"
-                    >
+                    <button type="button" class="deny" (click)="deny()">
                       Deny
                     </button>
                   </div>
@@ -172,7 +166,7 @@ interface ReviewDetail {
               </div>
             }
             <div class="diff-toolbar">
-              <div class="segmented">
+              <div class="segmented" style="margin-top: 0">
                 <button
                   type="button"
                   [class.active]="mode() === 'diff'"
@@ -188,65 +182,87 @@ interface ReviewDetail {
                   Full preview
                 </button>
               </div>
-              <label
-                style="display: flex; align-items: center; gap: 6px; font-size: 12.5px"
-              >
-                <input
-                  type="checkbox"
-                  [checked]="changedOnly()"
-                  (change)="onChangedOnly($event)"
-                />
-                Changed sections only
-              </label>
-            </div>
-            @if (mode() === "diff") {
-              <div class="surface-card" style="margin-top: 10px">
-                <div class="split">
-                  <section>
-                    <p class="eyebrow">Published</p>
-                    @if (publishedView()) {
-                      <kb-article-body [markdown]="publishedView()!" />
-                    } @else {
-                      <p class="empty">No published revision yet.</p>
-                    }
-                  </section>
-                  <section>
-                    <p class="eyebrow">Proposed</p>
-                    @if (proposedView()) {
-                      <kb-article-body [markdown]="proposedView()!" />
-                    } @else {
-                      <p class="empty">No proposed revision.</p>
-                    }
-                  </section>
+              <div class="diff-toolbar-end">
+                <label class="changed-only">
+                  <input
+                    type="checkbox"
+                    [checked]="changedOnly()"
+                    (change)="onChangedOnly($event)"
+                  />
+                  Changed sections only
+                </label>
+                <div class="export-wrap">
+                  <button
+                    type="button"
+                    class="quiet"
+                    [attr.aria-expanded]="exportOpen()"
+                    aria-haspopup="menu"
+                    (click)="toggleExport($event)"
+                  >
+                    Export
+                  </button>
+                  @if (exportOpen()) {
+                    <div class="export-menu" role="menu">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        (click)="downloadProposed()"
+                      >
+                        Proposed markdown
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        (click)="downloadAudit()"
+                      >
+                        Audit log (CSV)
+                      </button>
+                    </div>
+                  }
                 </div>
               </div>
-            } @else {
-              <div class="surface-card pad" style="margin-top: 10px">
-                @if (proposedView()) {
-                  <kb-article-body [markdown]="proposedView()!" />
-                } @else {
-                  <p class="empty">No proposed revision.</p>
-                }
-              </div>
-            }
+            </div>
+            <kb-review-diff
+              [published]="detail()!.publishedBody"
+              [proposed]="detail()!.proposedBody"
+              [publishedVersion]="detail()!.publishedVersion"
+              [proposedVersion]="detail()!.proposedVersion"
+              [changedOnly]="changedOnly()"
+              [mode]="mode()"
+            />
           </div>
           <aside class="rail">
             <div class="surface-card">
               <div class="section-head">
                 <h2 class="group-label">Reviewers</h2>
-                <button type="button" class="quiet" (click)="saveAssignees()">
+                <button type="button" class="quiet" (click)="toggleAssign()">
                   Assign
                 </button>
               </div>
-              <label class="field" style="margin-top: 10px">
-                <span>Assignee uids</span>
-                <input
-                  [value]="assigneeDraft()"
-                  (input)="onAssignees($event)"
-                  placeholder="uid, uid"
-                />
-              </label>
-              @if (!detail()!.review?.assignees?.length) {
+              @if (assigning()) {
+                <label class="field" style="margin-top: 10px">
+                  <span>Reviewers</span>
+                  <input
+                    [value]="assigneeDraft()"
+                    (input)="onAssignees($event)"
+                    placeholder="Comma-separated reviewer ids"
+                  />
+                </label>
+                <button
+                  type="button"
+                  class="secondary"
+                  style="margin-top: 10px"
+                  (click)="saveAssignees()"
+                >
+                  Save
+                </button>
+              } @else if (detail()!.review?.assignees?.length) {
+                <div class="chips" style="margin-top: 10px">
+                  @for (uid of detail()!.review!.assignees; track uid) {
+                    <span class="chip outline">{{ uid }}</span>
+                  }
+                </div>
+              } @else {
                 <p class="page-lede" style="margin-top: 10px">
                   No reviewers assigned.
                 </p>
@@ -254,10 +270,33 @@ interface ReviewDetail {
             </div>
             <div class="surface-card">
               <h2 class="group-label">Versions</h2>
-              <kb-version-history
-                title="Version list"
-                [versions]="detail()!.versions"
-              />
+              <div class="version-rail">
+                @if (proposalRow(); as proposal) {
+                  <div class="version-rail-row current">
+                    <span>{{ proposal.label }}</span>
+                    <span class="chip">{{ proposal.chip }}</span>
+                  </div>
+                }
+                @for (
+                  entry of publishedRows();
+                  track entry.publishedAt + (entry.version ?? "")
+                ) {
+                  <div class="version-rail-row">
+                    <span>
+                      {{ versionLabel(entry.version) }}
+                      @if (entry.current) {
+                        — live
+                      }
+                    </span>
+                    <span class="chip ok">Published</span>
+                  </div>
+                }
+                @if (!proposalRow() && publishedRows().length === 0) {
+                  <p class="page-lede" style="margin-top: 8px">
+                    No versions yet.
+                  </p>
+                }
+              </div>
             </div>
             @if (session.mayAdmin()) {
               <button
@@ -285,10 +324,10 @@ export class ReviewDetailPage {
   readonly changedOnly = signal(true);
   readonly mode = signal<"diff" | "full">("diff");
   readonly assigneeDraft = signal("");
+  readonly assigning = signal(false);
   readonly comment = signal("");
+  readonly exportOpen = signal(false);
 
-  readonly proposedView = computed(() => this.visible("proposed"));
-  readonly publishedView = computed(() => this.visible("published"));
   readonly approvalPercent = computed(() => {
     const review = this.detail()?.review;
     if (!review) return 0;
@@ -307,10 +346,67 @@ export class ReviewDetailPage {
         this.changedOnly.set(true);
         this.mode.set("diff");
         this.assigneeDraft.set("");
+        this.assigning.set(false);
         this.comment.set("");
+        this.exportOpen.set(false);
         void this.load(articleId);
       });
     });
+  }
+
+  stateChip(): string {
+    const state = this.detail()?.review?.state;
+    switch (state) {
+      case "Open":
+      case "Changes Requested":
+        return "In review";
+      case "Approved":
+        return "Approved";
+      case "Merged":
+        return "Published";
+      case "Closed":
+        return "Closed";
+      default:
+        return "No open review";
+    }
+  }
+
+  byline(): string {
+    const detail = this.detail();
+    if (!detail) {
+      return "";
+    }
+    const parts = [detail.article.category];
+    if (detail.proposedVersion) {
+      parts.push(`proposal v${detail.proposedVersion}`);
+    }
+    if (detail.proposedSourceRunId) {
+      parts.push(`capture ${detail.proposedSourceRunId}`);
+    } else if (detail.article.slug) {
+      parts.push(detail.article.slug);
+    }
+    return parts.join(" · ");
+  }
+
+  proposalRow(): { label: string; chip: string } | null {
+    const detail = this.detail();
+    const review = detail?.review;
+    if (!review || review.state === "Merged" || review.state === "Closed") {
+      return null;
+    }
+    const version = detail?.proposedVersion;
+    return {
+      label: version ? `v${version} proposal` : "Current proposal",
+      chip: review.state === "Approved" ? "Approved" : "In review",
+    };
+  }
+
+  publishedRows(): VersionEntry[] {
+    return this.detail()?.versions ?? [];
+  }
+
+  versionLabel(version: string | null | undefined): string {
+    return version ? `v${version}` : "unversioned";
   }
 
   onChangedOnly(event: Event): void {
@@ -323,6 +419,20 @@ export class ReviewDetailPage {
 
   onComment(event: Event): void {
     this.comment.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  toggleAssign(): void {
+    this.assigning.update((open) => !open);
+  }
+
+  toggleExport(event: Event): void {
+    event.stopPropagation();
+    this.exportOpen.update((open) => !open);
+  }
+
+  @HostListener("document:click")
+  closeExport(): void {
+    this.exportOpen.set(false);
   }
 
   async saveAssignees(): Promise<void> {
@@ -338,10 +448,15 @@ export class ReviewDetailPage {
       this.actionError.set(describeError(cause));
       return;
     }
+    this.assigning.set(false);
     await this.load(this.articleId());
   }
 
   async verdict(kind: "Approve" | "RequestChanges"): Promise<void> {
+    if (kind === "RequestChanges" && !this.comment().trim()) {
+      this.actionError.set("A comment is required when requesting changes.");
+      return;
+    }
     try {
       await this.api.post(`/api/reviews/${this.articleId()}/verdicts`, {
         kind,
@@ -356,6 +471,23 @@ export class ReviewDetailPage {
       return;
     }
     await this.load(this.articleId());
+  }
+
+  async deny(): Promise<void> {
+    if (!this.comment().trim()) {
+      this.actionError.set("A comment is required when denying.");
+      return;
+    }
+    try {
+      await this.api.post(`/api/reviews/${this.articleId()}/verdicts`, {
+        kind: "Comment",
+        comment: this.comment(),
+      });
+    } catch (cause) {
+      this.actionError.set(describeError(cause));
+      return;
+    }
+    await this.drive("reject");
   }
 
   async drive(
@@ -374,20 +506,46 @@ export class ReviewDetailPage {
     await this.load(this.articleId());
   }
 
-  private visible(side: "proposed" | "published"): string | null {
-    const detail = this.detail();
-    if (!detail) {
-      return null;
+  downloadProposed(): void {
+    this.exportOpen.set(false);
+    const body = this.detail()?.proposedBody;
+    if (!body) {
+      this.actionError.set("There is no proposed revision to export.");
+      return;
     }
-    const own =
-      (side === "proposed" ? detail.proposedBody : detail.publishedBody) ??
-      null;
-    if (!own || !this.changedOnly()) {
-      return own;
-    }
-    const other =
-      (side === "proposed" ? detail.publishedBody : detail.proposedBody) ?? "";
-    return changedSections(own, other);
+    downloadText(
+      `${this.detail()!.article.slug || "proposal"}.md`,
+      body,
+      "text/markdown",
+    );
+  }
+
+  downloadAudit(): void {
+    this.exportOpen.set(false);
+    const rows = [
+      [
+        "event",
+        "createdAt",
+        "createdBy",
+        "fromStatus",
+        "toStatus",
+        "overrideReasons",
+      ],
+      ...this.detail()!.audit.map((entry) => [
+        entry.event,
+        entry.createdAt,
+        entry.createdByName || entry.createdBy || "",
+        entry.fromStatus || "",
+        entry.toStatus || "",
+        entry.overrideReasons.join("; "),
+      ]),
+    ];
+    const csv = rows.map((row) => row.map(csvCell).join(",")).join("\n");
+    downloadText(
+      `${this.detail()!.article.slug || "review"}-audit.csv`,
+      csv,
+      "text/csv",
+    );
   }
 
   private async load(articleId: string): Promise<void> {
@@ -403,23 +561,19 @@ export class ReviewDetailPage {
   }
 }
 
-function changedSections(source: string, other: string): string {
-  const theirs = new Map(
-    sections(other).map((section) => [section.heading, section.body]),
-  );
-  return sections(source)
-    .filter((section) => theirs.get(section.heading) !== section.body)
-    .map((section) => section.raw)
-    .join("\n\n");
+function downloadText(filename: string, body: string, type: string): void {
+  const blob = new Blob([body], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
-function sections(
-  markdown: string,
-): { heading: string; body: string; raw: string }[] {
-  const chunks = markdown.split(/(?=^#{1,3} )/m).filter(Boolean);
-  return chunks.map((raw) => {
-    const newline = raw.indexOf("\n");
-    const heading = (newline < 0 ? raw : raw.slice(0, newline)).trim();
-    return { heading, body: raw.trim(), raw };
-  });
+function csvCell(value: string): string {
+  if (/[",\n]/.test(value)) {
+    return `"${value.replaceAll('"', '""')}"`;
+  }
+  return value;
 }

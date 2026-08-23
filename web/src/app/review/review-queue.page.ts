@@ -1,7 +1,7 @@
 import { Component, inject, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { ApiError, ApiService, describeError } from "../api";
-import { relativeWhen } from "../models";
+import { queueAge } from "../models";
 import { SessionStore } from "../session";
 
 interface ReviewQueueItem {
@@ -11,6 +11,9 @@ interface ReviewQueueItem {
   category: string;
   status: string;
   updatedAt?: string | null;
+  noteCount?: number;
+  version?: string | null;
+  staleReason?: string | null;
 }
 
 interface ReviewQueue {
@@ -26,7 +29,7 @@ interface ReviewQueue {
     <main class="narrow">
       <div class="queue-head">
         <div>
-          <h1 class="page-title">Review queue</h1>
+          <h1 class="review-page-title">Review queue</h1>
           <p class="page-lede">
             Articles with a revision awaiting review, oldest first.
           </p>
@@ -46,17 +49,20 @@ interface ReviewQueue {
       }
       <div class="list-card" style="margin-top: 20px">
         @for (item of queue().inReview; track item.articleId) {
-          <a class="list-row" [routerLink]="['/reviews', item.articleId]">
+          <a
+            class="list-row queue-row"
+            [routerLink]="['/reviews', item.articleId]"
+          >
             <span>
-              {{ item.title }}
-              <span class="meta">
-                {{ item.category }}
-                @if (item.updatedAt) {
-                  · {{ relativeWhen(item.updatedAt) }}
-                }
-              </span>
+              <span class="queue-title">{{ item.title }}</span>
+              <span class="meta">{{ meta(item, "submitted") }}</span>
             </span>
-            <span class="chip">In review</span>
+            <span class="queue-end">
+              @if (item.noteCount) {
+                <span class="note-count">{{ notes(item.noteCount) }}</span>
+              }
+              <span class="chip">In review</span>
+            </span>
           </a>
         }
         @if (queue().inReview.length === 0) {
@@ -80,12 +86,20 @@ interface ReviewQueue {
         </div>
         <div class="list-card" style="margin-top: 12px">
           @for (item of queue().awaitingPublish; track item.articleId) {
-            <a class="list-row" [routerLink]="['/reviews', item.articleId]">
+            <a
+              class="list-row queue-row"
+              [routerLink]="['/reviews', item.articleId]"
+            >
               <span>
-                {{ item.title }}
-                <span class="meta">{{ item.category }}</span>
+                <span class="queue-title">{{ item.title }}</span>
+                <span class="meta">{{ meta(item, "approved") }}</span>
               </span>
-              <span class="chip ok">Approved</span>
+              <span class="queue-end">
+                @if (item.noteCount) {
+                  <span class="note-count">{{ notes(item.noteCount) }}</span>
+                }
+                <span class="chip ok">Approved</span>
+              </span>
             </a>
           }
           @if (queue().awaitingPublish.length === 0) {
@@ -97,17 +111,24 @@ interface ReviewQueue {
       <section style="margin-top: 36px">
         <h2 class="group-label">Needs re-verification</h2>
         <p class="page-lede">
-          Published articles whose automated check is failing, or whose review
-          is overdue.
+          Published articles whose automated check is failing or skipped, or
+          whose review is overdue.
         </p>
         <div class="list-card" style="margin-top: 12px">
           @for (item of queue().needsReverification; track item.articleId) {
-            <a class="list-row" [routerLink]="['/reviews', item.articleId]">
+            <a
+              class="list-row queue-row"
+              [routerLink]="['/reviews', item.articleId]"
+            >
               <span>
-                {{ item.title }}
-                <span class="meta">{{ item.category }}</span>
+                <span class="queue-title">{{ item.title }}</span>
+                <span class="meta">{{ publishedMeta(item) }}</span>
               </span>
-              <span class="chip warn">Needs re-verification</span>
+              <span class="queue-end">
+                <span class="chip warn">{{
+                  item.staleReason || "Needs re-verification"
+                }}</span>
+              </span>
             </a>
           }
           @if (queue().needsReverification.length === 0) {
@@ -128,10 +149,24 @@ export class ReviewQueuePage {
   });
   readonly error = signal<string | null>(null);
   readonly message = signal<string | null>(null);
-  readonly relativeWhen = relativeWhen;
 
   constructor() {
     void this.load();
+  }
+
+  meta(item: ReviewQueueItem, verb: "submitted" | "approved"): string {
+    const age = queueAge(item.updatedAt);
+    return age ? `${item.category} · ${verb} ${age}` : item.category;
+  }
+
+  publishedMeta(item: ReviewQueueItem): string {
+    return item.version
+      ? `${item.category} · published v${item.version}`
+      : item.category;
+  }
+
+  notes(count: number): string {
+    return count === 1 ? "1 note" : `${count} notes`;
   }
 
   async publishAll(): Promise<void> {

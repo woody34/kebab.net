@@ -2,10 +2,12 @@ using Kebab.Domain;
 
 namespace Kebab.Application;
 
+public sealed record ReviewQueueEntry(Article Article, int NoteCount, string? StaleReason);
+
 public sealed record ReviewQueueView(
-    IReadOnlyList<Article> InReview,
-    IReadOnlyList<Article> Approved,
-    IReadOnlyList<Article> Stale);
+    IReadOnlyList<ReviewQueueEntry> InReview,
+    IReadOnlyList<ReviewQueueEntry> Approved,
+    IReadOnlyList<ReviewQueueEntry> Stale);
 
 public sealed record ReviewDetailView(
     Article Article,
@@ -54,8 +56,27 @@ public sealed class ReviewService(
                 bySlug.Value!.TryGetValue(article.Slug, out var verification)
                 && verification.Outcome == VerificationOutcome.Failed)
             .ToList();
+
+        var inReviewRows = await Annotate(inReview.Value ?? [], staleReason: null);
+        if (!inReviewRows.IsOk)
+        {
+            return Result<ReviewQueueView, PortError>.Err(inReviewRows.Error!);
+        }
+
+        var approvedRows = await Annotate(approved.Value ?? [], staleReason: null);
+        if (!approvedRows.IsOk)
+        {
+            return Result<ReviewQueueView, PortError>.Err(approvedRows.Error!);
+        }
+
+        var staleRows = await Annotate(stale, "Check failing");
+        if (!staleRows.IsOk)
+        {
+            return Result<ReviewQueueView, PortError>.Err(staleRows.Error!);
+        }
+
         return Result<ReviewQueueView, PortError>.Ok(
-            new ReviewQueueView(inReview.Value ?? [], approved.Value ?? [], stale));
+            new ReviewQueueView(inReviewRows.Value!, approvedRows.Value!, staleRows.Value!));
     }
 
     public async Task<Result<ReviewDetailView?, PortError>> Detail(string articleId)
@@ -81,5 +102,26 @@ public sealed class ReviewService(
         var head = review is null ? null : article.Revision(review.HeadRevisionId);
         return Result<ReviewDetailView?, PortError>.Ok(
             new ReviewDetailView(article, review, head, article.PublishedRevision()));
+    }
+
+    private async Task<Result<IReadOnlyList<ReviewQueueEntry>, PortError>> Annotate(
+        IReadOnlyList<Article> queue,
+        string? staleReason)
+    {
+        var rows = new List<ReviewQueueEntry>(queue.Count);
+        foreach (var article in queue)
+        {
+            var found = await reviews.FindByArticleId(article.Id);
+            if (!found.IsOk)
+            {
+                return Result<IReadOnlyList<ReviewQueueEntry>, PortError>.Err(found.Error!);
+            }
+
+            var notes = found.Value?.Verdicts.Count(verdict =>
+                !string.IsNullOrWhiteSpace(verdict.Comment)) ?? 0;
+            rows.Add(new ReviewQueueEntry(article, notes, staleReason));
+        }
+
+        return Result<IReadOnlyList<ReviewQueueEntry>, PortError>.Ok(rows);
     }
 }

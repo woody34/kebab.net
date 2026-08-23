@@ -50,7 +50,10 @@ public sealed record ReviewQueueItemDto(
     string Title,
     string Category,
     string Status,
-    string? UpdatedAt);
+    string? UpdatedAt,
+    int NoteCount,
+    string? Version,
+    string? StaleReason);
 
 public sealed record ReviewQueueDto(
     IReadOnlyList<ReviewQueueItemDto> InReview,
@@ -98,7 +101,10 @@ public sealed record ReviewDetailDto(
     string? ProposedBody,
     ReviewDto? Review,
     IReadOnlyList<AuditDto> Audit,
-    IReadOnlyList<PublishedVersionDto> Versions);
+    IReadOnlyList<PublishedVersionDto> Versions,
+    string? ProposedVersion,
+    string? ProposedSourceRunId,
+    string? PublishedVersion);
 
 public sealed record SessionDto(string Uid, string? Name, string? Email, IReadOnlyList<string> Roles);
 
@@ -182,7 +188,11 @@ public static class HumanMaps
             byline);
     }
 
-    public static ReviewQueueItemDto QueueItem(Article article, ArticleStatus status)
+    public static ReviewQueueItemDto QueueItem(
+        Article article,
+        ArticleStatus status,
+        int noteCount = 0,
+        string? staleReason = null)
     {
         var revision = article.Revisions().LastOrDefault(candidate => candidate.Status == status)
             ?? article.Revisions().LastOrDefault();
@@ -192,7 +202,10 @@ public static class HumanMaps
             article.Title,
             article.Category,
             status.Label(),
-            revision?.CreatedAt);
+            revision?.CreatedAt,
+            noteCount,
+            revision?.Version,
+            staleReason);
     }
 
     public static ReviewDto? Review(Review? review, Article article, MergePolicy policy)

@@ -146,11 +146,78 @@ public sealed class WorkflowHttpTests : IClassFixture<KebabWebFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
     }
 
-    private async Task<HttpResponseMessage> Ingest(string slug)
+    [Fact]
+    public async Task The_review_queue_shows_a_note_count_only_when_a_reviewer_left_a_comment()
+    {
+        var slug = $"queue-notes-{Guid.NewGuid():N}";
+        var ingested = await Ingest(slug);
+        var body = await ingested.Content.ReadFromJsonAsync<JsonObject>();
+        var articleId = body!["articleId"]!.GetValue<string>();
+
+        var reviewer = _factory.CreateClient("dev-reviewer");
+        var before = await reviewer.GetFromJsonAsync<JsonObject>("/api/reviews");
+        var silent = Row(before!["inReview"]!.AsArray(), articleId);
+        Assert.Equal(0, silent!["noteCount"]!.GetValue<int>());
+
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await reviewer.PostAsJsonAsync($"/api/reviews/{articleId}/verdicts", new
+            {
+                kind = "Comment",
+                comment = "Walkthrough length looks off.",
+            })).StatusCode);
+
+        var after = await reviewer.GetFromJsonAsync<JsonObject>("/api/reviews");
+        var noted = Row(after!["inReview"]!.AsArray(), articleId);
+        Assert.Equal(1, noted!["noteCount"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Needs_reverification_names_a_failing_check_and_review_detail_carries_the_proposal()
+    {
+        var slug = $"queue-stale-{Guid.NewGuid():N}";
+        var ingested = await Ingest(slug, "capture-32273884648");
+        var body = await ingested.Content.ReadFromJsonAsync<JsonObject>();
+        var articleId = body!["articleId"]!.GetValue<string>();
+        var revisionId = body["revisionId"]!.GetValue<string>();
+
+        var reviewer = _factory.CreateClient("dev-reviewer");
+        var detail = await reviewer.GetFromJsonAsync<JsonObject>($"/api/reviews/{articleId}");
+        Assert.Equal("capture-32273884648", detail!["proposedSourceRunId"]!.GetValue<string>());
+        Assert.False(string.IsNullOrWhiteSpace(detail["proposedBody"]!.GetValue<string>()));
+
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await reviewer.PostAsJsonAsync($"/api/articles/{articleId}/approve", new { revisionId })).StatusCode);
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await _factory.CreateClient("dev-admin").PostAsJsonAsync($"/api/articles/{articleId}/publish", new { })).StatusCode);
+
+        using var verification = new HttpRequestMessage(HttpMethod.Post, "/api/verification")
+        {
+            Content = JsonContent.Create(new
+            {
+                runId = "stale-run",
+                results = new[] { new { slug, outcome = "failed" } },
+            }),
+        };
+        verification.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-ingest-token");
+        Assert.Equal(HttpStatusCode.OK, (await _factory.CreateClient().SendAsync(verification)).StatusCode);
+
+        var queue = await reviewer.GetFromJsonAsync<JsonObject>("/api/reviews");
+        var stale = Row(queue!["needsReverification"]!.AsArray(), articleId);
+        Assert.Equal("Check failing", stale!["staleReason"]!.GetValue<string>());
+        Assert.Equal("1.0", stale["version"]!.GetValue<string>());
+    }
+
+    private static JsonNode? Row(JsonArray rows, string articleId) =>
+        rows.FirstOrDefault(row => row!["articleId"]!.GetValue<string>() == articleId);
+
+    private async Task<HttpResponseMessage> Ingest(string slug, string? runId = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/ingest")
         {
-            Content = new StringContent(CaptureBuilder.Json(slug), Encoding.UTF8, "application/json"),
+            Content = new StringContent(CaptureBuilder.Json(slug, runId), Encoding.UTF8, "application/json"),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "dev-ingest-token");
         return await _factory.CreateClient().SendAsync(request);

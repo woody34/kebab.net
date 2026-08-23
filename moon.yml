@@ -50,6 +50,8 @@ tasks:
     toolchain: "system"
     inputs:
       - "web/src/app/markdown/**/*"
+      - "web/src/app/review/review-comparison.ts"
+      - "web/src/app/review/review-comparison.test.ts"
       - "web/package.json"
 
   web-format:

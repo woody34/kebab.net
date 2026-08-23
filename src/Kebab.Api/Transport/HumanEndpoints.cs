@@ -97,9 +97,15 @@ public sealed class HumanEndpoints(
         }
 
         return Ok(new ReviewQueueDto(
-            queue.Value!.InReview.Select(article => HumanMaps.QueueItem(article, ArticleStatus.InReview)).ToList(),
-            queue.Value.Approved.Select(article => HumanMaps.QueueItem(article, ArticleStatus.Approved)).ToList(),
-            queue.Value.Stale.Select(article => HumanMaps.QueueItem(article, ArticleStatus.Published)).ToList()));
+            queue.Value!.InReview
+                .Select(row => HumanMaps.QueueItem(row.Article, ArticleStatus.InReview, row.NoteCount, row.StaleReason))
+                .ToList(),
+            queue.Value.Approved
+                .Select(row => HumanMaps.QueueItem(row.Article, ArticleStatus.Approved, row.NoteCount, row.StaleReason))
+                .ToList(),
+            queue.Value.Stale
+                .Select(row => HumanMaps.QueueItem(row.Article, ArticleStatus.Published, row.NoteCount, row.StaleReason))
+                .ToList()));
     }
 
     [HttpGet("/api/reviews/{articleId}")]
@@ -128,7 +134,10 @@ public sealed class HumanEndpoints(
             view.Head?.Body,
             HumanMaps.Review(view.Review, view.Article, policy),
             HumanMaps.Audit(view.Article),
-            HumanMaps.Versions(view.Article)));
+            HumanMaps.Versions(view.Article),
+            view.Head?.Version,
+            view.Head?.SourceRunId,
+            view.Published?.Version));
     }
 
     [HttpPut("/api/reviews/{articleId}/assignees")]

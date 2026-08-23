@@ -198,8 +198,9 @@ The reader is a client-rendered Angular app. Sign in at `/login`. Routes:
 - `/articles/{slug}` — byline, collapsible what-changed / version history,
   branded walkthrough player, follow / save / print, helpfulness, feedback
 - `/trust` — published articles with current/stale verification
-- `/reviews` and `/reviews/{articleId}` — queue, verdict card, Diff/Full,
-  changed-sections default on, reviewers rail (reviewer and admin)
+- `/reviews` and `/reviews/{articleId}` — Clio-style queue (notes, awaiting
+  publish + Publish all, re-verification reasons), one verdict card, Diff/Full
+  preview, changed-sections default on, reviewers + versions rail, export menu
 - `/feedback` — admin triage of reader feedback and article requests
 - `/settings` — profile, Light/Dark appearance, inbox
 
