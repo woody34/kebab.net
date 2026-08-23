@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using Kebab.Infrastructure.Bus;
 using Kebab.Infrastructure.Sql;
 using Microsoft.AspNetCore.Hosting;
@@ -37,7 +38,7 @@ public sealed class PluginHostTests
     }
 
     [Fact]
-    public void Loads_in_box_sql_mongo_and_azure_plugins_by_id()
+    public void Loads_sql_mongo_and_azure_plugins_by_id()
     {
         Assert.Equal("sqlserver", PluginLoader.LoadData("sqlserver").Id);
         Assert.Equal("mongodb", PluginLoader.LoadData("mongodb").Id);
@@ -59,6 +60,14 @@ public sealed class PluginHostTests
         Assert.Equal("jwt", PluginLoader.LoadAuth("jwt").Id);
         Assert.Equal("better-auth", PluginLoader.LoadAuth("better-auth").Id);
         Assert.Equal("entra", PluginLoader.LoadAuth("entra").Id);
+    }
+
+    [Fact]
+    public async Task Reports_entra_when_that_auth_plugin_is_selected()
+    {
+        using var factory = new EntraAuthPluginFactory();
+        var body = await factory.CreateClient().GetFromJsonAsync<PluginIdBody>("/api/auth/plugin");
+        Assert.Equal("entra", body!.Id);
     }
 
     [Fact]
@@ -97,6 +106,8 @@ public sealed class PluginHostTests
         var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
         Assert.Contains("not-a-plugin", error.ToString(), StringComparison.Ordinal);
     }
+
+    private sealed record PluginIdBody(string Id);
 }
 
 public sealed class UnknownDataPluginFactory : WebApplicationFactory<Program>
@@ -107,6 +118,21 @@ public sealed class UnknownDataPluginFactory : WebApplicationFactory<Program>
         var settings = KebabWebFactory.HermeticSettings();
         settings["KEBAB_DATA_PLUGIN"] = "not-a-plugin";
         settings["KEBAB_REPOSITORY"] = "";
+        KebabWebFactory.Harden(builder, settings);
+    }
+}
+
+public sealed class EntraAuthPluginFactory : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+        var settings = KebabWebFactory.HermeticSettings();
+        settings["KEBAB_AUTH"] = "";
+        settings["KEBAB_AUTH_PLUGIN"] = "entra";
+        settings["KEBAB_ENTRA_AUTHORITY"] = "http://127.0.0.1:8443/tenant/v2.0";
+        settings["KEBAB_ENTRA_CLIENT_ID"] = "test-client";
+        settings["KEBAB_ENTRA_ALLOW_HTTP"] = "true";
         KebabWebFactory.Harden(builder, settings);
     }
 }

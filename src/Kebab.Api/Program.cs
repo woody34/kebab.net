@@ -13,7 +13,9 @@ Program.LoadDotEnv(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddSingleton(Program.ResolveTenant(builder.Configuration));
 builder.Services.AddSingleton(Program.ResolveRegistries(builder.Configuration));
-builder.Services.AddSingleton(Program.ResolveAuth(builder.Configuration, builder.Environment.IsDevelopment()));
+var auth = Program.ResolveAuth(builder.Configuration, builder.Environment.IsDevelopment());
+builder.Services.AddSingleton(auth.Plugin);
+builder.Services.AddSingleton(auth.Verifier);
 builder.Services.AddSingleton(Program.ResolveSessionTickets(builder.Configuration, builder.Environment.IsDevelopment()));
 builder.Services.AddSingleton(Program.ResolveMergePolicy(builder.Configuration));
 Program.RegisterStores(builder.Services, builder.Configuration);
@@ -162,7 +164,7 @@ public partial class Program
             Configured(configuration, "KEBAB_NOTIFICATION_CATALOG"),
             Configured(configuration, "KEBAB_STANDARDS_REGISTRY"));
 
-    public static IAuthVerifier ResolveAuth(IConfiguration configuration, bool isDevelopment)
+    public static LoadedAuth ResolveAuth(IConfiguration configuration, bool isDevelopment)
     {
         var spec = Configured(configuration, "KEBAB_AUTH_PLUGIN")
             ?? Configured(configuration, "KEBAB_AUTH")
@@ -190,7 +192,7 @@ public partial class Program
         var pluginDirectory = Configured(configuration, "KEBAB_PLUGIN_DIR");
         var plugin = PluginLoader.LoadAuth(spec, pluginDirectory);
         var binding = plugin.Create(new PluginContext(key => Configured(configuration, key)));
-        return binding.Verifier;
+        return new LoadedAuth(plugin, binding.Verifier);
     }
 
     public static SessionTickets ResolveSessionTickets(IConfiguration configuration, bool isDevelopment)
@@ -290,3 +292,5 @@ public partial class Program
         return string.IsNullOrEmpty(value) ? null : value;
     }
 }
+
+public sealed record LoadedAuth(IAuthPlugin Plugin, IAuthVerifier Verifier);
