@@ -12,9 +12,9 @@ const capturing = process.env.CAPTURE_DOCS === "1";
  * Living-docs capture suite — kebab's analogue of Loki's `clio-docs-e2e`.
  *
  * Specs drive the real kebab UI. A StepRecorder writes steps.json plus
- * numbered PNGs (fonts ready, motion frozen). Playwright records a raw WebM;
- * postprocess transcodes it to 1440×900 H.264 and writes VTT / scene
- * sidecars. The zip (steps.json + PNGs + mp4) POSTs to /api/ingest.
+ * numbered PNGs (fonts ready, motion frozen). Playwright records a raw WebM.
+ * Argo polish (TTS, freeze/hold, overlays, MP4 + VTT) runs after the suite,
+ * outside this timeout, then the zip POSTs to /api/ingest.
  *
  * Seed helpers (a published Credentialing walk, a Logs item in review) run
  * after webServer is up, as a setup project — Playwright's globalSetup

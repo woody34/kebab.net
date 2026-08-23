@@ -3,11 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --experimental-strip-types --test support/vtt.test.ts support/zip.test.ts support/postprocess.test.ts support/env.test.ts",
+    "test": "node --experimental-strip-types --test support/vtt.test.ts support/zip.test.ts support/postprocess.test.ts support/env.test.ts support/scenes.test.ts support/argo-adapter.test.ts",
     "test:e2e": "playwright test",
-    "capture": "CAPTURE_DOCS=1 playwright test"
+    "capture": "CAPTURE_DOCS=1 playwright test",
+    "polish": "node --experimental-strip-types polish.ts"
   },
   "devDependencies": {
+    "@argo-video/cli": "0.38.1",
     "@playwright/test": "^1.59.1"
   }
 }

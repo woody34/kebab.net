@@ -113,7 +113,7 @@ moon run kebab:dev-ui       # Angular on :4200, proxied to the API
 moon run kebab:dev          # API + UI together
 moon run kebab:seed         # sample published + in-review fixtures (API must be up)
 moon run kebab:docs-e2e     # Playwright living-docs locators (no ingest)
-moon run kebab:docs-capture # capture how-tos from the UI, polish media, ingest zip
+moon run kebab:docs-capture # capture how-tos, Argo-polish media, ingest zip
 ```
 
 From the repository root those names are unique, so `moon run dev`, `moon run dev-api`, and `moon run dev-ui` resolve to kebab as well.
@@ -153,12 +153,16 @@ without screenshots, allowed by the ingest contract:
 Getting Started how-tos are **not** hand-written JSON. They are Playwright
 living-docs captures (`e2e/specs/*.docs.spec.ts`), the same producer contract
 as Loki's `clio-docs-e2e`: the spec drives the real UI, `StepRecorder` writes
-`steps.json` plus numbered PNGs (fonts ready, motion frozen), Playwright
-records a raw WebM, postprocess transcodes to 1440×900 H.264 and writes VTT /
-scene sidecars, and the zip (`steps.json` + PNGs + mp4) POSTs to
-`/api/ingest`. `CAPTURE_DOCS=1` turns recording and ingest on;
+`steps.json` plus numbered PNGs (fonts ready, motion frozen), and Playwright
+records a raw WebM. After the suite, `npm --prefix e2e run polish` runs the
+pinned Argo adapter (Kokoro `af_heart`, freeze/hold so narration fits, lower
+thirds, H.264 MP4 + VTT, retimed `startMs`) and POSTs the zip
+(`steps.json` + PNGs + mp4 + vtt) to `/api/ingest`. A polish failure does
+not ingest the silent raw recording. `CAPTURE_DOCS=1` turns recording on;
 `KEBAB_DOCS_PUBLISH=1` (set by `kebab:docs-capture`) then approves and
 publishes. Omit that flag to land the capture as an In Review draft.
+The first polish downloads the local Kokoro model. ffmpeg is required.
+Set `KEBAB_DOCS_INGEST=0` on polish to write zips without posting.
 
 - **Getting Started** (published by docs-capture) — Access the knowledge
   base, Complete a review, Configure your profile

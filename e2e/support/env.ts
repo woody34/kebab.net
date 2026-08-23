@@ -60,15 +60,9 @@ function pickAccount(
   return { email: match.email, password: match.password };
 }
 
-export function capturing(): boolean {
-  return process.env.CAPTURE_DOCS === "1";
-}
-
-export function shouldIngest(): boolean {
-  if (process.env.KEBAB_DOCS_INGEST === "0") {
-    return false;
-  }
-  return capturing() || process.env.KEBAB_DOCS_INGEST === "1";
+/** Polish is the ingest step; it posts unless explicitly disabled. */
+export function shouldPolishIngest(): boolean {
+  return process.env.KEBAB_DOCS_INGEST !== "0";
 }
 
 export function shouldPublish(): boolean {

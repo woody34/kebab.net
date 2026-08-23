@@ -138,7 +138,7 @@ tasks:
       npm --prefix e2e run test:e2e
 
   docs-capture:
-    description: "Capture how-tos from the UI, polish media, ingest zip"
+    description: "Capture how-tos from the UI, Argo-polish media, ingest zip"
     toolchain: "system"
     env:
       CAPTURE_DOCS: "1"
@@ -153,3 +153,4 @@ tasks:
       npm --prefix e2e exec -- playwright install chromium
       npm --prefix e2e test
       npm --prefix e2e run capture
+      npm --prefix e2e run polish

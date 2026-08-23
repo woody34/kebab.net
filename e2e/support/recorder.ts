@@ -1,15 +1,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { test as base, type Page, type TestInfo, type Video } from "@playwright/test";
-import { ingestZip, publishNewRevision, verifySlug } from "./api.ts";
-import { shouldIngest, shouldPublish } from "./env.ts";
 import { captureScreenshot } from "./polish.ts";
 import {
   attachVideo,
   type ArticleManifest,
   type ArticleStep,
 } from "./postprocess.ts";
-import { zipStore } from "./zip.ts";
 
 export type ArticleMeta = Omit<
   ArticleManifest,
@@ -56,15 +53,15 @@ export class StepRecorder {
       fullPage === true,
     );
     this.steps.push({ ...step, startMs });
-    // Hold so the walkthrough video (and Argo-style scene timing) is not a blur.
+    // Hold so the walkthrough video (and Argo scene timing) is not a blur.
     await new Promise((resolve) => setTimeout(resolve, 800));
   }
 
   /**
-   * Close the page so Playwright finishes the WebM, then polish + zip + ingest.
-   * Must run from fixture teardown, not the spec body.
+   * Close the page so Playwright finishes the WebM, then persist the raw
+   * capture. Argo polish + ingest run after the suite, outside this timeout.
    */
-  async finalize(video: Video | null, ingest: boolean): Promise<string | null> {
+  async finalize(video: Video | null): Promise<string | null> {
     if (this.steps.length === 0) {
       return null;
     }
@@ -83,48 +80,13 @@ export class StepRecorder {
       this.shotDir,
       rawPath,
     );
-    writeFileSync(
-      join(this.shotDir, "steps.json"),
-      `${JSON.stringify(this.manifest, null, 2)}\n`,
-      "utf8",
-    );
-
-    const zip = zipStore(this.ingestEntries());
-    const zipPath = join(this.shotDir, "..", `${this.manifest.slug}.zip`);
-    writeFileSync(zipPath, zip);
-    await this.testInfo.attach(`${this.manifest.slug}.zip`, {
-      body: zip,
-      contentType: "application/zip",
+    const stepsPath = join(this.shotDir, "steps.json");
+    writeFileSync(stepsPath, `${JSON.stringify(this.manifest, null, 2)}\n`, "utf8");
+    await this.testInfo.attach("steps.json", {
+      body: readFileSync(stepsPath),
+      contentType: "application/json",
     });
-
-    if (ingest) {
-      const outcome = await ingestZip(zip);
-      this.testInfo.annotations.push({
-        type: "kebab-ingest",
-        description: outcome.articleId,
-      });
-      if (shouldPublish()) {
-        await publishNewRevision(outcome);
-        await verifySlug(this.manifest.slug);
-      }
-    }
-
-    return zipPath;
-  }
-
-  private ingestEntries(): { name: string; data: Buffer }[] {
-    const names = new Set(["steps.json"]);
-    for (const step of this.manifest.steps) {
-      names.add(step.screenshotFilename);
-    }
-    const videoName = this.manifest.video?.filename;
-    if (typeof videoName === "string") {
-      names.add(videoName);
-    }
-    return [...names].map((name) => ({
-      name: basename(name),
-      data: readFileSync(join(this.shotDir, name)),
-    }));
+    return stepsPath;
   }
 }
 
@@ -157,7 +119,7 @@ export const test = base.extend<DocsFixtures>({
     const passed = testInfo.status === "passed";
     if (recorder) {
       try {
-        await recorder.finalize(video, passed && shouldIngest());
+        await recorder.finalize(video);
       } catch (error) {
         if (passed) {
           throw error;
