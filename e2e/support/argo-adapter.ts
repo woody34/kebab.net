@@ -9,7 +9,7 @@ import {
   importVideo,
 } from "@argo-video/cli";
 import { loadArgoInternals, pinnedArgoVersion, type ArgoInternals } from "./argo-runtime.ts";
-import { ttsDevice } from "./env.ts";
+import { isUnsupportedTtsDeviceError, ttsDevice } from "./env.ts";
 import { ensureFfmpegOnPath } from "./ffmpeg.ts";
 import { captionsName, polishedVideoName, rawVideoName } from "./media-names.ts";
 import type { ArticleManifest, ArticleStep } from "./postprocess.ts";
@@ -260,11 +260,30 @@ export function assertIngestable(manifest: ArticleManifest, zipBytes: number): v
   }
 }
 
+type KokoroEngineLike = {
+  getTTS?: () => Promise<unknown>;
+};
+
 async function defaultKokoroEngine(): Promise<unknown> {
   const { engines } = await import("@argo-video/cli");
   const device = ttsDevice();
   console.log(`  Kokoro TTS device: ${device}`);
-  return engines.kokoro({ device });
+  const primary = engines.kokoro({ device }) as KokoroEngineLike;
+  if (device === "cpu") {
+    return primary;
+  }
+  try {
+    await primary.getTTS?.();
+    return primary;
+  } catch (cause) {
+    if (!isUnsupportedTtsDeviceError(cause)) {
+      throw cause;
+    }
+    console.warn(
+      `  Kokoro rejected device "${device}" (Node only supports cpu). Retrying with cpu.`,
+    );
+    return engines.kokoro({ device: "cpu" });
+  }
 }
 
 function mixAlignedWav(

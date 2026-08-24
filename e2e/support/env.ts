@@ -123,12 +123,19 @@ export function shouldPublish(): boolean {
 /**
  * Kokoro device for Argo TTS.
  *
- * Default is `wasm` so polish does not load native `onnxruntime-node`, which
- * SIGSEGVs on Node 25 and when npm skipped that package's install scripts.
- * Set `KEBAB_TTS_DEVICE=cpu` to use native ONNX on a known-good Node 22 LTS.
+ * Node's Transformers.js / kokoro-js accept `cpu` (and sometimes coreml /
+ * webgpu). `wasm` is a browser device — passing it here fails with
+ * `Unsupported device: "wasm"`. Native onnxruntime-node still SIGSEGVs on
+ * Node 25; prefer Node 22 LTS. Set `KEBAB_TTS_DEVICE=wasm` only to force
+ * a retry-to-cpu experiment against a WASM-capable runtime.
  */
 export function ttsDevice(): "cpu" | "wasm" {
-  return process.env.KEBAB_TTS_DEVICE === "cpu" ? "cpu" : "wasm";
+  return process.env.KEBAB_TTS_DEVICE === "wasm" ? "wasm" : "cpu";
+}
+
+export function isUnsupportedTtsDeviceError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /Unsupported device:/i.test(message);
 }
 
 /** Operator text when a polish child dies inside native ONNX / Kokoro. */
@@ -140,11 +147,12 @@ export function polishChildCrashHint(
   }
   const lines = [
     `Kokoro TTS crashed (${signal}) under Node ${process.version}.`,
-    "Native onnxruntime-node (KEBAB_TTS_DEVICE=cpu) SIGSEGVs on Node 25 and when npm skipped that package's install scripts.",
-    "Prefer Node 22 LTS. Leave KEBAB_TTS_DEVICE unset so polish uses WASM (the default).",
+    "Native onnxruntime-node SIGSEGVs on Node 25 and when npm skipped that package's install scripts.",
+    "Prefer Node 22 LTS. Re-run npm --prefix e2e install with scripts enabled so the ONNX binding is built.",
   ];
-  if (process.env.KEBAB_TTS_DEVICE === "cpu") {
-    lines.push("This run set KEBAB_TTS_DEVICE=cpu; unset it and retry.");
+  const major = Number.parseInt(process.versions.node, 10);
+  if (Number.isFinite(major) && major >= 25) {
+    lines.push("This Node version is 25+; switch to Node 22 LTS and retry.");
   }
   return lines.join("\n");
 }

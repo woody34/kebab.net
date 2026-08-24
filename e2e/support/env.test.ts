@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { accountsFromTokens, polishChildCrashHint, ttsDevice } from "./env.ts";
+import {
+  accountsFromTokens,
+  isUnsupportedTtsDeviceError,
+  polishChildCrashHint,
+  ttsDevice,
+} from "./env.ts";
 
 test("accountsFromTokens reads email and password from the static map", () => {
   const accounts = accountsFromTokens(
@@ -48,13 +53,13 @@ test("accountsFromTokens uses the bundled map when JSON is invalid", () => {
   assert.equal(accounts.reviewer.email, "rae@kebab.local");
 });
 
-test("ttsDevice defaults to wasm so polish does not load native onnxruntime-node", () => {
+test("ttsDevice defaults to cpu because kokoro-js in Node rejects wasm", () => {
   withEnv("KEBAB_TTS_DEVICE", undefined, () => {
-    assert.equal(ttsDevice(), "wasm");
+    assert.equal(ttsDevice(), "cpu");
   });
 });
 
-test("ttsDevice is cpu only when KEBAB_TTS_DEVICE=cpu", () => {
+test("ttsDevice is wasm only when KEBAB_TTS_DEVICE=wasm", () => {
   withEnv("KEBAB_TTS_DEVICE", "cpu", () => {
     assert.equal(ttsDevice(), "cpu");
   });
@@ -62,23 +67,36 @@ test("ttsDevice is cpu only when KEBAB_TTS_DEVICE=cpu", () => {
     assert.equal(ttsDevice(), "wasm");
   });
   withEnv("KEBAB_TTS_DEVICE", "webgpu", () => {
-    assert.equal(ttsDevice(), "wasm");
+    assert.equal(ttsDevice(), "cpu");
   });
+});
+
+test("isUnsupportedTtsDeviceError matches Transformers.js device failures", () => {
+  assert.equal(
+    isUnsupportedTtsDeviceError(
+      new Error('Unsupported device: "wasm". Should be one of: cpu.'),
+    ),
+    true,
+  );
+  assert.equal(
+    isUnsupportedTtsDeviceError(
+      new Error(
+        'Failed to initialize Kokoro TTS (model: onnx-community/Kokoro-82M-v1.0-ONNX, dtype: q8). Original error: Unsupported device: "wasm". Should be one of: cpu.',
+      ),
+    ),
+    true,
+  );
+  assert.equal(isUnsupportedTtsDeviceError(new Error("model download failed")), false);
 });
 
 test("polishChildCrashHint explains SIGSEGV from native Kokoro", () => {
   assert.equal(polishChildCrashHint(null), null);
   assert.equal(polishChildCrashHint("SIGINT"), null);
-  withEnv("KEBAB_TTS_DEVICE", undefined, () => {
-    const hint = polishChildCrashHint("SIGSEGV");
-    assert.match(hint ?? "", /Node 22 LTS/);
-    assert.match(hint ?? "", /WASM/);
-    assert.doesNotMatch(hint ?? "", /This run set KEBAB_TTS_DEVICE=cpu/);
-  });
-  withEnv("KEBAB_TTS_DEVICE", "cpu", () => {
-    const hint = polishChildCrashHint("SIGABRT");
-    assert.match(hint ?? "", /This run set KEBAB_TTS_DEVICE=cpu/);
-  });
+  const hint = polishChildCrashHint("SIGSEGV");
+  assert.match(hint ?? "", /Node 22 LTS/);
+  assert.match(hint ?? "", /onnxruntime-node/);
+  assert.doesNotMatch(hint ?? "", /WASM/);
+  assert.doesNotMatch(hint ?? "", /This run set KEBAB_TTS_DEVICE=cpu/);
 });
 
 function withEnv(name: string, value: string | undefined, run: () => void): void {
