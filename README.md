@@ -265,8 +265,10 @@ moon run kebab:dev
 That starts SQL Server (kebab data), Azurite (blobs, including the control-
 panel logo), Better Auth, and a Microsoft Entra emulator (HTTP on :8443,
 seeded with the kebab demo users). The kebab API and Angular app still run
-on the host. `.env.compose` selects `sqlserver`, `azure`, and the `entra`
-auth plugin by default (the emulator in this compose file). The login page
+on the host — compose does not start `kebab:dev-api`. Rebuild the API after
+copying `.env.compose` so plugin NuGet assemblies land in the host
+`plugins/` folder. `.env.compose` selects `sqlserver`, `azure`, and the
+`entra` auth plugin by default (the emulator in this compose file). The login page
 shows the loaded plugin id. Switch `KEBAB_AUTH_PLUGIN=better-auth` to use
 Better Auth instead. If you already copied `.env.compose` into `.env`, recopy
 or set `KEBAB_AUTH_PLUGIN=entra` and the `KEBAB_ENTRA_*` keys.
@@ -408,7 +410,8 @@ The API is not a catalog of databases. To add Postgres, S3, or anything else:
    `IObjectPlugin`. `Id` is what operators put in config. `Create` reads
    `PluginContext` for *your* keys — the host never interprets them.
 3. Ship the DLL and its dependencies in `KEBAB_PLUGIN_DIR` (the API copies
-   plugins that ship in this repo next to the host at build time). Names
+   plugins that ship in this repo next to the host at build time, including
+   each plugin's NuGet lock-file assemblies). Names
    `Kebab.Plugin.*.dll` / `Kebab.Infrastructure.*.dll` are scanned
    automatically, including one directory of subfolders; any other DLL in
    the plugin directory is eligible. Projects that ship in this repo live under `plugins/`

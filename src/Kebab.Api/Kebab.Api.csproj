@@ -75,15 +75,24 @@
     <ItemGroup>
       <PluginPayload Include="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\*.dll" />
       <PluginPayload Include="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\*.pdb" />
+      <PluginRuntime Include="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\runtimes\**\*.*" />
       <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Domain.dll" />
+      <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Contract.dll" />
+      <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Application.dll" />
       <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Infrastructure.Bus.dll" />
       <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Infrastructure.Assets.dll" />
+      <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Infrastructure.Auth.dll" />
     </ItemGroup>
     <Copy
       SourceFiles="@(PluginPayload)"
       DestinationFolder="$(OutputPath)plugins\"
       SkipUnchangedFiles="true"
       Condition="'@(PluginPayload)' != ''" />
+    <Copy
+      SourceFiles="@(PluginRuntime)"
+      DestinationFolder="$(OutputPath)plugins\runtimes\%(RecursiveDir)"
+      SkipUnchangedFiles="true"
+      Condition="'@(PluginRuntime)' != ''" />
   </Target>
 
 </Project>

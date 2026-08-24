@@ -70,6 +70,7 @@ public static class PluginLoader
             return already;
         }
 
+        var loadErrors = new List<string>();
         foreach (var path in CandidatePaths(spec, pluginDirectory))
         {
             Assembly assembly;
@@ -77,26 +78,28 @@ public static class PluginLoader
             {
                 assembly = LoadAssembly(path);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                RecordLoadError(loadErrors, path, ex);
                 continue;
             }
 
-            if (TryMatch<T>(spec, [assembly], out var plugin) && plugin is not null)
+            if (TryMatch<T>(spec, [assembly], out var plugin, loadErrors) && plugin is not null)
             {
                 return plugin;
             }
         }
 
-        throw new InvalidOperationException(
-            $"No {typeof(T).Name} matched '{spec}'. Publish an assembly that implements {typeof(T).Name} "
-            + "and set KEBAB_DATA_PLUGIN / KEBAB_OBJECT_PLUGIN / KEBAB_AUTH_PLUGIN to its id, assembly name, or path. "
-            + "Optional KEBAB_PLUGIN_DIR is scanned for plugin DLLs.");
+        throw new InvalidOperationException(NotFoundMessage<T>(spec, loadErrors));
     }
 
-    private static bool TryMatch<T>(string spec, IEnumerable<Assembly> assemblies, out T? plugin)
+    private static bool TryMatch<T>(
+        string spec,
+        IEnumerable<Assembly> assemblies,
+        out T? plugin,
+        ICollection<string>? loadErrors = null)
         where T : class =>
-        TryCreate(spec, assemblies, matchAny: false, out plugin);
+        TryCreate(spec, assemblies, matchAny: false, out plugin, loadErrors);
 
     private static bool TryFirst<T>(Assembly assembly, out T? plugin)
         where T : class =>
@@ -106,7 +109,8 @@ public static class PluginLoader
         string spec,
         IEnumerable<Assembly> assemblies,
         bool matchAny,
-        out T? plugin)
+        out T? plugin,
+        ICollection<string>? loadErrors = null)
         where T : class
     {
         foreach (var assembly in assemblies)
@@ -121,8 +125,9 @@ public static class PluginLoader
             {
                 types = assembly.GetExportedTypes();
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                RecordLoadError(loadErrors, assembly.Location, ex);
                 continue;
             }
 
@@ -138,8 +143,9 @@ public static class PluginLoader
                 {
                     candidate = (T)Activator.CreateInstance(type)!;
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
+                    RecordLoadError(loadErrors, assembly.Location, ex);
                     continue;
                 }
 
@@ -153,6 +159,47 @@ public static class PluginLoader
 
         plugin = null;
         return false;
+    }
+
+    private static string NotFoundMessage<T>(string spec, IReadOnlyList<string> loadErrors)
+    {
+        var message =
+            $"No {typeof(T).Name} matched '{spec}'. Publish an assembly that implements {typeof(T).Name} "
+            + "and set KEBAB_DATA_PLUGIN / KEBAB_OBJECT_PLUGIN / KEBAB_AUTH_PLUGIN to its id, assembly name, or path. "
+            + "Optional KEBAB_PLUGIN_DIR is scanned for plugin DLLs.";
+        if (loadErrors.Count == 0)
+        {
+            return message;
+        }
+
+        const int limit = 8;
+        var shown = string.Join("; ", loadErrors.Take(limit));
+        var more = loadErrors.Count > limit ? $" ({loadErrors.Count - limit} more)" : "";
+        return message + " Load errors: " + shown + more;
+    }
+
+    private static void RecordLoadError(ICollection<string>? loadErrors, string path, Exception ex)
+    {
+        if (loadErrors is null)
+        {
+            return;
+        }
+
+        var where = string.IsNullOrWhiteSpace(path) ? "(unknown assembly)" : path;
+        var detail = $"{where}: {ex.GetType().Name}: {ex.Message}";
+        if (ex is ReflectionTypeLoadException reflected)
+        {
+            foreach (var inner in reflected.LoaderExceptions.OfType<Exception>().Take(5))
+            {
+                detail += " — " + inner.Message;
+            }
+        }
+        else if (ex.InnerException is not null)
+        {
+            detail += " — " + ex.InnerException.Message;
+        }
+
+        loadErrors.Add(detail);
     }
 
     private static bool Matches<T>(string spec, T candidate, Assembly assembly, Type type)

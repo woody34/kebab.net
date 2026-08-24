@@ -78,6 +78,53 @@ public sealed class PluginHostTests
     }
 
     [Fact]
+    public void Reports_why_a_plugin_dll_in_the_plugin_directory_failed_to_load()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "kebab-plugin-bad-" + Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(directory, "Kebab.Plugin.Broken.dll"), [0x4D, 0x5A, 0x90, 0x00]);
+            var error = Assert.Throws<InvalidOperationException>(
+                () => PluginLoader.LoadData("not-a-plugin", directory));
+            Assert.Contains("Load errors", error.Message, StringComparison.Ordinal);
+            Assert.Contains("Kebab.Plugin.Broken.dll", error.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("sqlserver", "Kebab.Plugin.Sql.dll", "Microsoft.EntityFrameworkCore.SqlServer.dll")]
+    [InlineData("azure", "Kebab.Plugin.AzureBlobs.dll", "Azure.Storage.Blobs.dll")]
+    [InlineData("entra-auth", "Kebab.Plugin.EntraAuth.dll", "System.IdentityModel.Tokens.Jwt.dll")]
+    public void Copies_plugin_nuget_assemblies_next_to_the_plugin_so_compose_can_load_them(
+        string pluginFolder,
+        string pluginDll,
+        string dependencyDll)
+    {
+        var output = PluginProjectOutput(pluginFolder, pluginDll);
+        Assert.True(
+            File.Exists(Path.Combine(output, dependencyDll)),
+            $"{pluginDll} must copy {dependencyDll} next to itself so the host plugins folder can resolve it.");
+
+        var hostPlugins = Path.Combine(Path.GetDirectoryName(typeof(Program).Assembly.Location)!, "plugins");
+        if (!File.Exists(Path.Combine(hostPlugins, pluginDll)))
+        {
+            hostPlugins = Path.Combine(KebabRoot(), "src", "Kebab.Api", "bin");
+            var staged = Directory.GetFiles(hostPlugins, pluginDll, SearchOption.AllDirectories);
+            Assert.NotEmpty(staged);
+            hostPlugins = Path.GetDirectoryName(staged[0])!;
+        }
+
+        Assert.True(
+            File.Exists(Path.Combine(hostPlugins, dependencyDll)),
+            $"The host plugins folder must include {dependencyDll} so KEBAB_*_PLUGIN can load {pluginFolder}.");
+    }
+
+    [Fact]
     public void Api_assembly_does_not_compile_against_vendor_persistence_plugins()
     {
         var names = typeof(Program).Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToHashSet();
@@ -108,6 +155,28 @@ public sealed class PluginHostTests
     }
 
     private sealed record PluginIdBody(string Id);
+
+    private static string PluginProjectOutput(string pluginFolder, string assemblyFileName)
+    {
+        var bin = Path.Combine(KebabRoot(), "plugins", pluginFolder, "bin");
+        Assert.True(Directory.Exists(bin), $"Expected plugin build output at {bin}");
+        var matches = Directory.GetFiles(bin, assemblyFileName, SearchOption.AllDirectories);
+        Assert.NotEmpty(matches);
+        return Path.GetDirectoryName(matches[0])!;
+    }
+
+    private static string KebabRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (Directory.Exists(Path.Combine(dir.FullName, "plugins", "sqlserver")))
+            {
+                return dir.FullName;
+            }
+        }
+
+        throw new DirectoryNotFoundException("Could not locate apps/kebab from the test output directory.");
+    }
 }
 
 public sealed class UnknownDataPluginFactory : WebApplicationFactory<Program>

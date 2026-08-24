@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Host loads plugins with Assembly.LoadFrom and does not compile against their NuGet graph. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+</Project>
