@@ -24,8 +24,10 @@ services:
       start_period: 20s
 
   azurite:
-    image: mcr.microsoft.com/azure-storage/azurite
-    command: azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 --loose
+    # Pin a release: untagged :latest is often a stale local cache. Azure.Storage.Blobs
+    # 12.24+ sends an x-ms-version older Azurite builds reject unless this flag is set.
+    image: mcr.microsoft.com/azure-storage/azurite:3.35.0
+    command: azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 --loose --skipApiVersionCheck
     ports:
       - "10000:10000"
       - "10001:10001"

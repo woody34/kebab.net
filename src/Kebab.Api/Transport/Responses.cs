@@ -1,6 +1,8 @@
 using Kebab.Application;
 using Kebab.Domain;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kebab.Api;
 
@@ -31,10 +33,17 @@ internal static class Responses
             _ => controller.Error(400, error.Message),
         };
 
-    /// <summary>Log the backend detail; hand the client a generic body.</summary>
+    /// <summary>
+    /// Log the backend detail. Development echoes it so compose/plugin misses
+    /// (Azurite down, SqlClient stub, …) are visible to ingest/polish; other
+    /// environments keep the generic body.
+    /// </summary>
     public static IActionResult StorageFailure(this ControllerBase controller, ILogger logger, string detail)
     {
         logger.LogError("Storage failure: {Detail}", detail);
-        return controller.Error(500, "Storage failure");
+        var development = controller.HttpContext.RequestServices
+            .GetService<IWebHostEnvironment>()
+            ?.IsDevelopment() == true;
+        return controller.Error(500, development ? $"Storage failure: {detail}" : "Storage failure");
     }
 }

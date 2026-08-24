@@ -1,5 +1,5 @@
+using Azure.Core;
 using Azure.Storage.Blobs;
-using Azure.Storage.Blobs.Models;
 using Kebab.Infrastructure.Bus;
 
 namespace Kebab.Infrastructure.AzureBlobs;
@@ -15,7 +15,14 @@ public sealed class AzureBlobObjectStore : IObjectStore
 
     public AzureBlobObjectStore(string connectionString, string containerName)
     {
-        _container = new BlobServiceClient(connectionString).GetBlobContainerClient(containerName);
+        var options = new BlobClientOptions();
+        // Azurite (or a closed laptop lid) should fail polish in seconds, not
+        // the SDK default of several exponential minutes.
+        options.Retry.Mode = RetryMode.Fixed;
+        options.Retry.Delay = TimeSpan.FromMilliseconds(200);
+        options.Retry.MaxRetries = 2;
+        options.Retry.NetworkTimeout = TimeSpan.FromSeconds(15);
+        _container = new BlobServiceClient(connectionString, options).GetBlobContainerClient(containerName);
     }
 
     public async Task Put(string key, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
@@ -47,7 +54,7 @@ public sealed class AzureBlobObjectStore : IObjectStore
             return;
         }
 
-        await _container.CreateIfNotExistsAsync(PublicAccessType.None, cancellationToken: cancellationToken);
+        await _container.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
         Volatile.Write(ref _ready, 1);
     }
 }

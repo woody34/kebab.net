@@ -188,7 +188,8 @@ public sealed class AzuriteFixture : IAsyncLifetime
 
         try
         {
-            _container = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:3.33.0")
+            _container = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:3.35.0")
+                .WithCommand("--skipApiVersionCheck")
                 .Build();
             await _container.StartAsync();
             Ready = true;
@@ -233,5 +234,24 @@ public sealed class AzureBlobPluginTests(AzuriteFixture azurite)
 
         var refused = await store.Put("../escape.png", [9]);
         Assert.False(refused.IsOk);
+    }
+}
+
+public sealed class AzureBlobUnreachableTests
+{
+    [Fact]
+    public async Task Put_against_a_closed_blob_endpoint_is_a_backend_failure()
+    {
+        IObjectStore objects = new AzureBlobObjectStore(
+            "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;"
+            + "AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;"
+            + "BlobEndpoint=http://127.0.0.1:1/devstoreaccount1;",
+            "kebab");
+        var store = new BusAssetStore(objects, "/assets");
+
+        var stored = await store.Put("slug/rev-1/01-list.png", [1, 2, 3]);
+
+        Assert.False(stored.IsOk);
+        Assert.IsType<PortError.Backend>(stored.Error);
     }
 }

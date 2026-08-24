@@ -263,15 +263,20 @@ moon run kebab:dev
 ```
 
 That starts SQL Server (kebab data), Azurite (blobs, including the control-
-panel logo), Better Auth, and a Microsoft Entra emulator (HTTP on :8443,
-seeded with the kebab demo users). The kebab API and Angular app still run
-on the host — compose does not start `kebab:dev-api`. Rebuild the API after
-copying `.env.compose` so plugin NuGet assemblies land in the host
-`plugins/` folder. `.env.compose` selects `sqlserver`, `azure`, and the
-`entra` auth plugin by default (the emulator in this compose file). The login page
-shows the loaded plugin id. Switch `KEBAB_AUTH_PLUGIN=better-auth` to use
-Better Auth instead. If you already copied `.env.compose` into `.env`, recopy
-or set `KEBAB_AUTH_PLUGIN=entra` and the `KEBAB_ENTRA_*` keys.
+panel logo and ingest zip media), Better Auth, and a Microsoft Entra emulator
+(HTTP on :8443, seeded with the kebab demo users). The kebab API and Angular
+app still run on the host — compose does not start `kebab:dev-api`. Rebuild
+the API after copying `.env.compose` so plugin NuGet assemblies land in the
+host `plugins/` folder. Living-docs polish (`npm --prefix e2e run polish`)
+posts those zips at the host API; Azurite must be listening
+(`docker compose up -d --force-recreate azurite`) or ingest returns 500.
+Compose pins Azurite 3.35.0 with `--skipApiVersionCheck` so the Azure blob
+SDK's `x-ms-version` is accepted. `.env.compose` selects `sqlserver`,
+`azure`, and the `entra` auth plugin by default (the emulator in this compose
+file). The login page shows the loaded plugin id. Switch
+`KEBAB_AUTH_PLUGIN=better-auth` to use Better Auth instead. If you already
+copied `.env.compose` into `.env`, recopy or set `KEBAB_AUTH_PLUGIN=entra`
+and the `KEBAB_ENTRA_*` keys.
 
 Cookie signing uses `KEBAB_SESSION_SECRET`, then `KEBAB_JWT_SECRET`, then a
 Development-only fallback. The secret must be at least 32 characters.
