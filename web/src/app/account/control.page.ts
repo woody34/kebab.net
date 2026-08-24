@@ -36,15 +36,18 @@ interface AppearanceEditor {
   resolved: Record<string, unknown>;
 }
 
+type ControlSurface =
+  "brand" | "knowledgeBase" | "review" | "feedback" | "settings" | "control";
+
 @Component({
   selector: "kb-control",
   imports: [StatusBlockComponent],
   template: `
-    <main class="narrower">
+    <main class="wide">
       <h1 class="page-title">{{ tenant.copy().controlNavTitle }}</h1>
       <p class="page-lede">
-        Override labels, chrome, and the logo for this knowledge base. Empty
-        fields keep the compiled default.
+        Click a page in the mock header to edit it. Empty fields keep the
+        compiled default.
       </p>
       @if (error()) {
         <p class="error">
@@ -60,209 +63,373 @@ interface AppearanceEditor {
       @if (loading()) {
         <kb-status kind="loading" title="Loading appearance" />
       } @else {
-        <section class="surface-card pad">
-          <h2>Logo</h2>
-          <p class="page-lede">
-            Stored in the object plugin. PNG, JPEG, WebP, or SVG.
-          </p>
-          @if (tenant.copy().logoUrl) {
-            <img
-              class="logo-preview"
-              [src]="tenant.copy().logoUrl"
-              [alt]="tenant.copy().companyName"
-            />
-          }
-          <label class="quiet" style="display: inline-block; cursor: pointer">
-            {{ busy() === "logo" ? "Uploading…" : "Upload logo" }}
+        <form class="control-stage" (submit)="save($event)">
+          <header class="control-chrome">
+            <button
+              type="button"
+              class="control-wordmark"
+              [class.active]="tab() === 'brand'"
+              [attr.aria-selected]="tab() === 'brand'"
+              aria-controls="control-panel-brand"
+              id="control-tab-brand"
+              (click)="selectTab('brand')"
+            >
+              @if (tenant.copy().logoUrl) {
+                <img
+                  [src]="tenant.copy().logoUrl"
+                  [alt]="tenant.copy().companyName"
+                />
+              } @else {
+                {{ tenant.copy().companyName }}
+              }
+            </button>
+            <nav
+              class="control-chrome-nav"
+              role="tablist"
+              aria-label="Pages to edit"
+            >
+              <label
+                class="control-tab"
+                [class.active]="tab() === 'knowledgeBase'"
+              >
+                <input
+                  type="text"
+                  name="knowledgeBaseNavTitle"
+                  role="tab"
+                  [attr.aria-selected]="tab() === 'knowledgeBase'"
+                  aria-controls="control-panel-knowledgeBase"
+                  id="control-tab-knowledgeBase"
+                  [value]="overlay().knowledgeBaseNavTitle ?? ''"
+                  [placeholder]="tenant.copy().knowledgeBaseNavTitle"
+                  aria-label="Knowledge base navigation label"
+                  (focus)="selectTab('knowledgeBase')"
+                />
+              </label>
+              <label class="control-tab" [class.active]="tab() === 'review'">
+                <input
+                  type="text"
+                  name="reviewNavTitle"
+                  role="tab"
+                  [attr.aria-selected]="tab() === 'review'"
+                  aria-controls="control-panel-review"
+                  id="control-tab-review"
+                  [value]="overlay().reviewNavTitle ?? ''"
+                  [placeholder]="tenant.copy().reviewNavTitle"
+                  aria-label="Review navigation label"
+                  (focus)="selectTab('review')"
+                />
+              </label>
+              <label class="control-tab" [class.active]="tab() === 'feedback'">
+                <input
+                  type="text"
+                  name="feedbackNavTitle"
+                  role="tab"
+                  [attr.aria-selected]="tab() === 'feedback'"
+                  aria-controls="control-panel-feedback"
+                  id="control-tab-feedback"
+                  [value]="overlay().feedbackNavTitle ?? ''"
+                  [placeholder]="tenant.copy().feedbackNavTitle"
+                  aria-label="Feedback navigation label"
+                  (focus)="selectTab('feedback')"
+                />
+              </label>
+              <label class="control-tab" [class.active]="tab() === 'settings'">
+                <input
+                  type="text"
+                  name="settingsNavTitle"
+                  role="tab"
+                  [attr.aria-selected]="tab() === 'settings'"
+                  aria-controls="control-panel-settings"
+                  id="control-tab-settings"
+                  [value]="overlay().settingsNavTitle ?? ''"
+                  [placeholder]="tenant.copy().settingsNavTitle"
+                  aria-label="Settings navigation label"
+                  (focus)="selectTab('settings')"
+                />
+              </label>
+              <label class="control-tab" [class.active]="tab() === 'control'">
+                <input
+                  type="text"
+                  name="controlNavTitle"
+                  role="tab"
+                  [attr.aria-selected]="tab() === 'control'"
+                  aria-controls="control-panel-control"
+                  id="control-tab-control"
+                  [value]="overlay().controlNavTitle ?? ''"
+                  [placeholder]="tenant.copy().controlNavTitle"
+                  aria-label="Control navigation label"
+                  (focus)="selectTab('control')"
+                />
+              </label>
+            </nav>
             <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/svg+xml"
-              hidden
-              [disabled]="busy() !== null"
-              (change)="uploadLogo($event)"
+              class="control-sign-out"
+              type="text"
+              name="signOutTitle"
+              [value]="overlay().signOutTitle ?? ''"
+              [placeholder]="tenant.copy().signOutTitle"
+              aria-label="Sign out label"
             />
-          </label>
-        </section>
-        <form
-          class="surface-card pad"
-          style="margin-top: 16px"
-          (submit)="save($event)"
-        >
-          <h2>Company</h2>
-          <label class="field">
-            <span>Company name</span>
-            <input name="companyName" [value]="overlay().companyName ?? ''" />
-          </label>
-          <h2 style="margin-top: 24px">Navigation</h2>
-          <div class="field-grid">
-            <label class="field">
-              <span>Knowledge base</span>
+          </header>
+
+          <div
+            class="control-canvas"
+            id="control-panel-brand"
+            role="tabpanel"
+            aria-labelledby="control-tab-brand"
+            [hidden]="tab() !== 'brand'"
+          >
+            <h2 class="group-label">Header</h2>
+            <p class="page-lede">
+              Logo and company name on the navy banner. Notifications copy in
+              the bell menu.
+            </p>
+            @if (tenant.copy().logoUrl) {
+              <img
+                class="logo-preview"
+                [src]="tenant.copy().logoUrl"
+                [alt]="tenant.copy().companyName"
+              />
+            }
+            <label class="quiet control-upload">
+              {{ busy() === "logo" ? "Uploading…" : "Upload logo" }}
               <input
-                name="knowledgeBaseNavTitle"
-                [value]="overlay().knowledgeBaseNavTitle ?? ''"
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                hidden
+                [disabled]="busy() !== null"
+                (change)="uploadLogo($event)"
               />
             </label>
+            <p class="page-lede">
+              Stored in the object plugin. PNG, JPEG, WebP, or SVG.
+            </p>
             <label class="field">
-              <span>Review</span>
+              <span>Company name</span>
               <input
-                name="reviewNavTitle"
-                [value]="overlay().reviewNavTitle ?? ''"
+                name="companyName"
+                [value]="overlay().companyName ?? ''"
+                [placeholder]="tenant.copy().companyName"
               />
             </label>
-            <label class="field">
-              <span>Feedback</span>
+            <aside class="notif-panel control-notif" aria-label="Notifications">
+              <div class="notif-head">
+                <input
+                  type="text"
+                  name="notificationsTitle"
+                  [value]="overlay().notificationsTitle ?? ''"
+                  [placeholder]="tenant.copy().notificationsTitle"
+                  aria-label="Notifications title"
+                />
+                <input
+                  class="linkish-field"
+                  type="text"
+                  name="notificationsMarkAll"
+                  [value]="overlay().notificationsMarkAll ?? ''"
+                  [placeholder]="tenant.copy().notificationsMarkAll"
+                  aria-label="Mark all notifications"
+                />
+              </div>
+              <div class="notif-list">
+                <input
+                  type="text"
+                  name="notificationsEmpty"
+                  [value]="overlay().notificationsEmpty ?? ''"
+                  [placeholder]="tenant.copy().notificationsEmpty"
+                  aria-label="Empty notifications copy"
+                />
+              </div>
               <input
-                name="feedbackNavTitle"
-                [value]="overlay().feedbackNavTitle ?? ''"
-              />
-            </label>
-            <label class="field">
-              <span>Settings</span>
-              <input
-                name="settingsNavTitle"
-                [value]="overlay().settingsNavTitle ?? ''"
-              />
-            </label>
-            <label class="field">
-              <span>Control</span>
-              <input
-                name="controlNavTitle"
-                [value]="overlay().controlNavTitle ?? ''"
-              />
-            </label>
-            <label class="field">
-              <span>Sign out</span>
-              <input
-                name="signOutTitle"
-                [value]="overlay().signOutTitle ?? ''"
-              />
-            </label>
-          </div>
-          <h2 style="margin-top: 24px">Notifications</h2>
-          <div class="field-grid">
-            <label class="field">
-              <span>Title</span>
-              <input
-                name="notificationsTitle"
-                [value]="overlay().notificationsTitle ?? ''"
-              />
-            </label>
-            <label class="field">
-              <span>Empty copy</span>
-              <input
-                name="notificationsEmpty"
-                [value]="overlay().notificationsEmpty ?? ''"
-              />
-            </label>
-            <label class="field">
-              <span>Mark all</span>
-              <input
-                name="notificationsMarkAll"
-                [value]="overlay().notificationsMarkAll ?? ''"
-              />
-            </label>
-            <label class="field">
-              <span>View all</span>
-              <input
+                class="notif-foot-field"
+                type="text"
                 name="notificationsViewAll"
                 [value]="overlay().notificationsViewAll ?? ''"
+                [placeholder]="tenant.copy().notificationsViewAll"
+                aria-label="View all notifications"
               />
-            </label>
+            </aside>
           </div>
-          <h2 style="margin-top: 24px">Page copy</h2>
-          <label class="field">
-            <span>Knowledge base title</span>
+
+          <div
+            class="control-canvas"
+            id="control-panel-knowledgeBase"
+            role="tabpanel"
+            aria-labelledby="control-tab-knowledgeBase"
+            [hidden]="tab() !== 'knowledgeBase'"
+          >
             <input
+              class="ghost-title"
+              type="text"
               name="knowledgeBaseTitle"
               [value]="overlay().knowledgeBaseTitle ?? ''"
+              [placeholder]="tenant.copy().knowledgeBaseTitle"
+              aria-label="Knowledge base title"
             />
-          </label>
-          <label class="field" style="margin-top: 14px">
-            <span>Knowledge base lede</span>
-            <textarea name="knowledgeBaseLede" rows="2">{{
-              overlay().knowledgeBaseLede ?? ""
-            }}</textarea>
-          </label>
-          <label class="field" style="margin-top: 14px">
-            <span>Review title</span>
-            <input name="reviewTitle" [value]="overlay().reviewTitle ?? ''" />
-          </label>
-          <label class="field" style="margin-top: 14px">
-            <span>Review lede</span>
-            <textarea name="reviewLede" rows="2">{{
-              overlay().reviewLede ?? ""
-            }}</textarea>
-          </label>
-          <label class="field" style="margin-top: 14px">
-            <span>Feedback title</span>
+            <textarea
+              class="ghost-lede"
+              name="knowledgeBaseLede"
+              rows="2"
+              [placeholder]="tenant.copy().knowledgeBaseLede"
+              aria-label="Knowledge base lede"
+              >{{ overlay().knowledgeBaseLede ?? "" }}</textarea>
+            <div class="segmented" aria-hidden="true">
+              <button type="button" class="active" tabindex="-1">All</button>
+              <button type="button" tabindex="-1">Saved</button>
+            </div>
+            <h2 class="group-label">Listing chrome</h2>
+            <p class="page-lede">
+              Choose which pieces of the published listing readers see.
+            </p>
+            <label class="consent">
+              <input
+                type="checkbox"
+                name="showKnowledgeBaseNav"
+                [checked]="flag('showKnowledgeBaseNav')"
+              />
+              <span>Show the knowledge base item in the top nav</span>
+            </label>
+            <label class="consent">
+              <input
+                type="checkbox"
+                name="showSideNav"
+                [checked]="flag('showSideNav')"
+              />
+              <span>Show the category side nav</span>
+            </label>
+            <label class="consent">
+              <input
+                type="checkbox"
+                name="showSaved"
+                [checked]="flag('showSaved')"
+              />
+              <span>Show the Saved filter</span>
+            </label>
+            <label class="consent">
+              <input
+                type="checkbox"
+                name="showSearch"
+                [checked]="flag('showSearch')"
+              />
+              <span>Show search (banner and ⌘K)</span>
+            </label>
+            <label class="consent">
+              <input
+                type="checkbox"
+                name="showStale"
+                [checked]="flag('showStale')"
+              />
+              <span>Show stale chips</span>
+            </label>
+          </div>
+
+          <div
+            class="control-canvas"
+            id="control-panel-review"
+            role="tabpanel"
+            aria-labelledby="control-tab-review"
+            [hidden]="tab() !== 'review'"
+          >
+            <div class="queue-head">
+              <div>
+                <input
+                  class="ghost-title review"
+                  type="text"
+                  name="reviewTitle"
+                  [value]="overlay().reviewTitle ?? ''"
+                  [placeholder]="tenant.copy().reviewTitle"
+                  aria-label="Review title"
+                />
+                <textarea
+                  class="ghost-lede"
+                  name="reviewLede"
+                  rows="2"
+                  [placeholder]="tenant.copy().reviewLede"
+                  aria-label="Review lede"
+                  >{{ overlay().reviewLede ?? "" }}</textarea>
+              </div>
+              <div class="counts" aria-hidden="true">
+                <span class="chip">In review</span>
+                <span class="chip ok">Awaiting publish</span>
+              </div>
+            </div>
+          </div>
+
+          <div
+            class="control-canvas"
+            id="control-panel-feedback"
+            role="tabpanel"
+            aria-labelledby="control-tab-feedback"
+            [hidden]="tab() !== 'feedback'"
+          >
             <input
+              class="ghost-title"
+              type="text"
               name="feedbackTitle"
               [value]="overlay().feedbackTitle ?? ''"
+              [placeholder]="tenant.copy().feedbackTitle"
+              aria-label="Feedback title"
             />
-          </label>
-          <label class="field" style="margin-top: 14px">
-            <span>Feedback lede</span>
-            <textarea name="feedbackLede" rows="2">{{
-              overlay().feedbackLede ?? ""
-            }}</textarea>
-          </label>
-          <label class="field" style="margin-top: 14px">
-            <span>Settings title</span>
+            <textarea
+              class="ghost-lede"
+              name="feedbackLede"
+              rows="2"
+              [placeholder]="tenant.copy().feedbackLede"
+              aria-label="Feedback lede"
+              >{{ overlay().feedbackLede ?? "" }}</textarea>
+          </div>
+
+          <div
+            class="control-canvas"
+            id="control-panel-settings"
+            role="tabpanel"
+            aria-labelledby="control-tab-settings"
+            [hidden]="tab() !== 'settings'"
+          >
             <input
+              class="ghost-title"
+              type="text"
               name="settingsTitle"
               [value]="overlay().settingsTitle ?? ''"
+              [placeholder]="tenant.copy().settingsTitle"
+              aria-label="Settings title"
             />
-          </label>
-          <label class="field" style="margin-top: 14px">
-            <span>Settings lede</span>
-            <textarea name="settingsLede" rows="2">{{
-              overlay().settingsLede ?? ""
-            }}</textarea>
-          </label>
-          <h2 style="margin-top: 24px">Knowledge base chrome</h2>
-          <p class="page-lede">
-            Choose which pieces of the published listing readers see.
-          </p>
-          <label class="consent">
-            <input
-              type="checkbox"
-              name="showKnowledgeBaseNav"
-              [checked]="flag('showKnowledgeBaseNav')"
-            />
-            <span>Show the knowledge base item in the top nav</span>
-          </label>
-          <label class="consent">
-            <input
-              type="checkbox"
-              name="showSideNav"
-              [checked]="flag('showSideNav')"
-            />
-            <span>Show the category side nav</span>
-          </label>
-          <label class="consent">
-            <input
-              type="checkbox"
-              name="showSaved"
-              [checked]="flag('showSaved')"
-            />
-            <span>Show the Saved filter</span>
-          </label>
-          <label class="consent">
-            <input
-              type="checkbox"
-              name="showSearch"
-              [checked]="flag('showSearch')"
-            />
-            <span>Show search (banner and ⌘K)</span>
-          </label>
-          <label class="consent">
-            <input
-              type="checkbox"
-              name="showStale"
-              [checked]="flag('showStale')"
-            />
-            <span>Show stale chips</span>
-          </label>
+            <textarea
+              class="ghost-lede"
+              name="settingsLede"
+              rows="2"
+              [placeholder]="tenant.copy().settingsLede"
+              aria-label="Settings lede"
+              >{{ overlay().settingsLede ?? "" }}</textarea>
+            <section
+              class="surface-card pad control-mock-card"
+              aria-hidden="true"
+            >
+              <h2>Profile</h2>
+              <p class="page-lede">Reviewer identity lives on Settings.</p>
+            </section>
+            <section
+              class="surface-card pad control-mock-card"
+              aria-hidden="true"
+            >
+              <h2>Appearance</h2>
+              <p class="page-lede">Light and Dark stay a per-device choice.</p>
+            </section>
+          </div>
+
+          <div
+            class="control-canvas"
+            id="control-panel-control"
+            role="tabpanel"
+            aria-labelledby="control-tab-control"
+            [hidden]="tab() !== 'control'"
+          >
+            <h1 class="page-title">{{ tenant.copy().controlNavTitle }}</h1>
+            <p class="page-lede">
+              This page uses the Control nav label as its title. Edit that label
+              in the mock header.
+            </p>
+          </div>
+
           <div class="form-foot">
             <button type="submit" class="primary" [disabled]="busy() !== null">
               {{
@@ -287,9 +454,14 @@ export class ControlPage {
   readonly saved = signal(false);
   readonly loading = signal(true);
   readonly busy = signal<string | null>(null);
+  readonly tab = signal<ControlSurface>("knowledgeBase");
 
   constructor() {
     void this.load();
+  }
+
+  selectTab(surface: ControlSurface): void {
+    this.tab.set(surface);
   }
 
   flag(
