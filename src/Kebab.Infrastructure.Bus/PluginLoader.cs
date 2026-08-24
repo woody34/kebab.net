@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Reflection;
-using System.Runtime.InteropServices;
 
 namespace Kebab.Infrastructure.Bus;
 
@@ -356,42 +355,13 @@ public static class PluginLoader
 
     private static IEnumerable<string> AssemblyCandidates(string directory, string simple)
     {
-        var fileName = simple + ".dll";
-        foreach (var rid in RidFallbacks())
+        var rid = PluginRidProbe.Find(directory, simple);
+        if (rid is not null)
         {
-            var lib = Path.Combine(directory, "runtimes", rid, "lib");
-            if (!Directory.Exists(lib))
-            {
-                continue;
-            }
-
-            foreach (var match in Directory.EnumerateFiles(lib, fileName, SearchOption.AllDirectories))
-            {
-                yield return match;
-            }
+            yield return rid;
         }
 
-        yield return Path.Combine(directory, fileName);
-    }
-
-    private static IEnumerable<string> RidFallbacks()
-    {
-        var rid = RuntimeInformation.RuntimeIdentifier;
-        yield return rid;
-
-        var dash = rid.IndexOf('-', StringComparison.Ordinal);
-        if (dash > 0)
-        {
-            yield return rid[..dash];
-        }
-
-        if (OperatingSystem.IsWindows())
-        {
-            yield return "win";
-            yield break;
-        }
-
-        yield return "unix";
+        yield return Path.Combine(directory, simple + ".dll");
     }
 
     private static bool IsPluginDirectory(string? directory)

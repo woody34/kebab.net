@@ -1,0 +1,21 @@
+<Project>
+  <!--
+    Dual-packaged NuGet assemblies (Microsoft.Data.SqlClient) copy a platform stub
+    to the plugin output root. Replace it with the unix/win implementation so
+    LoadFrom and AssemblyDependencyResolver cannot bind the stub on macOS/Linux.
+  -->
+  <Target Name="PreferRidSpecificAssemblies" AfterTargets="CopyFilesToOutputDirectory">
+    <PropertyGroup>
+      <_PluginRid Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</_PluginRid>
+      <_PluginRid Condition="'$(_PluginRid)' == ''">unix</_PluginRid>
+    </PropertyGroup>
+    <ItemGroup>
+      <_PluginRidDll Include="$(OutputPath)runtimes\$(_PluginRid)\lib\**\*.dll" />
+    </ItemGroup>
+    <Copy
+      SourceFiles="@(_PluginRidDll)"
+      DestinationFolder="$(OutputPath)"
+      SkipUnchangedFiles="false"
+      Condition="'@(_PluginRidDll)' != ''" />
+  </Target>
+</Project>

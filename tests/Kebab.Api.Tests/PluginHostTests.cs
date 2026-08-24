@@ -151,6 +151,18 @@ public sealed class PluginHostTests
         var connectionType = sqlClientAssembly.GetType("Microsoft.Data.SqlClient.SqlConnection", throwOnError: true)!;
         var connection = Activator.CreateInstance(connectionType, "Server=127.0.0.1");
         Assert.NotNull(connection);
+
+        var error = Record.Exception(() =>
+        {
+            var plugin = PluginLoader.LoadData(dll);
+            plugin.Create(new PluginContext(key =>
+                key == "KEBAB_SQLSERVER_CONNECTION"
+                    ? "Server=127.0.0.1,1433;User Id=sa;Password=x;TrustServerCertificate=True;Connect Timeout=1"
+                    : null));
+        });
+        Assert.False(
+            error is PlatformNotSupportedException,
+            "SqlClient must use the unix/win assembly, not the platform stub. " + error);
     }
 
     [Fact]

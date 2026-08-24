@@ -103,6 +103,19 @@
       DestinationFolder="$(_InBoxPluginDest)%(RecursiveDir)"
       SkipUnchangedFiles="true"
       Condition="'@(_InBoxPluginFile)' != ''" />
+    <!-- Overwrite platform stubs with the OS-specific implementation after flatten. -->
+    <PropertyGroup>
+      <_InBoxPluginRid Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</_InBoxPluginRid>
+      <_InBoxPluginRid Condition="'$(_InBoxPluginRid)' == ''">unix</_InBoxPluginRid>
+    </PropertyGroup>
+    <ItemGroup>
+      <_InBoxPluginRidDll Include="$(_InBoxPluginDest)runtimes\$(_InBoxPluginRid)\lib\**\*.dll" />
+    </ItemGroup>
+    <Copy
+      SourceFiles="@(_InBoxPluginRidDll)"
+      DestinationFolder="$(_InBoxPluginDest)"
+      SkipUnchangedFiles="false"
+      Condition="'@(_InBoxPluginRidDll)' != ''" />
   </Target>
 
 </Project>

@@ -4,22 +4,25 @@ using System.Runtime.Loader;
 namespace Kebab.Infrastructure.Bus;
 
 /// <summary>
-/// Loads one plugin and its NuGet graph with <see cref="AssemblyDependencyResolver"/>
-/// so RID-specific assemblies (Microsoft.Data.SqlClient on macOS/Linux) are used
-/// instead of the platform stub that sits next to the plugin DLL.
+/// Loads one plugin and its NuGet graph. Prefers RID-specific assemblies under
+/// <c>runtimes/</c> because the SqlClient stub next to the plugin throws
+/// <see cref="PlatformNotSupportedException"/> on macOS and Linux.
 /// </summary>
 internal sealed class PluginLoadContext : AssemblyLoadContext
 {
     private readonly AssemblyDependencyResolver _resolver;
+    private readonly string _directory;
 
     public PluginLoadContext(string pluginPath)
         : base(name: Path.GetFileNameWithoutExtension(pluginPath), isCollectible: false)
     {
+        _directory = Path.GetDirectoryName(Path.GetFullPath(pluginPath))!;
         _resolver = new AssemblyDependencyResolver(pluginPath);
     }
 
     public string? ResolveAssemblyPath(AssemblyName assemblyName) =>
-        _resolver.ResolveAssemblyToPath(assemblyName);
+        PluginRidProbe.Find(_directory, assemblyName.Name)
+        ?? _resolver.ResolveAssemblyToPath(assemblyName);
 
     protected override Assembly? Load(AssemblyName assemblyName)
     {
@@ -28,7 +31,7 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
             return null;
         }
 
-        var path = _resolver.ResolveAssemblyToPath(assemblyName);
+        var path = ResolveAssemblyPath(assemblyName);
         return path is null ? null : LoadFromAssemblyPath(path);
     }
 
