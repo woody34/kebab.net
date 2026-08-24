@@ -333,12 +333,12 @@ public static class PluginLoader
         }
 
         var deps = Path.ChangeExtension(full, ".deps.json");
-        if (File.Exists(deps))
+        if (File.Exists(deps) && IsPluginDirectory(directory))
         {
             var context = LoadContexts.GetOrAdd(full, static pluginPath => new PluginLoadContext(pluginPath));
-            var already = context.Assemblies.FirstOrDefault(assembly =>
+            var alreadyInContext = context.Assemblies.FirstOrDefault(assembly =>
                 string.Equals(assembly.Location, full, StringComparison.OrdinalIgnoreCase));
-            return already ?? context.LoadFromAssemblyPath(full);
+            return alreadyInContext ?? context.LoadFromAssemblyPath(full);
         }
 
         var name = Path.GetFileNameWithoutExtension(full);
@@ -392,5 +392,16 @@ public static class PluginLoader
         }
 
         yield return "unix";
+    }
+
+    private static bool IsPluginDirectory(string? directory)
+    {
+        if (directory is null)
+        {
+            return false;
+        }
+
+        var parts = directory.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return parts.Any(part => part.Equals("plugins", StringComparison.OrdinalIgnoreCase));
     }
 }
