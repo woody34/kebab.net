@@ -409,9 +409,10 @@ The API is not a catalog of databases. To add Postgres, S3, or anything else:
 2. Export a public parameterless type that implements `IDataPlugin` and/or
    `IObjectPlugin`. `Id` is what operators put in config. `Create` reads
    `PluginContext` for *your* keys — the host never interprets them.
-3. Ship the DLL and its dependencies in `KEBAB_PLUGIN_DIR` (the API copies
-   plugins that ship in this repo next to the host at build time, including
-   each plugin's NuGet lock-file assemblies). Names
+3. Ship the DLL, its `.deps.json`, and `runtimes/` in `KEBAB_PLUGIN_DIR` (the API copies
+   plugins that ship in this repo into a per-plugin folder next to the host at
+   build time, including NuGet lock-file assemblies and RID-specific assets
+   such as Microsoft.Data.SqlClient on macOS/Linux). Names
    `Kebab.Plugin.*.dll` / `Kebab.Infrastructure.*.dll` are scanned
    automatically, including one directory of subfolders; any other DLL in
    the plugin directory is eligible. Projects that ship in this repo live under `plugins/`

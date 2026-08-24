@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Runtime.InteropServices;
 
 namespace Kebab.Infrastructure.Bus;
 
@@ -11,6 +12,7 @@ namespace Kebab.Infrastructure.Bus;
 public static class PluginLoader
 {
     private static readonly ConcurrentDictionary<string, byte> ProbeDirectories = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, PluginLoadContext> LoadContexts = new(StringComparer.OrdinalIgnoreCase);
 
     static PluginLoader()
     {
@@ -24,10 +26,12 @@ public static class PluginLoader
 
             foreach (var directory in ProbeDirectories.Keys)
             {
-                var candidate = Path.Combine(directory, simple + ".dll");
-                if (File.Exists(candidate))
+                foreach (var candidate in AssemblyCandidates(directory, simple))
                 {
-                    return Assembly.LoadFrom(candidate);
+                    if (File.Exists(candidate))
+                    {
+                        return Assembly.LoadFrom(candidate);
+                    }
                 }
             }
 
@@ -283,7 +287,9 @@ public static class PluginLoader
         foreach (var file in Directory.EnumerateFiles(root, "*.dll", option))
         {
             if (file.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
-                || file.Contains($"{Path.AltDirectorySeparatorChar}node_modules{Path.AltDirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                || file.Contains($"{Path.AltDirectorySeparatorChar}node_modules{Path.AltDirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                || file.Contains($"{Path.DirectorySeparatorChar}runtimes{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                || file.Contains($"{Path.AltDirectorySeparatorChar}runtimes{Path.AltDirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -320,6 +326,21 @@ public static class PluginLoader
     private static Assembly LoadAssembly(string path)
     {
         var full = Path.GetFullPath(path);
+        var directory = Path.GetDirectoryName(full);
+        if (directory is not null)
+        {
+            ProbeDirectories.TryAdd(directory, 0);
+        }
+
+        var deps = Path.ChangeExtension(full, ".deps.json");
+        if (File.Exists(deps))
+        {
+            var context = LoadContexts.GetOrAdd(full, static pluginPath => new PluginLoadContext(pluginPath));
+            var already = context.Assemblies.FirstOrDefault(assembly =>
+                string.Equals(assembly.Location, full, StringComparison.OrdinalIgnoreCase));
+            return already ?? context.LoadFromAssemblyPath(full);
+        }
+
         var name = Path.GetFileNameWithoutExtension(full);
         var loaded = AppDomain.CurrentDomain.GetAssemblies()
             .FirstOrDefault(assembly =>
@@ -330,12 +351,46 @@ public static class PluginLoader
             return loaded;
         }
 
-        var directory = Path.GetDirectoryName(full);
-        if (directory is not null)
+        return Assembly.LoadFrom(full);
+    }
+
+    private static IEnumerable<string> AssemblyCandidates(string directory, string simple)
+    {
+        var fileName = simple + ".dll";
+        foreach (var rid in RidFallbacks())
         {
-            ProbeDirectories.TryAdd(directory, 0);
+            var lib = Path.Combine(directory, "runtimes", rid, "lib");
+            if (!Directory.Exists(lib))
+            {
+                continue;
+            }
+
+            foreach (var match in Directory.EnumerateFiles(lib, fileName, SearchOption.AllDirectories))
+            {
+                yield return match;
+            }
         }
 
-        return Assembly.LoadFrom(full);
+        yield return Path.Combine(directory, fileName);
+    }
+
+    private static IEnumerable<string> RidFallbacks()
+    {
+        var rid = RuntimeInformation.RuntimeIdentifier;
+        yield return rid;
+
+        var dash = rid.IndexOf('-', StringComparison.Ordinal);
+        if (dash > 0)
+        {
+            yield return rid[..dash];
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            yield return "win";
+            yield break;
+        }
+
+        yield return "unix";
     }
 }

@@ -72,27 +72,37 @@
   </Target>
 
   <Target Name="CopyInBoxPlugins" AfterTargets="Build">
+    <PropertyGroup>
+      <InBoxPluginDestRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(OutputPath)plugins'))</InBoxPluginDestRoot>
+    </PropertyGroup>
+    <RemoveDir Directories="$(InBoxPluginDestRoot)" Condition="Exists('$(InBoxPluginDestRoot)')" />
+    <MakeDir Directories="$(InBoxPluginDestRoot)" />
     <ItemGroup>
-      <PluginPayload Include="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\*.dll" />
-      <PluginPayload Include="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\*.pdb" />
-      <PluginRuntime Include="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\runtimes\**\*.*" />
-      <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Domain.dll" />
-      <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Contract.dll" />
-      <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Application.dll" />
-      <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Infrastructure.Bus.dll" />
-      <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Infrastructure.Assets.dll" />
-      <PluginPayload Remove="$(MSBuildThisFileDirectory)..\..\plugins\*\bin\$(Configuration)\$(TargetFramework)\Kebab.Infrastructure.Auth.dll" />
+      <InBoxPluginProject Include="$(MSBuildThisFileDirectory)..\..\plugins\*\*.csproj" />
+    </ItemGroup>
+    <MSBuild
+      Projects="$(MSBuildProjectFullPath)"
+      Targets="CopyOneInBoxPlugin"
+      Properties="InBoxPluginProject=%(InBoxPluginProject.Identity);Configuration=$(Configuration);TargetFramework=$(TargetFramework);InBoxPluginDestRoot=$(InBoxPluginDestRoot)" />
+  </Target>
+
+  <Target Name="CopyOneInBoxPlugin">
+    <PropertyGroup>
+      <_InBoxPluginDir>$([System.IO.Path]::GetDirectoryName('$(InBoxPluginProject)'))</_InBoxPluginDir>
+      <_InBoxPluginName>$([System.IO.Path]::GetFileName('$(_InBoxPluginDir)'))</_InBoxPluginName>
+      <_InBoxPluginOut>$(_InBoxPluginDir)\bin\$(Configuration)\$(TargetFramework)</_InBoxPluginOut>
+      <_InBoxPluginDest>$(InBoxPluginDestRoot)\$(_InBoxPluginName)\</_InBoxPluginDest>
+    </PropertyGroup>
+    <ItemGroup>
+      <_InBoxPluginFile
+        Include="$(_InBoxPluginOut)\**\*.*"
+        Exclude="$(_InBoxPluginOut)\Kebab.Domain.dll;$(_InBoxPluginOut)\Kebab.Contract.dll;$(_InBoxPluginOut)\Kebab.Application.dll;$(_InBoxPluginOut)\Kebab.Infrastructure.Bus.dll;$(_InBoxPluginOut)\Kebab.Infrastructure.Assets.dll;$(_InBoxPluginOut)\Kebab.Infrastructure.Auth.dll;$(_InBoxPluginOut)\**\*.xml" />
     </ItemGroup>
     <Copy
-      SourceFiles="@(PluginPayload)"
-      DestinationFolder="$(OutputPath)plugins\"
+      SourceFiles="@(_InBoxPluginFile)"
+      DestinationFolder="$(_InBoxPluginDest)%(RecursiveDir)"
       SkipUnchangedFiles="true"
-      Condition="'@(PluginPayload)' != ''" />
-    <Copy
-      SourceFiles="@(PluginRuntime)"
-      DestinationFolder="$(OutputPath)plugins\runtimes\%(RecursiveDir)"
-      SkipUnchangedFiles="true"
-      Condition="'@(PluginRuntime)' != ''" />
+      Condition="'@(_InBoxPluginFile)' != ''" />
   </Target>
 
 </Project>

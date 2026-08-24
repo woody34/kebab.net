@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Reflection;
 using Kebab.Infrastructure.Bus;
 using Kebab.Infrastructure.Sql;
 using Microsoft.AspNetCore.Hosting;
@@ -125,6 +126,34 @@ public sealed class PluginHostTests
     }
 
     [Fact]
+    public void Sqlserver_host_plugin_resolves_the_rid_specific_sqlclient_not_the_platform_stub()
+    {
+        var dll = HostPluginAssembly("Kebab.Plugin.Sql.dll");
+        Assert.True(
+            File.Exists(Path.ChangeExtension(dll, ".deps.json")),
+            "AssemblyDependencyResolver needs Kebab.Plugin.Sql.deps.json next to the plugin.");
+
+        var unix = Path.Combine(Path.GetDirectoryName(dll)!, "runtimes", "unix", "lib");
+        var win = Path.Combine(Path.GetDirectoryName(dll)!, "runtimes", "win", "lib");
+        Assert.True(
+            Directory.Exists(unix) || Directory.Exists(win),
+            "RID-specific Microsoft.Data.SqlClient must be staged under runtimes/unix or runtimes/win.");
+
+        var resolver = new PluginLoadContext(dll);
+        var sqlClient = resolver.ResolveAssemblyPath(new AssemblyName("Microsoft.Data.SqlClient"));
+        Assert.NotNull(sqlClient);
+        Assert.Contains(
+            $"{Path.DirectorySeparatorChar}runtimes{Path.DirectorySeparatorChar}",
+            sqlClient,
+            StringComparison.OrdinalIgnoreCase);
+
+        var sqlClientAssembly = resolver.LoadFromAssemblyName(new AssemblyName("Microsoft.Data.SqlClient"));
+        var connectionType = sqlClientAssembly.GetType("Microsoft.Data.SqlClient.SqlConnection", throwOnError: true)!;
+        var connection = Activator.CreateInstance(connectionType, "Server=127.0.0.1");
+        Assert.NotNull(connection);
+    }
+
+    [Fact]
     public void Api_assembly_does_not_compile_against_vendor_persistence_plugins()
     {
         var names = typeof(Program).Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToHashSet();
@@ -155,6 +184,34 @@ public sealed class PluginHostTests
     }
 
     private sealed record PluginIdBody(string Id);
+
+    private static string HostPluginAssembly(string assemblyFileName)
+    {
+        var candidates = new List<string>();
+        var hostPlugins = Path.Combine(Path.GetDirectoryName(typeof(Program).Assembly.Location)!, "plugins");
+        if (Directory.Exists(hostPlugins))
+        {
+            candidates.AddRange(Directory.GetFiles(hostPlugins, assemblyFileName, SearchOption.AllDirectories));
+        }
+
+        var apiBin = Path.Combine(KebabRoot(), "src", "Kebab.Api", "bin");
+        if (Directory.Exists(apiBin))
+        {
+            candidates.AddRange(Directory.GetFiles(apiBin, assemblyFileName, SearchOption.AllDirectories));
+        }
+
+        var staged = candidates.FirstOrDefault(path =>
+        {
+            var directory = Path.GetDirectoryName(path)!;
+            return File.Exists(Path.ChangeExtension(path, ".deps.json"))
+                && (Directory.Exists(Path.Combine(directory, "runtimes", "unix"))
+                    || Directory.Exists(Path.Combine(directory, "runtimes", "win")));
+        });
+        Assert.True(
+            staged is not null,
+            $"Expected {assemblyFileName} staged with deps.json and runtimes/ under the host plugins folder.");
+        return staged;
+    }
 
     private static string PluginProjectOutput(string pluginFolder, string assemblyFileName)
     {
