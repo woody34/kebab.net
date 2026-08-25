@@ -226,54 +226,53 @@ public partial class Program
                     $"KEBAB_BUS={bus} is not supported. Use loopback or nats.");
         }
 
-        PluginSpecs.RefuseInProcess(
-            Configured(configuration, "KEBAB_DATA_PLUGIN") ?? Configured(configuration, "KEBAB_REPOSITORY"),
-            "data",
-            loopback);
-        PluginSpecs.RefuseInProcess(
-            Configured(configuration, "KEBAB_OBJECT_PLUGIN") ?? Configured(configuration, "KEBAB_ASSET_STORE"),
-            "object",
-            loopback);
-        PluginSpecs.RefuseInProcess(
-            Configured(configuration, "KEBAB_AUTH_PLUGIN") ?? Configured(configuration, "KEBAB_AUTH"),
-            "auth",
-            loopback);
+        LeftoverPlugins.Refuse(
+            Configured(configuration, "KEBAB_DATA_PLUGIN"), "KEBAB_DATA_PLUGIN");
+        LeftoverPlugins.Refuse(
+            Configured(configuration, "KEBAB_REPOSITORY"), "KEBAB_REPOSITORY");
+        LeftoverPlugins.Refuse(
+            Configured(configuration, "KEBAB_OBJECT_PLUGIN"), "KEBAB_OBJECT_PLUGIN");
+        LeftoverPlugins.Refuse(
+            Configured(configuration, "KEBAB_ASSET_STORE"), "KEBAB_ASSET_STORE");
+        LeftoverPlugins.Refuse(
+            Configured(configuration, "KEBAB_AUTH_PLUGIN"), "KEBAB_AUTH_PLUGIN");
+        LeftoverPlugins.Refuse(
+            Configured(configuration, "KEBAB_AUTH"), "KEBAB_AUTH");
+        LeftoverPlugins.Refuse(
+            Configured(configuration, "KEBAB_PLUGIN_DIR"), "KEBAB_PLUGIN_DIR");
 
-        var authSpec = Configured(configuration, "KEBAB_AUTH_PLUGIN")
-            ?? Configured(configuration, "KEBAB_AUTH");
-        if (loopback && PluginSpecs.IsMemory(authSpec ?? "memory")
+        if (loopback
             && Configured(configuration, "KEBAB_DEV_TOKENS") is null
             && !isDevelopment)
         {
             throw new InvalidOperationException(
-                "Loopback auth is selected but KEBAB_DEV_TOKENS is not set. "
+                "KEBAB_BUS=loopback requires KEBAB_DEV_TOKENS outside Development. "
                 + "The built-in dev tokens are only available in the Development environment.");
         }
 
         if (loopback)
         {
             services.AddSingleton(_ => MemoryStores.Create());
-            services.AddSingleton<DataPlugin>();
-            services.AddHostedService(provider => provider.GetRequiredService<DataPlugin>());
+            services.AddSingleton<DataConsumer>();
+            services.AddHostedService(provider => provider.GetRequiredService<DataConsumer>());
             services.AddSingleton<MemoryObjectStore>();
             services.AddSingleton(provider =>
-                new ObjectStorePlugin(
+                new ObjectStoreConsumer(
                     provider.GetRequiredService<IMessageBus>(),
                     provider.GetRequiredService<MemoryObjectStore>()));
-            services.AddHostedService(provider => provider.GetRequiredService<ObjectStorePlugin>());
+            services.AddHostedService(provider => provider.GetRequiredService<ObjectStoreConsumer>());
             services.AddSingleton(_ => new MemoryAuthVerifier(
                 Configured(configuration, "KEBAB_DEV_TOKENS") ?? MemoryAuthAccounts.TokenMap));
             services.AddSingleton(provider =>
-                new AuthStorePlugin(
+                new AuthStoreConsumer(
                     provider.GetRequiredService<IMessageBus>(),
                     provider.GetRequiredService<MemoryAuthVerifier>()));
-            services.AddHostedService(provider => provider.GetRequiredService<AuthStorePlugin>());
+            services.AddHostedService(provider => provider.GetRequiredService<AuthStoreConsumer>());
         }
 
         services.AddSingleton(provider =>
-            new SidecarAuthPlugin(provider.GetRequiredService<IMessageBus>(), DemoLogins(configuration, isDevelopment)));
-        services.AddSingleton<IAuthPlugin>(provider => provider.GetRequiredService<SidecarAuthPlugin>());
-        services.AddSingleton<IAuthVerifier>(provider => provider.GetRequiredService<SidecarAuthPlugin>());
+            new BusAuthClient(provider.GetRequiredService<IMessageBus>(), DemoLogins(configuration, isDevelopment)));
+        services.AddSingleton<IAuthVerifier>(provider => provider.GetRequiredService<BusAuthClient>());
 
         services.AddSingleton<IArticleRepository, BusArticleRepository>();
         services.AddSingleton<IReviewRepository, BusReviewRepository>();
@@ -299,18 +298,16 @@ public partial class Program
     {
         var bus = Configured(configuration, "KEBAB_BUS") ?? "loopback";
         var loopback = bus.Equals("loopback", StringComparison.OrdinalIgnoreCase);
-        PluginSpecs.RefuseInProcess(
-            Configured(configuration, "KEBAB_AUTH_PLUGIN") ?? Configured(configuration, "KEBAB_AUTH"),
-            "auth",
-            loopback);
-        var authSpec = Configured(configuration, "KEBAB_AUTH_PLUGIN")
-            ?? Configured(configuration, "KEBAB_AUTH");
-        if (loopback && PluginSpecs.IsMemory(authSpec ?? "memory")
+        LeftoverPlugins.Refuse(
+            Configured(configuration, "KEBAB_AUTH_PLUGIN"), "KEBAB_AUTH_PLUGIN");
+        LeftoverPlugins.Refuse(
+            Configured(configuration, "KEBAB_AUTH"), "KEBAB_AUTH");
+        if (loopback
             && Configured(configuration, "KEBAB_DEV_TOKENS") is null
             && !isDevelopment)
         {
             throw new InvalidOperationException(
-                "Loopback auth is selected but KEBAB_DEV_TOKENS is not set. "
+                "KEBAB_BUS=loopback requires KEBAB_DEV_TOKENS outside Development. "
                 + "The built-in dev tokens are only available in the Development environment.");
         }
 

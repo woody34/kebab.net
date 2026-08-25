@@ -31,8 +31,8 @@
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Assets\Kebab.Infrastructure.Assets.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Auth\Kebab.Infrastructure.Auth.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
-    <ProjectReference Include="..\..\plugins\memory\Kebab.Plugin.Memory.csproj" />
-    <ProjectReference Include="..\..\plugins\memory-auth\Kebab.Plugin.MemoryAuth.csproj" />
+    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Memory\Kebab.Infrastructure.Memory.csproj" />
+    <ProjectReference Include="..\..\src\Kebab.Infrastructure.MemoryAuth\Kebab.Infrastructure.MemoryAuth.csproj" />
   </ItemGroup>
 
 </Project>

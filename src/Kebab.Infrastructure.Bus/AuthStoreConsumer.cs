@@ -7,11 +7,11 @@ namespace Kebab.Infrastructure.Bus;
 /// Auth consumer: replies on <c>kebab.auth.*</c>. Bound on loopback for
 /// hermetic tests; compose runs the Better Auth sidecar instead.
 /// </summary>
-public sealed class AuthStorePlugin : IHostedService, IDisposable
+public sealed class AuthStoreConsumer : IHostedService, IDisposable
 {
     private readonly List<IDisposable> _bindings = [];
 
-    public AuthStorePlugin(IMessageBus bus, IAuthVerifier verifier)
+    public AuthStoreConsumer(IMessageBus bus, IAuthVerifier verifier)
     {
         lock (_bindings)
         {

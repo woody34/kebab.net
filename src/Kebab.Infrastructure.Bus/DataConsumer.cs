@@ -9,11 +9,11 @@ namespace Kebab.Infrastructure.Bus;
 /// answer those subjects. Loopback tests bind it in-process so HTTP suites
 /// stay hermetic. Handlers exist before the first request.
 /// </summary>
-public sealed class DataPlugin : IHostedService, IDisposable
+public sealed class DataConsumer : IHostedService, IDisposable
 {
     private readonly List<IDisposable> _bindings = [];
 
-    public DataPlugin(IMessageBus bus, DataStores stores)
+    public DataConsumer(IMessageBus bus, DataStores stores)
     {
         Bind(bus, BusSubjects.ArticlesFindBySlug, async (SlugQuery query, CancellationToken _) =>
             Map(await stores.Articles.FindBySlug(query.Slug), article => article is null ? null : ArticleWire.From(article)));

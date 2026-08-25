@@ -30,7 +30,7 @@
     <ProjectReference Include="..\..\src\Kebab.Application\Kebab.Application.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Domain\Kebab.Domain.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Contract\Kebab.Contract.csproj" />
-    <ProjectReference Include="..\..\plugins\memory\Kebab.Plugin.Memory.csproj" />
+    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Memory\Kebab.Infrastructure.Memory.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Assets\Kebab.Infrastructure.Assets.csproj" />
   </ItemGroup>
 

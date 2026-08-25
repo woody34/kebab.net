@@ -73,10 +73,10 @@ public sealed class LoopbackMessageBusTests
 public sealed class BusConformanceTests
 {
     [Fact]
-    public async Task Memory_plugin_through_bus_clients_matches_direct_memory_semantics()
+    public async Task Memory_consumer_through_bus_clients_matches_direct_memory_semantics()
     {
-        var (bus, plugin) = BusHarness.StartMemory();
-        using (plugin)
+        var (bus, consumer) = BusHarness.StartMemory();
+        using (consumer)
         {
             await RepositoryConformanceTests.ProveArticles(new BusArticleRepository(bus));
             await RepositoryConformanceTests.ProveReviews(new BusReviewRepository(bus));
@@ -96,7 +96,7 @@ public sealed class BusConformanceTests
     public async Task Asset_bytes_round_trip_through_the_object_bus()
     {
         var bus = new LoopbackMessageBus();
-        using var consumer = new ObjectStorePlugin(bus, new MemoryObjectStore());
+        using var consumer = new ObjectStoreConsumer(bus, new MemoryObjectStore());
         var store = new BusAssetStore(new BusObjectStore(bus), "/assets");
         var stored = await store.Put("slug/rev-1/01-list.png", [1, 2, 3]);
         Assert.True(stored.IsOk, stored.Error?.Message);
@@ -150,7 +150,7 @@ public sealed class BusConformanceTests
         Assert.IsType<BusArticleRepository>(factory.Services.GetRequiredService<IArticleRepository>());
         Assert.IsType<BusAssetStore>(factory.Services.GetRequiredService<IAssetStore>());
         Assert.IsType<BusObjectStore>(factory.Services.GetRequiredService<IObjectStore>());
-        Assert.IsType<SidecarAuthPlugin>(factory.Services.GetRequiredService<IAuthVerifier>());
+        Assert.IsType<BusAuthClient>(factory.Services.GetRequiredService<IAuthVerifier>());
         Assert.IsType<BusEventPublisher>(factory.Services.GetRequiredService<IEventPublisher>());
         Assert.IsType<LoopbackMessageBus>(factory.Services.GetRequiredService<IMessageBus>());
     }

@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using Kebab.Domain;
 using Kebab.Infrastructure.Bus;
 using Microsoft.Extensions.Configuration;
@@ -7,7 +6,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Kebab.Api.Tests;
 
-public sealed class PluginHostTests
+public sealed class BusHostTests
 {
     [Fact]
     public void Loopback_binds_in_memory_consumers_and_bus_clients()
@@ -27,13 +26,12 @@ public sealed class PluginHostTests
         Assert.IsType<BusArticleRepository>(provider.GetRequiredService<IArticleRepository>());
         Assert.IsType<BusObjectStore>(provider.GetRequiredService<IObjectStore>());
         Assert.IsType<BusAssetStore>(provider.GetRequiredService<IAssetStore>());
-        Assert.IsType<SidecarAuthPlugin>(provider.GetRequiredService<IAuthVerifier>());
-        Assert.Equal("sidecar", provider.GetRequiredService<IAuthPlugin>().Id);
+        Assert.IsType<BusAuthClient>(provider.GetRequiredService<IAuthVerifier>());
 
         var hosted = provider.GetServices<IHostedService>().ToList();
-        Assert.Contains(hosted, service => service is DataPlugin);
-        Assert.Contains(hosted, service => service is ObjectStorePlugin);
-        Assert.Contains(hosted, service => service is AuthStorePlugin);
+        Assert.Contains(hosted, service => service is DataConsumer);
+        Assert.Contains(hosted, service => service is ObjectStoreConsumer);
+        Assert.Contains(hosted, service => service is AuthStoreConsumer);
     }
 
     [Fact]
@@ -52,10 +50,10 @@ public sealed class PluginHostTests
 
         var hosted = provider.GetServices<IHostedService>().ToList();
         Assert.Contains(hosted, service => service is NatsMessageBus);
-        Assert.DoesNotContain(hosted, service => service is DataPlugin);
-        Assert.DoesNotContain(hosted, service => service is ObjectStorePlugin);
-        Assert.DoesNotContain(hosted, service => service is AuthStorePlugin);
-        Assert.IsType<SidecarAuthPlugin>(provider.GetRequiredService<IAuthVerifier>());
+        Assert.DoesNotContain(hosted, service => service is DataConsumer);
+        Assert.DoesNotContain(hosted, service => service is ObjectStoreConsumer);
+        Assert.DoesNotContain(hosted, service => service is AuthStoreConsumer);
+        Assert.IsType<BusAuthClient>(provider.GetRequiredService<IAuthVerifier>());
         Assert.IsType<BusObjectStore>(provider.GetRequiredService<IObjectStore>());
     }
 
@@ -72,7 +70,24 @@ public sealed class PluginHostTests
             .Build();
         var error = Assert.Throws<InvalidOperationException>(
             () => Program.RegisterStores(services, configuration, isDevelopment: true));
-        Assert.Contains("In-process data plugins were removed", error.Message, StringComparison.Ordinal);
+        Assert.Contains("In-process plugins were removed", error.Message, StringComparison.Ordinal);
+        Assert.Contains("KEBAB_DATA_PLUGIN=mongodb", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_leftover_memory_plugin_id_fails_closed_on_loopback()
+    {
+        var services = new ServiceCollection();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["KEBAB_BUS"] = "loopback",
+                ["KEBAB_REPOSITORY"] = "memory",
+            })
+            .Build();
+        var error = Assert.Throws<InvalidOperationException>(
+            () => Program.RegisterStores(services, configuration, isDevelopment: true));
+        Assert.Contains("KEBAB_REPOSITORY=memory", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -83,7 +98,8 @@ public sealed class PluginHostTests
             .Build();
         var error = Assert.Throws<InvalidOperationException>(
             () => Program.ValidateAuth(configuration, isDevelopment: true));
-        Assert.Contains("In-process auth plugins were removed", error.Message, StringComparison.Ordinal);
+        Assert.Contains("In-process plugins were removed", error.Message, StringComparison.Ordinal);
+        Assert.Contains("KEBAB_AUTH=jwt", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -109,9 +125,11 @@ public sealed class PluginHostTests
     }
 
     [Fact]
-    public void Api_assembly_does_not_compile_against_vendor_persistence_plugins()
+    public void Api_assembly_does_not_compile_against_plugin_projects()
     {
         var names = typeof(Program).Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToHashSet();
+        Assert.DoesNotContain("Kebab.Plugin.Memory", names);
+        Assert.DoesNotContain("Kebab.Plugin.MemoryAuth", names);
         Assert.DoesNotContain("Kebab.Plugin.Mongo", names);
         Assert.DoesNotContain("Kebab.Plugin.Sql", names);
         Assert.DoesNotContain("Kebab.Plugin.AzureBlobs", names);
@@ -123,27 +141,32 @@ public sealed class PluginHostTests
     }
 
     [Fact]
-    public void Vendor_in_process_plugin_projects_and_the_dll_loader_are_gone()
+    public void In_process_plugin_projects_and_the_dll_loader_are_gone()
     {
         var root = KebabRoot();
         string[] gone =
         [
-            "mongodb/Kebab.Plugin.Mongo.csproj",
-            "sqlserver/Kebab.Plugin.Sql.csproj",
-            "azure/Kebab.Plugin.AzureBlobs.csproj",
-            "gcs/Kebab.Plugin.Gcs.csproj",
-            "filesystem/Kebab.Plugin.FileSystem.csproj",
-            "jwt-auth/Kebab.Plugin.JwtAuth.csproj",
-            "better-auth/Kebab.Plugin.BetterAuth.csproj",
-            "entra-auth/Kebab.Plugin.EntraAuth.csproj",
+            "plugins/memory/Kebab.Plugin.Memory.csproj",
+            "plugins/memory-auth/Kebab.Plugin.MemoryAuth.csproj",
+            "plugins/mongodb/Kebab.Plugin.Mongo.csproj",
+            "plugins/sqlserver/Kebab.Plugin.Sql.csproj",
+            "plugins/azure/Kebab.Plugin.AzureBlobs.csproj",
+            "plugins/gcs/Kebab.Plugin.Gcs.csproj",
+            "plugins/filesystem/Kebab.Plugin.FileSystem.csproj",
+            "plugins/jwt-auth/Kebab.Plugin.JwtAuth.csproj",
+            "plugins/better-auth/Kebab.Plugin.BetterAuth.csproj",
+            "plugins/entra-auth/Kebab.Plugin.EntraAuth.csproj",
         ];
         foreach (var relative in gone)
         {
-            Assert.False(File.Exists(Path.Combine(root, "plugins", relative)), relative);
+            Assert.False(File.Exists(Path.Combine(root, relative)), relative);
         }
 
         Assert.False(File.Exists(Path.Combine(root, "src", "Kebab.Infrastructure.Bus", "PluginLoader.cs")));
         Assert.False(File.Exists(Path.Combine(root, "src", "Kebab.Infrastructure.Bus", "PluginLoadContext.cs")));
+        Assert.False(File.Exists(Path.Combine(root, "src", "Kebab.Infrastructure.Bus", "PluginContracts.cs")));
+        Assert.True(File.Exists(Path.Combine(root, "src", "Kebab.Infrastructure.Memory", "Kebab.Infrastructure.Memory.csproj")));
+        Assert.True(File.Exists(Path.Combine(root, "src", "Kebab.Infrastructure.MemoryAuth", "Kebab.Infrastructure.MemoryAuth.csproj")));
     }
 
     private static string MemoryAuthMap() =>

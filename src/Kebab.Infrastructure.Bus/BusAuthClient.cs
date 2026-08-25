@@ -7,12 +7,10 @@ namespace Kebab.Infrastructure.Bus;
 /// shortcuts stay on the host because <see cref="ICredentialLogin.DemoLogins"/>
 /// is synchronous. The host still issues <c>kebab.sid</c>.
 /// </summary>
-public sealed class SidecarAuthPlugin(IMessageBus bus, IReadOnlyList<DemoLogin> demos)
-    : IAuthPlugin, IAuthVerifier, ICredentialLogin
+public sealed class BusAuthClient(IMessageBus bus, IReadOnlyList<DemoLogin> demos)
+    : IAuthVerifier, ICredentialLogin
 {
     private readonly BusClient _client = new(bus);
-
-    public string Id => "sidecar";
 
     public Task<Result<Session, AuthError>> Verify(string bearer)
     {

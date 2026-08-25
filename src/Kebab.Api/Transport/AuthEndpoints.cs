@@ -1,6 +1,5 @@
 using Kebab.Domain;
 using Kebab.Infrastructure.Auth;
-using Kebab.Infrastructure.Bus;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Kebab.Api;
@@ -8,7 +7,6 @@ namespace Kebab.Api;
 [ApiController]
 public sealed class AuthEndpoints(
     IAuthVerifier auth,
-    IAuthPlugin plugin,
     SessionTickets tickets,
     IHostEnvironment environment,
     ILogger<AuthEndpoints> logger) : ControllerBase
@@ -48,7 +46,7 @@ public sealed class AuthEndpoints(
     }
 
     [HttpGet("/api/auth/plugin")]
-    public IActionResult LoadedPlugin() => Ok(new AuthPluginDto(plugin.Id));
+    public IActionResult AuthSidecar() => Ok(new AuthPluginDto("sidecar"));
 
     [HttpGet("/api/auth/demo")]
     public IActionResult Demo()

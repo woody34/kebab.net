@@ -34,9 +34,8 @@ internal static class Responses
         };
 
     /// <summary>
-    /// Log the backend detail. Development echoes it so compose/plugin misses
-    /// (Azurite down, SqlClient stub, …) are visible to ingest/polish; other
-    /// environments keep the generic body.
+    /// Log the backend detail. Development echoes it so compose/sidecar misses
+    /// are visible to ingest/polish; other environments keep the generic body.
     /// </summary>
     public static IActionResult StorageFailure(this ControllerBase controller, ILogger logger, string detail)
     {

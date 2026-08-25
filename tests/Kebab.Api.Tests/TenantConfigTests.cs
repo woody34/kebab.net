@@ -76,34 +76,29 @@ public sealed class TenantConfigTests
     public void Jwt_auth_plugin_id_fails_at_startup()
     {
         var configuration = Config(new() { ["KEBAB_AUTH"] = "jwt" });
-        Assert.Throws<InvalidOperationException>(() => Program.ValidateAuth(configuration, isDevelopment: true));
+        var error = Assert.Throws<InvalidOperationException>(
+            () => Program.ValidateAuth(configuration, isDevelopment: true));
+        Assert.Contains("In-process plugins were removed", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void A_malformed_static_token_map_fails_at_startup()
+    public void A_malformed_token_map_fails_at_startup()
     {
-        var configuration = Config(new()
-        {
-            ["KEBAB_AUTH"] = "static",
-            ["KEBAB_DEV_TOKENS"] = "{not-json",
-        });
-
+        var configuration = Config(new() { ["KEBAB_DEV_TOKENS"] = "{not-json" });
         Assert.ThrowsAny<Exception>(() => Program.ValidateAuth(configuration, isDevelopment: true));
     }
 
     [Fact]
-    public void Static_auth_without_tokens_is_allowed_in_development()
+    public void Loopback_auth_without_tokens_is_allowed_in_development()
     {
-        var configuration = Config(new() { ["KEBAB_AUTH"] = "static" });
-        Program.ValidateAuth(configuration, isDevelopment: true);
+        Program.ValidateAuth(Config(new()), isDevelopment: true);
     }
 
     [Fact]
-    public void Static_auth_without_tokens_fails_at_startup_outside_development()
+    public void Loopback_auth_without_tokens_fails_at_startup_outside_development()
     {
-        var configuration = Config(new() { ["KEBAB_AUTH"] = "static" });
         var refusal = Assert.Throws<InvalidOperationException>(
-            () => Program.ValidateAuth(configuration, isDevelopment: false));
+            () => Program.ValidateAuth(Config(new()), isDevelopment: false));
         Assert.Contains("KEBAB_DEV_TOKENS", refusal.Message, StringComparison.Ordinal);
     }
 

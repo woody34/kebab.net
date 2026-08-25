@@ -11,19 +11,19 @@ public sealed class SidecarBusTests
     {
         var bus = new LoopbackMessageBus();
         var accounts = new MemoryAuthVerifier(MemoryAuthAccounts.TokenMap);
-        using var consumer = new AuthStorePlugin(bus, accounts);
-        var plugin = new SidecarAuthPlugin(bus, accounts.DemoLogins());
+        using var consumer = new AuthStoreConsumer(bus, accounts);
+        var client = new BusAuthClient(bus, accounts.DemoLogins());
 
-        var signedIn = await plugin.SignIn("rhea@kebab.local", "reader");
+        var signedIn = await client.SignIn("rhea@kebab.local", "reader");
         Assert.True(signedIn.IsOk, signedIn.Error?.Message);
         Assert.Equal("u1", signedIn.Value!.Uid);
         Assert.Equal([Role.Reader], signedIn.Value.Roles);
 
-        var verified = await plugin.Verify("dev-admin");
+        var verified = await client.Verify("dev-admin");
         Assert.True(verified.IsOk, verified.Error?.Message);
         Assert.Equal("u3", verified.Value!.Uid);
 
-        var refused = await plugin.SignIn("rhea@kebab.local", "nope");
+        var refused = await client.SignIn("rhea@kebab.local", "nope");
         Assert.False(refused.IsOk);
         Assert.IsType<AuthError.InvalidToken>(refused.Error);
     }

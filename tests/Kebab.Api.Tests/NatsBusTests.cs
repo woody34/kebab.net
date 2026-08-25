@@ -86,12 +86,12 @@ public sealed class NatsMessageBusTests(NatsFixture nats)
     }
 
     [DockerFact]
-    public async Task Memory_plugin_through_nats_matches_direct_memory_semantics()
+    public async Task Memory_consumer_through_nats_matches_direct_memory_semantics()
     {
         Skip.If(!nats.Ready, nats.Failure);
         await using var bus = new NatsMessageBus(nats.Url);
         await bus.StartAsync(CancellationToken.None);
-        using var plugin = BusHarness.Bind(bus, BusHarness.MemoryStores());
+        using var consumer = BusHarness.Bind(bus, BusHarness.MemoryStores());
         await RepositoryConformanceTests.ProveArticles(new BusArticleRepository(bus));
     }
 }

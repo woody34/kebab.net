@@ -71,12 +71,13 @@ src/
   Kebab.Infrastructure.Bus          host adapters: Bus (loopback request-reply +
                                     NATS; the API produces, sidecars consume),
                                     Assets, Auth cookies
+  Kebab.Infrastructure.Memory       in-memory stores for loopback consumers
+  Kebab.Infrastructure.MemoryAuth   in-memory verifier for loopback auth
   Kebab.Api               composition root, the two controllers (machine and
                           human surfaces), tenant identity — no persistence
-                          project references
-plugins/                  sidecars the API never loads: mongodb-ts, gcs-ts,
-                          better-auth/server (NATS consumers); memory and
-                          memory-auth libraries for loopback only
+                          vendor
+plugins/                  out-of-process sidecars the API never loads:
+                          mongodb-ts, gcs-ts, better-auth/server
 web/                      Angular reader, review, and account surfaces
 e2e/                      Playwright living-docs captures (Clio-style producer)
 tests/                    domain, contract, application, and HTTP suites
@@ -93,7 +94,8 @@ binds **bus clients**. The API only **produces** on `kebab.data.*`,
 `KEBAB_BUS` defaults to `loopback` so tests and `kebab:dev-api` stay one
 process with in-memory consumers and no broker. Compose selects `nats`
 (`KEBAB_NATS_URL=nats://127.0.0.1:4222`); mongodb-ts, gcs-ts, and Better Auth
-reply on the broker. In-process vendor plugins (DLL load by id) were removed.
+reply on the broker. In-process plugins (DLL load by id, `KEBAB_*_PLUGIN`)
+were removed. A leftover plugin id fails at startup.
 
 ## Tasks
 
@@ -222,7 +224,7 @@ never placed on `/config.json`. `GET /api/auth/demo` lists those accounts **in
 Development only**.
 
 In-process auth plugins (`jwt`, `entra`, HTTP Better Auth client) were removed.
-A leftover `KEBAB_AUTH_PLUGIN` vendor id fails at startup.
+Unset `KEBAB_AUTH_PLUGIN` / `KEBAB_AUTH`; a leftover id fails at startup.
 
 ## Docker Compose
 
@@ -459,5 +461,6 @@ Deliberate, not accidental:
   pagination, so neither does the port.
 - Events are published on the bus (`kebab.events.*`); compose's `nats-log`
   sidecar prints them. JetStream persistence is not wired yet.
-- In-process vendor plugins (SQL Server, Azure Blob, GCS .NET, JWT, Entra)
-  were removed. The compose Mongo sidecars are the out-of-process path.
+- In-process plugins (SQL Server, Azure Blob, GCS .NET, JWT, Entra, and the
+  in-memory plugin ids) were removed. Choose `KEBAB_BUS=loopback` or `nats`.
+  The compose Mongo sidecars are the out-of-process path.

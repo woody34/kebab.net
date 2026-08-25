@@ -59,11 +59,11 @@ public sealed class KebabWebFactory : WebApplicationFactory<Program>
         {
             ["KEBAB_INGEST_TOKEN"] = ingestToken,
             ["KEBAB_PUBLISH_TOKEN"] = publishToken,
-            ["KEBAB_AUTH"] = "static",
+            ["KEBAB_AUTH"] = "",
             ["KEBAB_AUTH_PLUGIN"] = "",
             ["KEBAB_DEV_TOKENS"] = MemoryAuthAccounts.TokenMap,
             ["KEBAB_SESSION_SECRET"] = "kebab-test-session-secret-change-me!!",
-            ["KEBAB_REPOSITORY"] = "memory",
+            ["KEBAB_REPOSITORY"] = "",
             ["KEBAB_DATA_PLUGIN"] = "",
             ["KEBAB_OBJECT_PLUGIN"] = "",
             ["KEBAB_PLUGIN_DIR"] = "",

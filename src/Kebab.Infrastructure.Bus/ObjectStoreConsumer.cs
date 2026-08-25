@@ -7,11 +7,11 @@ namespace Kebab.Infrastructure.Bus;
 /// Object-store consumer: replies on <c>kebab.objects.*</c>. Bound on loopback
 /// for hermetic tests; compose runs the GCS sidecar instead.
 /// </summary>
-public sealed class ObjectStorePlugin : IHostedService, IDisposable
+public sealed class ObjectStoreConsumer : IHostedService, IDisposable
 {
     private readonly List<IDisposable> _bindings = [];
 
-    public ObjectStorePlugin(IMessageBus bus, IObjectStore store)
+    public ObjectStoreConsumer(IMessageBus bus, IObjectStore store)
     {
         lock (_bindings)
         {
