@@ -89,6 +89,11 @@ public sealed class KebabWebFactory : WebApplicationFactory<Program>
             ["KEBAB_ASSET_STORE"] = "",
             ["KEBAB_AZURE_BLOB_CONNECTION"] = "",
             ["KEBAB_AZURE_BLOB_CONTAINER"] = "",
+            ["KEBAB_GCS_ENDPOINT"] = "",
+            ["KEBAB_GCS_PROJECT"] = "",
+            ["KEBAB_GCS_BUCKET"] = "",
+            ["KEBAB_BETTER_AUTH_URL"] = "",
+            ["KEBAB_BETTER_AUTH_DEMO"] = "",
             ["KEBAB_NOTIFICATION_CATALOG"] = "",
             ["KEBAB_STANDARDS_REGISTRY"] = "",
         };

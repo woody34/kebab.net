@@ -1,0 +1,87 @@
+# Alternate local stack: MongoDB (kebab data), fake-gcs-server (blobs/logo),
+# NATS, and Better Auth.
+# The kebab API/UI still run on the host (moon run kebab:dev). Point them at
+# this compose file with the docker env in .env.compose.mongodb.
+# Default stack (SQL Server, Azurite, Entra): docker-compose.yml
+# Watch bus traffic: docker compose -f docker-compose.mongodb.yml logs -f nats-log
+# Do not run both compose files at once — they share NATS :4222.
+name: kebab-mongodb
+
+services:
+  mongodb:
+    image: mongo:7.0
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  gcs:
+    image: fsouza/fake-gcs-server:1.52.1
+    command:
+      [
+        "-scheme",
+        "http",
+        "-port",
+        "4443",
+        "-backend",
+        "memory",
+        "-external-url",
+        "http://127.0.0.1:4443",
+      ]
+    ports:
+      - "4443:4443"
+
+  nats:
+    image: nats:2.11-alpine
+    command: ["--http_port", "8222", "--name", "kebab"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+
+  # Prints every kebab.> publish (data requests and domain events) as JSON.
+  # Watch with: docker compose -f docker-compose.mongodb.yml logs -f nats-log
+  nats-log:
+    image: natsio/nats-box:0.19.7
+    depends_on:
+      - nats
+    restart: unless-stopped
+    tty: true
+    command:
+      [
+        "nats",
+        "--server",
+        "nats://nats:4222",
+        "sub",
+        "--timestamp",
+        "kebab.>",
+      ]
+
+  better-auth:
+    build:
+      context: ./plugins/better-auth/server
+    ports:
+      - "3301:3301"
+    environment:
+      PORT: "3301"
+      BETTER_AUTH_SECRET: kebab-better-auth-dev-secret-change-me!!
+      BETTER_AUTH_URL: http://127.0.0.1:3301
+      BETTER_AUTH_TRUSTED_ORIGINS: http://127.0.0.1:4200,http://localhost:4200,http://127.0.0.1:3000,http://localhost:3000
+      BETTER_AUTH_SEED: |
+        [
+          {"email":"rhea@kebab.local","password":"reader","name":"Rhea","role":"Reader"},
+          {"email":"rae@kebab.local","password":"reviewer","name":"Rae","role":"Reviewer"},
+          {"email":"ada@kebab.local","password":"admin","name":"Ada","role":"Admin"},
+          {"email":"root@kebab.local","password":"root","name":"Root","role":"Root"}
+        ]
+    volumes:
+      - better-auth-data:/data
+
+volumes:
+  mongo-data:
+  better-auth-data:

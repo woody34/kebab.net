@@ -74,7 +74,7 @@ src/
                           project references
 plugins/                  one project per persistence plugin, loaded by id
                           from KEBAB_PLUGIN_DIR: memory, mongodb, sqlserver,
-                          azure, filesystem (.NET); mongodb-ts, gcs-ts
+                          azure, gcs, filesystem (.NET); mongodb-ts, gcs-ts
                           (TypeScript envelope bodies until NATS)
 web/                      Angular reader, review, and account surfaces
 e2e/                      Playwright living-docs captures (Clio-style producer)
@@ -245,8 +245,9 @@ cookie and `Authorization` are present, the header wins.
   configured it is exhaustive: claim values it does not name grant nothing.
   The login form treats the password field as the JWT.
 - `better-auth` — the API verifies email/password against a Better Auth
-  process (the Docker image in `plugins/better-auth/server`). The host still
-  issues `kebab.sid`. Point `KEBAB_BETTER_AUTH_URL` at that process.
+  process (the Docker image in `plugins/better-auth/server`, started by
+  `docker-compose.mongodb.yml`). The host still issues `kebab.sid`. Point
+  `KEBAB_BETTER_AUTH_URL` at that process.
 - `entra` — the API verifies Microsoft Entra v2.0 JWTs against the tenant
   JWKS (`oid`/`sub`, `name`, `preferred_username`/`upn`/`email`, `roles`)
   and signs in through the resource-owner password grant. Point
@@ -256,29 +257,31 @@ cookie and `Authorization` are present, the header wins.
   emulator accounts whose tokens omit app roles. The host still issues
   `kebab.sid`.
 
-## Docker Compose (SQL Server, Azurite, NATS, Better Auth, Entra emulator)
+## Docker Compose
+
+There are two stacks. Do not run them at the same time — both bind NATS on
+:4222. The kebab API and Angular app still run on the host; compose does
+not start `kebab:dev-api`. Rebuild the API after copying an env file so
+plugin NuGet assemblies land in the host `plugins/` folder. The login page
+shows the loaded plugin id.
+
+### SQL Server, Azurite, NATS, Entra emulator
 
 ```bash
 docker compose up -d
-cp .env.compose .env   # docker env for the host API (includes KEBAB_BUS=nats)
+cp .env.compose .env
 moon run kebab:dev
 ```
 
 That starts SQL Server (kebab data), Azurite (blobs, including the control-
-panel logo and ingest zip media), NATS on :4222, Better Auth, and a Microsoft
-Entra emulator (HTTP on :8443, seeded with the kebab demo users). The kebab
-API and Angular app still run on the host — compose does not start
-`kebab:dev-api`. Rebuild the API after copying `.env.compose` so plugin NuGet
-assemblies land in the host `plugins/` folder. Living-docs polish
-(`npm --prefix e2e run polish`) posts those zips at the host API; Azurite
-must be listening (`docker compose up -d --force-recreate azurite`) or ingest
-returns 500. Compose pins Azurite 3.35.0 with `--skipApiVersionCheck` so the
-Azure blob SDK's `x-ms-version` is accepted. `.env.compose` (the docker env)
-selects `sqlserver`, `azure`, `nats`, and the `entra` auth plugin by default
-(the emulator in this compose file). The login page shows the loaded plugin
-id. Switch `KEBAB_AUTH_PLUGIN=better-auth` to use Better Auth instead. If you
-already copied `.env.compose` into `.env`, recopy so `KEBAB_BUS=nats` and
-`KEBAB_NATS_URL` are set (or add them by hand).
+panel logo and ingest zip media), NATS on :4222, and a Microsoft Entra
+emulator (HTTP on :8443, seeded with the kebab demo users). Living-docs
+polish (`npm --prefix e2e run polish`) posts those zips at the host API;
+Azurite must be listening (`docker compose up -d --force-recreate azurite`)
+or ingest returns 500. Compose pins Azurite 3.35.0 with
+`--skipApiVersionCheck` so the Azure blob SDK's `x-ms-version` is accepted.
+`.env.compose` selects `sqlserver`, `azure`, `nats`, and the `entra` auth
+plugin.
 
 Watch what the API publishes on the bus:
 
@@ -286,8 +289,21 @@ Watch what the API publishes on the bus:
 docker compose logs -f nats-log
 ```
 
-That sidecar subscribes to `kebab.>` and prints each data request and domain
-event as JSON. NATS monitoring is on `http://127.0.0.1:8222`.
+### MongoDB, fake GCS, NATS, Better Auth
+
+```bash
+docker compose -f docker-compose.mongodb.yml up -d
+cp .env.compose.mongodb .env
+moon run kebab:dev
+```
+
+That starts MongoDB (kebab data), fake-gcs-server on :4443 (blobs, including
+the control-panel logo and ingest zip media), NATS on :4222, and Better Auth
+on :3301 (seeded with the kebab demo users). `.env.compose.mongodb` selects
+`mongodb`, `gcs`, `nats`, and the `better-auth` plugin. Watch the bus with
+`docker compose -f docker-compose.mongodb.yml logs -f nats-log`.
+
+NATS monitoring is on `http://127.0.0.1:8222` in either stack.
 
 Cookie signing uses `KEBAB_SESSION_SECRET`, then `KEBAB_JWT_SECRET`, then a
 Development-only fallback. The secret must be at least 32 characters.
@@ -406,7 +422,8 @@ apply.
 
 Screenshots and video land in the file plugin: an in-memory object store by
 default, filesystem when `KEBAB_ASSET_DIR` is set, or whatever object plugin
-`KEBAB_OBJECT_PLUGIN` names (`azure` under `plugins/` talks to Azure Blob). The HTTP
+`KEBAB_OBJECT_PLUGIN` names (`azure` talks to Azure Blob / Azurite; `gcs`
+talks to GCS / fake-gcs-server). The HTTP
 surface is
 unchanged — they are served from `/assets/{key}` with content types inferred
 from the extension. The route is deliberately unauthenticated — `<img>` and
@@ -474,7 +491,8 @@ What the suites pin, beyond the usual:
   proven indistinguishable (round-trips, listing order, miss paths, unique
   slug on create and save). Mongo uses an ephemeral `mongod`; SQL Server uses
   the official Microsoft image via Testcontainers. Azure Blob is proven
-  against Azurite. TypeScript MongoDB and GCS bodies use `mongodb-memory-server`
+  against Azurite. GCS is loaded by plugin id; a closed emulator endpoint is
+  a backend failure. TypeScript MongoDB and GCS bodies use `mongodb-memory-server`
   and fake-gcs-server. The same article/record semantics are also proven
   through loopback bus clients so the plugin boundary cannot drift from the
   inner stores.

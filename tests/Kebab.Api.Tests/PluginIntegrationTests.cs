@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Kebab.Domain;
 using Kebab.Infrastructure.AzureBlobs;
 using Kebab.Infrastructure.Bus;
+using Kebab.Infrastructure.Gcs;
 using Kebab.Infrastructure.Sql;
 using Microsoft.Data.SqlClient;
 using Testcontainers.Azurite;
@@ -234,6 +235,21 @@ public sealed class AzureBlobPluginTests(AzuriteFixture azurite)
 
         var refused = await store.Put("../escape.png", [9]);
         Assert.False(refused.IsOk);
+    }
+}
+
+public sealed class GcsUnreachableTests
+{
+    [Fact]
+    public async Task Put_against_a_closed_gcs_endpoint_is_a_backend_failure()
+    {
+        IObjectStore objects = new GcsObjectStore("kebab", "kebab", "http://127.0.0.1:1");
+        var store = new BusAssetStore(objects, "/assets");
+
+        var stored = await store.Put("slug/rev-1/01-list.png", [1, 2, 3]);
+
+        Assert.False(stored.IsOk);
+        Assert.IsType<PortError.Backend>(stored.Error);
     }
 }
 

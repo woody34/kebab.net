@@ -1,8 +1,10 @@
-# Local stack: SQL Server (kebab data), Azurite (blob/logo), NATS, Better Auth,
-# and an Entra ID emulator.
+# Local stack: SQL Server (kebab data), Azurite (blob/logo), NATS, and an
+# Entra ID emulator.
 # The kebab API/UI still run on the host (moon run kebab:dev). Point them at
 # this compose file with the docker env in .env.compose.
+# Alternate stack (MongoDB, Better Auth, GCS): docker-compose.mongodb.yml
 # Watch bus traffic: docker compose logs -f nats-log
+# Do not run both compose files at once — they share NATS :4222.
 name: kebab
 
 services:
@@ -59,27 +61,6 @@ services:
         "kebab.>",
       ]
 
-  better-auth:
-    build:
-      context: ./plugins/better-auth/server
-    ports:
-      - "3301:3301"
-    environment:
-      PORT: "3301"
-      BETTER_AUTH_SECRET: kebab-better-auth-dev-secret-change-me!!
-      BETTER_AUTH_URL: http://127.0.0.1:3301
-      BETTER_AUTH_TRUSTED_ORIGINS: http://127.0.0.1:4200,http://localhost:4200,http://127.0.0.1:3000,http://localhost:3000
-      BETTER_AUTH_SEED: |
-        [
-          {"email":"rhea@kebab.local","password":"reader","name":"Rhea","role":"Reader"},
-          {"email":"rae@kebab.local","password":"reviewer","name":"Rae","role":"Reviewer"},
-          {"email":"ada@kebab.local","password":"admin","name":"Ada","role":"Admin"},
-          {"email":"root@kebab.local","password":"root","name":"Root","role":"Root"}
-        ]
-    volumes:
-      - better-auth-data:/data
-
-
   entra:
     image: ghcr.io/calvinchengx/entra-emulator:latest
     ports:
@@ -116,5 +97,4 @@ services:
     restart: "no"
 
 volumes:
-  better-auth-data:
   entra-data:

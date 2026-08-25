@@ -39,11 +39,12 @@ public sealed class PluginHostTests
     }
 
     [Fact]
-    public void Loads_sql_mongo_and_azure_plugins_by_id()
+    public void Loads_sql_mongo_azure_and_gcs_plugins_by_id()
     {
         Assert.Equal("sqlserver", PluginLoader.LoadData("sqlserver").Id);
         Assert.Equal("mongodb", PluginLoader.LoadData("mongodb").Id);
         Assert.Equal("azure", PluginLoader.LoadObject("azure").Id);
+        Assert.Equal("gcs", PluginLoader.LoadObject("gcs").Id);
     }
 
     [Fact]
@@ -100,6 +101,7 @@ public sealed class PluginHostTests
     [Theory]
     [InlineData("sqlserver", "Kebab.Plugin.Sql.dll", "Microsoft.EntityFrameworkCore.SqlServer.dll")]
     [InlineData("azure", "Kebab.Plugin.AzureBlobs.dll", "Azure.Storage.Blobs.dll")]
+    [InlineData("gcs", "Kebab.Plugin.Gcs.dll", "Google.Cloud.Storage.V1.dll")]
     [InlineData("entra-auth", "Kebab.Plugin.EntraAuth.dll", "System.IdentityModel.Tokens.Jwt.dll")]
     public void Copies_plugin_nuget_assemblies_next_to_the_plugin_so_compose_can_load_them(
         string pluginFolder,
@@ -173,10 +175,12 @@ public sealed class PluginHostTests
         Assert.DoesNotContain("Kebab.Plugin.Mongo", names);
         Assert.DoesNotContain("Kebab.Plugin.Sql", names);
         Assert.DoesNotContain("Kebab.Plugin.AzureBlobs", names);
+        Assert.DoesNotContain("Kebab.Plugin.Gcs", names);
         Assert.DoesNotContain("Kebab.Plugin.FileSystem", names);
         Assert.DoesNotContain("Kebab.Infrastructure.Sql", names);
         Assert.DoesNotContain("Kebab.Infrastructure.Mongo", names);
         Assert.DoesNotContain("Kebab.Infrastructure.AzureBlobs", names);
+        Assert.DoesNotContain("Kebab.Infrastructure.Gcs", names);
         Assert.DoesNotContain("Kebab.Plugin.MemoryAuth", names);
         Assert.DoesNotContain("Kebab.Plugin.JwtAuth", names);
         Assert.DoesNotContain("Kebab.Plugin.BetterAuth", names);

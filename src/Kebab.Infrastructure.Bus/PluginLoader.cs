@@ -313,6 +313,8 @@ public static class PluginLoader
             || fileName.StartsWith("System.", StringComparison.OrdinalIgnoreCase)
             || fileName.StartsWith("Azure.", StringComparison.OrdinalIgnoreCase)
             || fileName.StartsWith("MongoDB.", StringComparison.OrdinalIgnoreCase)
+            || fileName.StartsWith("Google.", StringComparison.OrdinalIgnoreCase)
+            || fileName.StartsWith("Grpc.", StringComparison.OrdinalIgnoreCase)
             || fileName.StartsWith("Kebab.", StringComparison.OrdinalIgnoreCase))
         {
             return false;
