@@ -4,6 +4,7 @@ using Kebab.Infrastructure.Bus;
 using Kebab.Infrastructure.Sql;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Hosting;
 
 namespace Kebab.Api.Tests;
 
@@ -125,6 +126,21 @@ public sealed class PluginHostTests
         Assert.True(
             File.Exists(Path.Combine(hostPlugins, dependencyDll)),
             $"The host plugins folder must include {dependencyDll} so KEBAB_*_PLUGIN can load {pluginFolder}.");
+    }
+
+    [Fact]
+    public void Mongodb_plugin_binds_index_startup_to_the_host_hosted_service()
+    {
+        var dll = Path.Combine(PluginProjectOutput("mongodb", "Kebab.Plugin.Mongo.dll"), "Kebab.Plugin.Mongo.dll");
+        var context = new PluginLoadContext(dll);
+        var hosting = context.LoadFromAssemblyName(new AssemblyName("Microsoft.Extensions.Hosting.Abstractions"));
+        Assert.Same(typeof(IHostedService).Assembly, hosting);
+
+        var plugin = PluginLoader.LoadData(dll);
+        var binding = plugin.Create(new PluginContext(key =>
+            key == "KEBAB_MONGO_URL" ? "mongodb://127.0.0.1:27017" : null));
+        Assert.NotNull(binding.Startup);
+        Assert.IsAssignableFrom<IHostedService>(binding.Startup);
     }
 
     [Fact]

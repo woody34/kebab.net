@@ -18,7 +18,7 @@ public static class PluginLoader
         AppDomain.CurrentDomain.AssemblyResolve += (_, args) =>
         {
             var simple = new AssemblyName(args.Name).Name;
-            if (simple is null)
+            if (simple is null || PluginLoadContext.IsHostContract(simple))
             {
                 return null;
             }

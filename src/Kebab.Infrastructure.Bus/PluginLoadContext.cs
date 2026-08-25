@@ -41,11 +41,16 @@ internal sealed class PluginLoadContext : AssemblyLoadContext
         return path is null ? IntPtr.Zero : LoadUnmanagedDllFromPath(path);
     }
 
-    private static bool IsHostContract(string? name) =>
+    internal static bool IsHostContract(string? name) =>
         name is "Kebab.Domain"
             or "Kebab.Contract"
             or "Kebab.Application"
             or "Kebab.Infrastructure.Bus"
             or "Kebab.Infrastructure.Assets"
-            or "Kebab.Infrastructure.Auth";
+            or "Kebab.Infrastructure.Auth"
+            // DataPluginBinding.Startup is IHostedService from the host's
+            // Microsoft.Extensions.Hosting.Abstractions. Loading the 8.x copy
+            // next to a plugin makes set_Startup a MissingMethodException.
+            or "Microsoft.Extensions.Hosting.Abstractions"
+            or "Microsoft.Extensions.Hosting";
 }
