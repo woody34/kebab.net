@@ -4,6 +4,8 @@ using Kebab.Infrastructure.Bus;
 using Kebab.Infrastructure.Sql;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 namespace Kebab.Api.Tests;
@@ -141,6 +143,30 @@ public sealed class PluginHostTests
             key == "KEBAB_MONGO_URL" ? "mongodb://127.0.0.1:27017" : null));
         Assert.NotNull(binding.Startup);
         Assert.IsAssignableFrom<IHostedService>(binding.Startup);
+
+        var services = new ServiceCollection();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["KEBAB_DATA_PLUGIN"] = dll,
+                ["KEBAB_MONGO_URL"] = "mongodb://127.0.0.1:27017",
+                ["KEBAB_OBJECT_PLUGIN"] = "memory",
+                ["KEBAB_BUS"] = "loopback",
+            })
+            .Build();
+        Program.RegisterStores(services, configuration);
+        using var provider = services.BuildServiceProvider();
+        var hosted = provider.GetServices<IHostedService>().ToList();
+        Assert.Contains(hosted, service => service is DataPlugin);
+        Assert.Equal(2, hosted.Count);
+    }
+
+    [Fact]
+    public void Better_auth_express_catch_all_names_the_wildcard()
+    {
+        var source = File.ReadAllText(Path.Combine(KebabRoot(), "plugins", "better-auth", "server", "src", "index.mjs"));
+        Assert.DoesNotContain("\"/api/auth/*\"", source, StringComparison.Ordinal);
+        Assert.Contains("/api/auth/*splat", source, StringComparison.Ordinal);
     }
 
     [Fact]

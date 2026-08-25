@@ -62,7 +62,8 @@ async function seedUsers() {
 }
 
 const app = express();
-app.all("/api/auth/*", toNodeHandler(auth));
+// Express 5 / path-to-regexp 8 reject unnamed wildcards (`/api/auth/*`).
+app.all("/api/auth/*splat", toNodeHandler(auth));
 app.get("/healthz", (_req, res) => res.json({ ok: true }));
 
 const port = Number(process.env.PORT ?? 3301);

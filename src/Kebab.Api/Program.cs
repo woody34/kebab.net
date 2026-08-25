@@ -265,7 +265,10 @@ public partial class Program
         services.AddSingleton(binding.Stores);
         if (binding.Startup is { } startup)
         {
-            services.AddHostedService(_ => startup);
+            // AddHostedService infers T from the factory's return type. Passing
+            // the IHostedService variable is rejected because T would be
+            // IHostedService itself, indistinguishable from other hosted services.
+            services.AddHostedService(_ => new DataPluginStartup(startup));
         }
 
         services.AddSingleton<DataPlugin>();
@@ -294,6 +297,13 @@ public partial class Program
 
         services.AddSingleton<IAssetStore>(provider =>
             new BusAssetStore(provider.GetRequiredService<IObjectStore>(), assetBase));
+    }
+
+    private sealed class DataPluginStartup(IHostedService inner) : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken) => inner.StartAsync(cancellationToken);
+
+        public Task StopAsync(CancellationToken cancellationToken) => inner.StopAsync(cancellationToken);
     }
 
     /// <summary>Reads a key treating an empty value as absent, so a test or an
