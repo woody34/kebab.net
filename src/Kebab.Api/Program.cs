@@ -234,14 +234,25 @@ public partial class Program
     public static void RegisterStores(IServiceCollection services, IConfiguration configuration)
     {
         var bus = Configured(configuration, "KEBAB_BUS") ?? "loopback";
-        if (!bus.Equals("loopback", StringComparison.OrdinalIgnoreCase))
+        switch (bus.ToLowerInvariant())
         {
-            throw new InvalidOperationException(
-                $"KEBAB_BUS={bus} is not supported yet. Use loopback (the default). "
-                + "NATS/JetStream lands in a later slice.");
-        }
+            case "loopback":
+                services.AddSingleton<IMessageBus, LoopbackMessageBus>();
+                break;
+            case "nats":
+                {
+                    var url = Configured(configuration, "KEBAB_NATS_URL") ?? "nats://127.0.0.1:4222";
+                    var nats = new NatsMessageBus(url);
+                    services.AddSingleton(nats);
+                    services.AddSingleton<IMessageBus>(nats);
+                    services.AddHostedService(_ => nats);
+                    break;
+                }
 
-        services.AddSingleton<IMessageBus, LoopbackMessageBus>();
+            default:
+                throw new InvalidOperationException(
+                    $"KEBAB_BUS={bus} is not supported. Use loopback or nats.");
+        }
 
         var pluginDirectory = Configured(configuration, "KEBAB_PLUGIN_DIR");
         var context = new PluginContext(key => Configured(configuration, key));

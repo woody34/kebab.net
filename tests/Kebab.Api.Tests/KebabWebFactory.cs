@@ -68,6 +68,7 @@ public sealed class KebabWebFactory : WebApplicationFactory<Program>
             ["KEBAB_OBJECT_PLUGIN"] = "",
             ["KEBAB_PLUGIN_DIR"] = "",
             ["KEBAB_BUS"] = "loopback",
+            ["KEBAB_NATS_URL"] = "",
             ["KEBAB_ASSET_DIR"] = "",
             ["KEBAB_ASSET_BASE_URL"] = "/assets",
             ["KEBAB_TENANT_APP_TITLE"] = "",

@@ -1,7 +1,8 @@
-# Local stack: SQL Server (kebab data), Azurite (blob/logo), Better Auth,
+# Local stack: SQL Server (kebab data), Azurite (blob/logo), NATS, Better Auth,
 # and an Entra ID emulator.
 # The kebab API/UI still run on the host (moon run kebab:dev). Point them at
-# this compose file with the env in .env.compose.
+# this compose file with the docker env in .env.compose.
+# Watch bus traffic: docker compose logs -f nats-log
 name: kebab
 
 services:
@@ -32,6 +33,32 @@ services:
       - "10000:10000"
       - "10001:10001"
       - "10002:10002"
+
+  nats:
+    image: nats:2.11-alpine
+    command: ["--http_port", "8222", "--name", "kebab"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
+
+  # Prints every kebab.> publish (data requests and domain events) as JSON.
+  # Watch with: docker compose logs -f nats-log
+  nats-log:
+    image: natsio/nats-box:0.19.7
+    depends_on:
+      - nats
+    restart: unless-stopped
+    tty: true
+    command:
+      [
+        "nats",
+        "--server",
+        "nats://nats:4222",
+        "sub",
+        "--timestamp",
+        "--translate=json",
+        "kebab.>",
+      ]
 
   better-auth:
     build:

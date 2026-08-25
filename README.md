@@ -95,10 +95,12 @@ implements `IDataPlugin` is enough. Asset bytes travel on an object-store
 port (the loopback analog of a JetStream Object Store), not as JSON on the
 request-reply subjects; `KEBAB_OBJECT_PLUGIN` / `KEBAB_ASSET_STORE` select
 the object plugin the same way. `KEBAB_BUS` defaults to `loopback` so tests
-and `kebab:dev-api` stay one process with no broker. `nats` is rejected at
-startup until that slice lands. TypeScript MongoDB and GCS plugin bodies
-speak the same envelope as the in-process plugin and are proven against
-`mongodb-memory-server` and fake-gcs-server; they attach when NATS lands.
+and `kebab:dev-api` stay one process with no broker. Compose selects `nats`
+(`KEBAB_NATS_URL=nats://127.0.0.1:4222`); the in-process data plugin still
+answers `kebab.data.*` inside the API, but those subjects (and
+`kebab.events.*`) go through the broker. TypeScript MongoDB and GCS plugin
+bodies speak the same envelope and are proven against `mongodb-memory-server`
+and fake-gcs-server; they attach as out-of-process responders on that bus.
 
 ## Tasks
 
@@ -254,29 +256,38 @@ cookie and `Authorization` are present, the header wins.
   emulator accounts whose tokens omit app roles. The host still issues
   `kebab.sid`.
 
-## Docker Compose (SQL Server, Azurite, Better Auth, Entra emulator)
+## Docker Compose (SQL Server, Azurite, NATS, Better Auth, Entra emulator)
 
 ```bash
 docker compose up -d
-cp .env.compose .env
+cp .env.compose .env   # docker env for the host API (includes KEBAB_BUS=nats)
 moon run kebab:dev
 ```
 
 That starts SQL Server (kebab data), Azurite (blobs, including the control-
-panel logo and ingest zip media), Better Auth, and a Microsoft Entra emulator
-(HTTP on :8443, seeded with the kebab demo users). The kebab API and Angular
-app still run on the host — compose does not start `kebab:dev-api`. Rebuild
-the API after copying `.env.compose` so plugin NuGet assemblies land in the
-host `plugins/` folder. Living-docs polish (`npm --prefix e2e run polish`)
-posts those zips at the host API; Azurite must be listening
-(`docker compose up -d --force-recreate azurite`) or ingest returns 500.
-Compose pins Azurite 3.35.0 with `--skipApiVersionCheck` so the Azure blob
-SDK's `x-ms-version` is accepted. `.env.compose` selects `sqlserver`,
-`azure`, and the `entra` auth plugin by default (the emulator in this compose
-file). The login page shows the loaded plugin id. Switch
-`KEBAB_AUTH_PLUGIN=better-auth` to use Better Auth instead. If you already
-copied `.env.compose` into `.env`, recopy or set `KEBAB_AUTH_PLUGIN=entra`
-and the `KEBAB_ENTRA_*` keys.
+panel logo and ingest zip media), NATS on :4222, Better Auth, and a Microsoft
+Entra emulator (HTTP on :8443, seeded with the kebab demo users). The kebab
+API and Angular app still run on the host — compose does not start
+`kebab:dev-api`. Rebuild the API after copying `.env.compose` so plugin NuGet
+assemblies land in the host `plugins/` folder. Living-docs polish
+(`npm --prefix e2e run polish`) posts those zips at the host API; Azurite
+must be listening (`docker compose up -d --force-recreate azurite`) or ingest
+returns 500. Compose pins Azurite 3.35.0 with `--skipApiVersionCheck` so the
+Azure blob SDK's `x-ms-version` is accepted. `.env.compose` (the docker env)
+selects `sqlserver`, `azure`, `nats`, and the `entra` auth plugin by default
+(the emulator in this compose file). The login page shows the loaded plugin
+id. Switch `KEBAB_AUTH_PLUGIN=better-auth` to use Better Auth instead. If you
+already copied `.env.compose` into `.env`, recopy so `KEBAB_BUS=nats` and
+`KEBAB_NATS_URL` are set (or add them by hand).
+
+Watch what the API publishes on the bus:
+
+```bash
+docker compose logs -f nats-log
+```
+
+That sidecar subscribes to `kebab.>` and prints each data request and domain
+event as JSON. NATS monitoring is on `http://127.0.0.1:8222`.
 
 Cookie signing uses `KEBAB_SESSION_SECRET`, then `KEBAB_JWT_SECRET`, then a
 Development-only fallback. The secret must be at least 32 characters.
@@ -436,9 +447,10 @@ Every committed domain fact publishes one event — nine types, validated
 against `src/Kebab.Application/Events/kebab-events.v1.schema.json` — after
 the write lands, never before. `IEventPublisher` publishes JSON envelopes on
 `kebab.events.{aggregateType}.{id}` (dots in the id escaped to `~`). The
-default loopback bus delivers in-process; a real NATS/JetStream adapter is
-the next slice. Application tests that construct `MemoryEventPublisher`
-directly still cover sequencing without a bus.
+loopback bus delivers in-process; `KEBAB_BUS=nats` publishes the same JSON
+on the compose broker (`docker compose logs -f nats-log`). Application tests
+that construct `MemoryEventPublisher` directly still cover sequencing without
+a bus.
 
 ## Tests
 
@@ -499,9 +511,9 @@ Deliberate, not accidental:
   bytes but there is no image processing or CDN story.
 - List endpoints return full result sets — the reference contract has no
   pagination, so neither does the port.
-- Events are published on the in-process loopback bus (see above); a NATS /
-  JetStream adapter is not implemented yet. At-least-once delivery to
-  external consumers is the Rust reference's NATS integration, not ported.
+- Events are published on the bus (`kebab.events.*`); compose's `nats-log`
+  sidecar prints them. JetStream persistence and out-of-process TypeScript
+  responders are not wired yet.
 - Descope (or another hosted IdP) as a third `KEBAB_AUTH` mode is not wired;
   JWT verification covers an existing token issuer, and Development uses
   email/password against the static map.

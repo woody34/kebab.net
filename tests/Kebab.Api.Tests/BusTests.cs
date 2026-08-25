@@ -148,6 +148,7 @@ public sealed class NatsBusFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Development");
         var settings = KebabWebFactory.HermeticSettings();
         settings["KEBAB_BUS"] = "nats";
+        settings["KEBAB_NATS_URL"] = "nats://127.0.0.1:1";
         KebabWebFactory.Harden(builder, settings);
     }
 }
@@ -155,10 +156,29 @@ public sealed class NatsBusFactory : WebApplicationFactory<Program>
 public sealed class BusStartupTests
 {
     [Fact]
-    public void Nats_bus_fails_at_startup()
+    public void An_unreachable_nats_broker_fails_at_startup()
     {
         using var factory = new NatsBusFactory();
         var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Contains("KEBAB_BUS=nats", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_unknown_bus_is_rejected()
+    {
+        using var factory = new UnknownBusFactory();
+        var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
         Assert.Contains("KEBAB_BUS", error.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+public sealed class UnknownBusFactory : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+        var settings = KebabWebFactory.HermeticSettings();
+        settings["KEBAB_BUS"] = "not-a-bus";
+        KebabWebFactory.Harden(builder, settings);
     }
 }

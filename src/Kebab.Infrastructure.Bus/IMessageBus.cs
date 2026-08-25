@@ -10,8 +10,8 @@ public delegate Task BusHandler(
     CancellationToken cancellationToken);
 
 /// <summary>
-/// Process-local stand-in for core NATS request-reply and publish. A NATS
-/// adapter can implement this later without changing bus clients.
+/// Core NATS request-reply and publish. Loopback is the in-process stand-in;
+/// <see cref="NatsMessageBus"/> is the brokered adapter.
 /// </summary>
 public interface IMessageBus
 {
