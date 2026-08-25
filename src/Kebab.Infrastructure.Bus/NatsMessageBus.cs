@@ -8,7 +8,7 @@ namespace Kebab.Infrastructure.Bus;
 /// auth sidecars consume <c>kebab.data.*</c>, <c>kebab.objects.*</c>, and
 /// <c>kebab.auth.*</c>.
 /// </summary>
-public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposable
+public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposable, IDisposable
 {
     private readonly string _url;
     private readonly SemaphoreSlim _connect = new(1, 1);
@@ -60,6 +60,8 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
         var connection = await Connection(cancellationToken);
         await connection.PublishAsync(subject, payload.ToArray(), cancellationToken: cancellationToken);
     }
+
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
 
     public async ValueTask DisposeAsync()
     {
