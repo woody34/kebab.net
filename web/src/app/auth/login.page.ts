@@ -37,7 +37,7 @@ import { TenantStore } from "../tenant";
         </p>
         @if (plugin(); as id) {
           <p class="auth-plugin">
-            Signing in with the <code>{{ id }}</code> auth plugin.
+            Signing in through the <code>{{ id }}</code> auth sidecar.
           </p>
         }
         @if (session.error(); as message) {

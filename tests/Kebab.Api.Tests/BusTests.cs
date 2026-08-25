@@ -57,6 +57,17 @@ public sealed class LoopbackMessageBusTests
         Assert.False(LoopbackMessageBus.Matches("kebab.events.>", "kebab.other.x"));
         Assert.True(LoopbackMessageBus.Matches("kebab.data.ping", "kebab.data.ping"));
     }
+
+    [Fact]
+    public async Task Request_reaches_a_wildcard_reply_handler()
+    {
+        var bus = new LoopbackMessageBus();
+        using var _ = bus.Reply("kebab.data.>", (payload, _) =>
+            Task.FromResult<ReadOnlyMemory<byte>>("ok"u8.ToArray()));
+
+        var reply = await bus.Request("kebab.data.articles.create", "hi"u8.ToArray());
+        Assert.Equal("ok"u8.ToArray(), reply.ToArray());
+    }
 }
 
 public sealed class BusConformanceTests
@@ -82,9 +93,11 @@ public sealed class BusConformanceTests
     }
 
     [Fact]
-    public async Task Asset_bytes_round_trip_through_the_object_store_not_json()
+    public async Task Asset_bytes_round_trip_through_the_object_bus()
     {
-        var store = new BusAssetStore(new MemoryObjectStore(), "/assets");
+        var bus = new LoopbackMessageBus();
+        using var consumer = new ObjectStorePlugin(bus, new MemoryObjectStore());
+        var store = new BusAssetStore(new BusObjectStore(bus), "/assets");
         var stored = await store.Put("slug/rev-1/01-list.png", [1, 2, 3]);
         Assert.True(stored.IsOk, stored.Error?.Message);
         Assert.Equal("/assets/slug/rev-1/01-list.png", stored.Value);
@@ -136,6 +149,8 @@ public sealed class BusConformanceTests
         using var factory = new KebabWebFactory();
         Assert.IsType<BusArticleRepository>(factory.Services.GetRequiredService<IArticleRepository>());
         Assert.IsType<BusAssetStore>(factory.Services.GetRequiredService<IAssetStore>());
+        Assert.IsType<BusObjectStore>(factory.Services.GetRequiredService<IObjectStore>());
+        Assert.IsType<SidecarAuthPlugin>(factory.Services.GetRequiredService<IAuthVerifier>());
         Assert.IsType<BusEventPublisher>(factory.Services.GetRequiredService<IEventPublisher>());
         Assert.IsType<LoopbackMessageBus>(factory.Services.GetRequiredService<IMessageBus>());
     }

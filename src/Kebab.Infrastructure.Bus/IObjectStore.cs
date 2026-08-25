@@ -1,8 +1,8 @@
 namespace Kebab.Infrastructure.Bus;
 
 /// <summary>
-/// Loopback stand-in for a JetStream Object Store bucket. Asset bytes never
-/// travel as JSON on the request-reply subjects.
+/// Object-store port. The API talks to it through <c>kebab.objects.*</c>
+/// (base64 JSON envelopes). Bytes stay off <c>kebab.data.*</c>.
 /// </summary>
 public interface IObjectStore
 {

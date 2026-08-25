@@ -309,3 +309,32 @@ internal sealed record AppearanceWire(string Json)
     public SiteAppearance ToAppearance() =>
         System.Text.Json.JsonSerializer.Deserialize<SiteAppearance>(Json) ?? SiteAppearance.Empty;
 }
+
+internal sealed record ObjectPutWire(string Key, string Bytes);
+
+internal sealed record ObjectGetWire(string Key);
+
+internal sealed record ObjectBody(string? Bytes);
+
+internal sealed record AuthSignInWire(string Email, string Password);
+
+internal sealed record AuthVerifyWire(string Token);
+
+internal sealed record SessionWire(string Uid, string? Name, string? Email, IReadOnlyList<string> Roles)
+{
+    public Session ToSession()
+    {
+        var roles = Roles
+            .Select(Kebab.Domain.Roles.Named)
+            .OfType<Role>()
+            .ToList();
+        return new Session(Uid, Name, roles, Email);
+    }
+
+    public static SessionWire From(Session session) =>
+        new(
+            session.Uid,
+            session.Name,
+            session.Email,
+            session.Roles.Select(role => role.Label()).ToList());
+}

@@ -80,7 +80,7 @@ public sealed class LoginHttpTests : IClassFixture<KebabWebFactory>
         var response = await client.GetAsync("/api/auth/plugin");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<PluginBody>();
-        Assert.Equal("memory", body!.Id);
+        Assert.Equal("sidecar", body!.Id);
     }
 
     [Fact]

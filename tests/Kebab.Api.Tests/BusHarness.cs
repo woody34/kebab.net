@@ -1,4 +1,3 @@
-using Kebab.Domain;
 using Kebab.Infrastructure.Bus;
 using Kebab.Infrastructure.Memory;
 
@@ -14,28 +13,5 @@ internal static class BusHarness
 
     public static DataPlugin Bind(IMessageBus bus, DataStores stores) => new(bus, stores);
 
-    public static DataStores MemoryStores() => new()
-    {
-        Articles = new InMemoryArticleRepository(),
-        Reviews = new InMemoryReviewRepository(),
-        Verifications = new InMemoryVerificationRepository(),
-        Bookmarks = new InMemoryBookmarkRepository(),
-        Subscriptions = new InMemorySubscriptionRepository(),
-        Feedback = new InMemoryFeedbackRepository(),
-        ArticleRequests = new InMemoryArticleRequestRepository(),
-        Inbox = new InMemoryNotificationRepository(),
-        Profiles = new InMemoryProfileRepository(),
-        Helpfulness = new InMemoryHelpfulnessRepository(),
-        Prints = new InMemoryPrintAuditRepository(),
-        Appearance = new InMemoryAppearanceRepository(),
-    };
-
-    public static (LoopbackMessageBus Bus, DataPlugin Plugin) Start(DataStores stores)
-    {
-        var bus = new LoopbackMessageBus();
-        var plugin = new DataPlugin(bus, stores);
-        return (bus, plugin);
-    }
-
-    public static DataStores FromSql(Kebab.Infrastructure.Sql.SqlStores sql) => sql.ToDataStores();
+    public static DataStores MemoryStores() => Kebab.Infrastructure.Memory.MemoryStores.Create();
 }

@@ -202,7 +202,7 @@ type ControlSurface =
               />
             </label>
             <p class="page-lede">
-              Stored in the object plugin. PNG, JPEG, WebP, or SVG.
+              Stored in the object sidecar. PNG, JPEG, WebP, or SVG.
             </p>
             <label class="field">
               <span>Company name</span>

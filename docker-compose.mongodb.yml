@@ -1,8 +1,9 @@
-# Alternate local stack: MongoDB (kebab data), fake-gcs-server (blobs/logo),
-# NATS, and Better Auth.
+# Alternate local stack: MongoDB (kebab data sidecar), fake-gcs-server
+# (object sidecar), NATS, and Better Auth (auth sidecar).
 # The kebab API/UI still run on the host (moon run kebab:dev). Point them at
 # this compose file with the docker env in .env.compose.mongodb.
-# Default stack (SQL Server, Azurite, Entra): docker-compose.yml
+# Default stack (SQL Server, Azurite, Entra): docker-compose.yml no longer
+# wires into the API — in-process plugins were removed.
 # Watch bus traffic: docker compose -f docker-compose.mongodb.yml logs -f nats-log
 # Do not run both compose files at once — they share NATS :4222.
 name: kebab-mongodb
@@ -39,12 +40,12 @@ services:
 
   nats:
     image: nats:2.11-alpine
-    command: ["--http_port", "8222", "--name", "kebab"]
+    command: ["--http_port", "8222", "--name", "kebab", "--max_payload", "67108864"]
     ports:
       - "4222:4222"
       - "8222:8222"
 
-  # Prints every kebab.> publish (data requests and domain events) as JSON.
+  # Prints every kebab.> publish (data requests, object puts, auth, events) as JSON.
   # Watch with: docker compose -f docker-compose.mongodb.yml logs -f nats-log
   nats-log:
     image: natsio/nats-box:0.19.7
@@ -62,6 +63,32 @@ services:
         "kebab.>",
       ]
 
+  data-sidecar:
+    build:
+      context: ./plugins/mongodb-ts
+    environment:
+      NATS_URL: nats://nats:4222
+      KEBAB_MONGO_URL: mongodb://mongodb:27017
+      KEBAB_MONGO_DATABASE: kebab
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      nats:
+        condition: service_started
+
+  object-sidecar:
+    build:
+      context: ./plugins/gcs-ts
+    environment:
+      NATS_URL: nats://nats:4222
+      KEBAB_GCS_ENDPOINT: http://gcs:4443
+      STORAGE_EMULATOR_HOST: http://gcs:4443
+      KEBAB_GCS_PROJECT: kebab
+      KEBAB_GCS_BUCKET: kebab
+    depends_on:
+      - gcs
+      - nats
+
   better-auth:
     build:
       context: ./plugins/better-auth/server
@@ -69,6 +96,7 @@ services:
       - "3301:3301"
     environment:
       PORT: "3301"
+      NATS_URL: nats://nats:4222
       BETTER_AUTH_SECRET: kebab-better-auth-dev-secret-change-me!!
       BETTER_AUTH_URL: http://127.0.0.1:3301
       BETTER_AUTH_TRUSTED_ORIGINS: http://127.0.0.1:4200,http://localhost:4200,http://127.0.0.1:3000,http://localhost:3000
@@ -81,6 +109,8 @@ services:
         ]
     volumes:
       - better-auth-data:/data
+    depends_on:
+      - nats
 
 volumes:
   mongo-data:

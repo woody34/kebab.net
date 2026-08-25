@@ -333,6 +333,15 @@ async function dispatch(db: Db, subject: string, request: BusRequest): Promise<B
       const rows = await listNewest(db, "printAudits", { articleId: payload.articleId }, "printedAt");
       return ok(id, rows);
     }
+    case subjects.appearanceLoad: {
+      const row = await db.collection<{ json?: string }>("appearance").findOne({ _id: "site" });
+      return ok(id, { json: row?.json ?? "{}" });
+    }
+    case subjects.appearanceSave: {
+      const json = String(payload.json ?? "{}");
+      await db.collection("appearance").replaceOne({ _id: "site" }, { _id: "site", json }, { upsert: true });
+      return ok(id, { json });
+    }
     default:
       return fail(id, backend(`Unknown subject ${subject}`));
   }

@@ -1,0 +1,58 @@
+export function ok(requestId, body) {
+  return { requestId, ok: true, body, error: null };
+}
+
+export function fail(requestId, code, message) {
+  return { requestId, ok: false, body: null, error: { code, message } };
+}
+
+function sessionBody(user) {
+  return {
+    uid: user.id,
+    name: user.name ?? null,
+    email: user.email ?? null,
+    roles: [user.role ?? "Reader"],
+  };
+}
+
+export async function handleAuth(auth, subject, raw) {
+  const request = JSON.parse(Buffer.from(raw).toString("utf8"));
+  const id = request.requestId ?? "unknown";
+  const payload = request.payload ?? {};
+  try {
+    switch (subject) {
+      case "kebab.auth.signIn": {
+        const result = await auth.api.signInEmail({
+          body: {
+            email: String(payload.email ?? "").trim(),
+            password: String(payload.password ?? ""),
+          },
+        });
+        const user = result?.user;
+        if (!user?.id) {
+          return fail(id, "invalid_token", "Invalid email or password");
+        }
+        return ok(id, sessionBody(user));
+      }
+      case "kebab.auth.verify": {
+        const token = String(payload.token ?? "");
+        if (!token) {
+          return fail(id, "missing_token", "No session token on the request");
+        }
+        const session = await auth.api.getSession({
+          headers: { authorization: `Bearer ${token}` },
+        });
+        const user = session?.user;
+        if (!user?.id) {
+          return fail(id, "invalid_token", "Invalid session token");
+        }
+        return ok(id, sessionBody(user));
+      }
+      default:
+        return fail(id, "backend", `Unknown subject ${subject}`);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return fail(id, "invalid_token", message);
+  }
+}

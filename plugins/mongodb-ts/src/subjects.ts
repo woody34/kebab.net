@@ -35,4 +35,6 @@ export const subjects = {
   helpfulnessListForSlug: "kebab.data.helpfulness.listForSlug",
   printsRecord: "kebab.data.prints.record",
   printsListForArticle: "kebab.data.prints.listForArticle",
+  appearanceLoad: "kebab.data.appearance.load",
+  appearanceSave: "kebab.data.appearance.save",
 } as const;

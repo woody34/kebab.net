@@ -42,7 +42,11 @@ public sealed class LoopbackMessageBus : IMessageBus
     {
         if (!_replies.TryGetValue(subject, out var handler))
         {
-            throw new InvalidOperationException($"No reply handler for \"{subject}\".");
+            handler = Wildcard(subject);
+            if (handler is null)
+            {
+                throw new InvalidOperationException($"No reply handler for \"{subject}\".");
+            }
         }
 
         return await handler(payload, cancellationToken);
@@ -85,6 +89,19 @@ public sealed class LoopbackMessageBus : IMessageBus
         }
 
         return false;
+    }
+
+    private BusReplyHandler? Wildcard(string subject)
+    {
+        foreach (var (pattern, handler) in _replies)
+        {
+            if (pattern != subject && Matches(pattern, subject))
+            {
+                return handler;
+            }
+        }
+
+        return null;
     }
 
     private sealed class Unsubscriber(Action unsubscribe) : IDisposable

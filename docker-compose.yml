@@ -1,9 +1,6 @@
-# Local stack: SQL Server (kebab data), Azurite (blob/logo), NATS, and an
-# Entra ID emulator.
-# The kebab API/UI still run on the host (moon run kebab:dev). Point them at
-# this compose file with the docker env in .env.compose.
-# Alternate stack (MongoDB, Better Auth, GCS): docker-compose.mongodb.yml
-# Watch bus traffic: docker compose logs -f nats-log
+# Local stack that is no longer wired into kebab: SQL Server, Azurite, NATS,
+# and an Entra ID emulator. In-process plugins were removed — run
+# docker-compose.mongodb.yml for the NATS sidecar stack the API talks to.
 # Do not run both compose files at once — they share NATS :4222.
 name: kebab
 
@@ -38,7 +35,7 @@ services:
 
   nats:
     image: nats:2.11-alpine
-    command: ["--http_port", "8222", "--name", "kebab"]
+    command: ["--http_port", "8222", "--name", "kebab", "--max_payload", "67108864"]
     ports:
       - "4222:4222"
       - "8222:8222"

@@ -12,15 +12,11 @@
     <PackageReference Include="coverlet.collector" Version="6.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.11" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-    <PackageReference Include="EphemeralMongo" Version="3.2.0" />
-    <PackageReference Include="MongoDB.Driver" Version="3.11.0" />
     <PackageReference Include="Testcontainers.Nats" Version="4.14.0" />
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
     <PackageReference Include="Xunit.SkippableFact" Version="1.4.13" />
     <PackageReference Include="Testcontainers" Version="4.14.0" />
-    <PackageReference Include="Testcontainers.MsSql" Version="4.14.0" />
-    <PackageReference Include="Testcontainers.Azurite" Version="4.14.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -36,15 +32,7 @@
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Auth\Kebab.Infrastructure.Auth.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
     <ProjectReference Include="..\..\plugins\memory\Kebab.Plugin.Memory.csproj" />
-    <ProjectReference Include="..\..\plugins\mongodb\Kebab.Plugin.Mongo.csproj" />
-    <ProjectReference Include="..\..\plugins\sqlserver\Kebab.Plugin.Sql.csproj" />
-    <ProjectReference Include="..\..\plugins\azure\Kebab.Plugin.AzureBlobs.csproj" />
-    <ProjectReference Include="..\..\plugins\gcs\Kebab.Plugin.Gcs.csproj" />
-    <ProjectReference Include="..\..\plugins\filesystem\Kebab.Plugin.FileSystem.csproj" />
     <ProjectReference Include="..\..\plugins\memory-auth\Kebab.Plugin.MemoryAuth.csproj" />
-    <ProjectReference Include="..\..\plugins\jwt-auth\Kebab.Plugin.JwtAuth.csproj" />
-    <ProjectReference Include="..\..\plugins\better-auth\Kebab.Plugin.BetterAuth.csproj" />
-    <ProjectReference Include="..\..\plugins\entra-auth\Kebab.Plugin.EntraAuth.csproj" />
   </ItemGroup>
 
 </Project>

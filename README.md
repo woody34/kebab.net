@@ -30,9 +30,10 @@ The solution targets **.NET 10** (`Directory.Build.props`).
   (`kebab:docs-capture`) is intended for **Node 22 LTS**. Node 25 can
   SIGSEGV native Kokoro (`onnxruntime-node`). kokoro-js in Node only
   accepts the `cpu` device (`wasm` is browser-only).
-- **MongoDB is not required.** The default repository is in-memory; the Mongo
-  adapter's conformance tests download and run an ephemeral `mongod`
-  themselves (EphemeralMongo).
+- **MongoDB is not required for kebab:dev.** The default bus is loopback with
+  in-memory consumers. Compose Mongo (`docker-compose.mongodb.yml`) runs
+  MongoDB, fake-gcs-server, NATS, and sidecars so the API can set
+  `KEBAB_BUS=nats`.
 
 ## Configuration
 
@@ -67,15 +68,15 @@ src/
                           referencing nothing
   Kebab.Application       ingest, workflow, reader, and record services; the
                           event announcer and its JSON Schema
-  Kebab.Infrastructure.*  host adapters: Bus (loopback request-reply + plugin
-                          contracts; NATS later), Assets, Auth (static / JWT)
+  Kebab.Infrastructure.Bus          host adapters: Bus (loopback request-reply +
+                                    NATS; the API produces, sidecars consume),
+                                    Assets, Auth cookies
   Kebab.Api               composition root, the two controllers (machine and
                           human surfaces), tenant identity — no persistence
                           project references
-plugins/                  one project per persistence plugin, loaded by id
-                          from KEBAB_PLUGIN_DIR: memory, mongodb, sqlserver,
-                          azure, gcs, filesystem (.NET); mongodb-ts, gcs-ts
-                          (TypeScript envelope bodies until NATS)
+plugins/                  sidecars the API never loads: mongodb-ts, gcs-ts,
+                          better-auth/server (NATS consumers); memory and
+                          memory-auth libraries for loopback only
 web/                      Angular reader, review, and account surfaces
 e2e/                      Playwright living-docs captures (Clio-style producer)
 tests/                    domain, contract, application, and HTTP suites
@@ -87,20 +88,12 @@ itself.
 
 The API process never talks to a database or disk as `IArticleRepository` /
 `IAssetStore`. Application services call those ports; the composition root
-binds **bus clients**. A data plugin (in-process today) subscribes to
-`kebab.data.*` and forwards to inner stores. The host loads that plugin by
-`KEBAB_DATA_PLUGIN` (id, assembly name, or path; `KEBAB_REPOSITORY` is an
-alias). It does not switch on vendor names — a third-party DLL that
-implements `IDataPlugin` is enough. Asset bytes travel on an object-store
-port (the loopback analog of a JetStream Object Store), not as JSON on the
-request-reply subjects; `KEBAB_OBJECT_PLUGIN` / `KEBAB_ASSET_STORE` select
-the object plugin the same way. `KEBAB_BUS` defaults to `loopback` so tests
-and `kebab:dev-api` stay one process with no broker. Compose selects `nats`
-(`KEBAB_NATS_URL=nats://127.0.0.1:4222`); the in-process data plugin still
-answers `kebab.data.*` inside the API, but those subjects (and
-`kebab.events.*`) go through the broker. TypeScript MongoDB and GCS plugin
-bodies speak the same envelope and are proven against `mongodb-memory-server`
-and fake-gcs-server; they attach as out-of-process responders on that bus.
+binds **bus clients**. The API only **produces** on `kebab.data.*`,
+`kebab.objects.*`, `kebab.auth.*`, and `kebab.events.*`. Sidecars **consume**.
+`KEBAB_BUS` defaults to `loopback` so tests and `kebab:dev-api` stay one
+process with in-memory consumers and no broker. Compose selects `nats`
+(`KEBAB_NATS_URL=nats://127.0.0.1:4222`); mongodb-ts, gcs-ts, and Better Auth
+reply on the broker. In-process vendor plugins (DLL load by id) were removed.
 
 ## Tasks
 
@@ -193,10 +186,9 @@ tokens do not match the running API — restart `kebab:dev-api` after editing
 
 ## Sign in
 
-Auth is a plugin, the same way persistence is. The API loads
-`IAuthPlugin` by id (`KEBAB_AUTH_PLUGIN`, with `KEBAB_AUTH` as an alias) and
-never names a vendor type. Plugins that ship under `plugins/`: `memory` (alias `static`), `jwt`,
-`better-auth`, `entra`. Cookie issuance stays on the host.
+Auth is a sidecar, the same way persistence is. The API produces on
+`kebab.auth.signIn` / `kebab.auth.verify` and never names a vendor type.
+Cookie issuance stays on the host. `GET /api/auth/plugin` reports `sidecar`.
 
 1. Run `moon run kebab:dev` (API :3000, UI :4200).
 2. Open **http://localhost:4200/login** — the Angular app, not the API.
@@ -211,7 +203,7 @@ never names a vendor type. Plugins that ship under `plugins/`: `memory` (alias `
 | root@kebab.local | root | Root |
 
 Root opens `/control`, a control panel that overlays copy, chrome, and a logo
-on the compiled defaults. Overlays persist in the data plugin; a missing row
+on the compiled defaults. Overlays persist in the data sidecar; a missing row
 is a no-op.
 
 `POST /api/auth/login` issues an HttpOnly `kebab.sid` cookie (12h,
@@ -222,74 +214,21 @@ stored in localStorage. `POST /api/auth/logout` clears the cookie.
 Bearer tokens still work for tests, ingest, and this seed script. When both a
 cookie and `Authorization` are present, the header wins.
 
-`KEBAB_AUTH_PLUGIN` (alias `KEBAB_AUTH`):
+`KEBAB_BUS=loopback` binds an in-memory auth consumer from `KEBAB_DEV_TOKENS`
+(or the bundled Development map). `KEBAB_BUS=nats` expects the Better Auth
+sidecar in `docker-compose.mongodb.yml`. Demo shortcuts on the login page come
+from host env (`KEBAB_DEV_TOKENS` or `KEBAB_BETTER_AUTH_DEMO`); passwords are
+never placed on `/config.json`. `GET /api/auth/demo` lists those accounts **in
+Development only**.
 
-- `memory` / `static` — `KEBAB_DEV_TOKENS` maps bearer tokens to sessions.
-  Each entry may include `email` and `password` for the login form; if
-  `password` is omitted, the map key is the password. The bundled Development
-  accounts (only when `KEBAB_DEV_TOKENS` is unset **and**
-  `ASPNETCORE_ENVIRONMENT` is Development):
-
-  | email | password | role | bearer key |
-  |---|---|---|---|
-  | rhea@kebab.local | reader | Reader | `dev-reader` |
-  | rae@kebab.local | reviewer | Reviewer | `dev-reviewer` |
-  | ada@kebab.local | admin | Admin | `dev-admin` |
-  | root@kebab.local | root | Root | `dev-root` |
-
-  `GET /api/auth/demo` lists those accounts **in Development only** so the
-  login page can offer shortcuts. It is 404 anywhere else, and passwords are
-  never placed on `/config.json`.
-- `jwt` — HS256 against `KEBAB_JWT_SECRET`; roles read from
-  `KEBAB_JWT_ROLES_CLAIM` (default `roles`). When `KEBAB_JWT_ROLE_MAP` is
-  configured it is exhaustive: claim values it does not name grant nothing.
-  The login form treats the password field as the JWT.
-- `better-auth` — the API verifies email/password against a Better Auth
-  process (the Docker image in `plugins/better-auth/server`, started by
-  `docker-compose.mongodb.yml`). The host still issues `kebab.sid`. Point
-  `KEBAB_BETTER_AUTH_URL` at that process.
-- `entra` — the API verifies Microsoft Entra v2.0 JWTs against the tenant
-  JWKS (`oid`/`sub`, `name`, `preferred_username`/`upn`/`email`, `roles`)
-  and signs in through the resource-owner password grant. Point
-  `KEBAB_ENTRA_AUTHORITY` at a real tenant or the compose emulator
-  (`ghcr.io/calvinchengx/entra-emulator`). `KEBAB_ENTRA_ROLE_MAP` is
-  exhaustive when set, the same way the jwt plugin is; email keys cover
-  emulator accounts whose tokens omit app roles. The host still issues
-  `kebab.sid`.
+In-process auth plugins (`jwt`, `entra`, HTTP Better Auth client) were removed.
+A leftover `KEBAB_AUTH_PLUGIN` vendor id fails at startup.
 
 ## Docker Compose
 
-There are two stacks. Do not run them at the same time — both bind NATS on
-:4222. The kebab API and Angular app still run on the host; compose does
-not start `kebab:dev-api`. Rebuild the API after copying an env file so
-plugin NuGet assemblies land in the host `plugins/` folder. The login page
-shows the loaded plugin id.
-
-### SQL Server, Azurite, NATS, Entra emulator
-
-```bash
-docker compose up -d
-cp .env.compose .env
-moon run kebab:dev
-```
-
-That starts SQL Server (kebab data), Azurite (blobs, including the control-
-panel logo and ingest zip media), NATS on :4222, and a Microsoft Entra
-emulator (HTTP on :8443, seeded with the kebab demo users). Living-docs
-polish (`npm --prefix e2e run polish`) posts those zips at the host API;
-Azurite must be listening (`docker compose up -d --force-recreate azurite`)
-or ingest returns 500. Compose pins Azurite 3.35.0 with
-`--skipApiVersionCheck` so the Azure blob SDK's `x-ms-version` is accepted.
-`.env.compose` selects `sqlserver`, `azure`, `nats`, and the `entra` auth
-plugin.
-
-Watch what the API publishes on the bus:
-
-```bash
-docker compose logs -f nats-log
-```
-
-### MongoDB, fake GCS, NATS, Better Auth
+The stack the API talks to is Mongo + NATS sidecars. The kebab API and Angular
+app still run on the host; compose does not start `kebab:dev-api`. The login
+page shows `sidecar`.
 
 ```bash
 docker compose -f docker-compose.mongodb.yml up -d
@@ -297,13 +236,16 @@ cp .env.compose.mongodb .env
 moon run kebab:dev
 ```
 
-That starts MongoDB (kebab data), fake-gcs-server on :4443 (blobs, including
-the control-panel logo and ingest zip media), NATS on :4222, and Better Auth
-on :3301 (seeded with the kebab demo users). `.env.compose.mongodb` selects
-`mongodb`, `gcs`, `nats`, and the `better-auth` plugin. Watch the bus with
-`docker compose -f docker-compose.mongodb.yml logs -f nats-log`.
+That starts MongoDB, fake-gcs-server on :4443, NATS on :4222 (`--max_payload`
+64MiB), the mongodb-ts data sidecar, the gcs-ts object sidecar, and Better Auth
+on :3301 (HTTP plus `kebab.auth.*`). `.env.compose.mongodb` sets `KEBAB_BUS=nats`.
+Watch the bus with `docker compose -f docker-compose.mongodb.yml logs -f nats-log`.
 
-NATS monitoring is on `http://127.0.0.1:8222` in either stack.
+`docker-compose.yml` still starts SQL Server, Azurite, and the Entra emulator
+if you need those processes, but kebab no longer loads them. Do not run both
+compose files at once — they share NATS :4222.
+
+NATS monitoring is on `http://127.0.0.1:8222`.
 
 Cookie signing uses `KEBAB_SESSION_SECRET`, then `KEBAB_JWT_SECRET`, then a
 Development-only fallback. The secret must be at least 32 characters.
@@ -420,43 +362,34 @@ apply.
 
 ## Assets
 
-Screenshots and video land in the file plugin: an in-memory object store by
-default, filesystem when `KEBAB_ASSET_DIR` is set, or whatever object plugin
-`KEBAB_OBJECT_PLUGIN` names (`azure` talks to Azure Blob / Azurite; `gcs`
-talks to GCS / fake-gcs-server). The HTTP
-surface is
-unchanged — they are served from `/assets/{key}` with content types inferred
-from the extension. The route is deliberately unauthenticated — `<img>` and
-`<video>` cannot attach a session cookie's sibling `Authorization` header,
-and we do not gate assets on the session cookie either — so asset URLs are
-unguessable-by-construction (`{slug}/{revisionId}/{filename}`) rather than
-gated. The filesystem body resolves every key against its root and refuses
-anything that would escape it.
+Screenshots and video land in the object sidecar: an in-memory consumer on
+loopback, or `kebab.objects.put` / `kebab.objects.get` (base64 JSON) when
+`KEBAB_BUS=nats`. Compose Mongo uses gcs-ts against fake-gcs-server. The HTTP
+surface is unchanged — they are served from `/assets/{key}` with content types
+inferred from the extension. The route is deliberately unauthenticated —
+`<img>` and `<video>` cannot attach a session cookie's sibling `Authorization`
+header, and we do not gate assets on the session cookie either — so asset URLs
+are unguessable-by-construction (`{slug}/{revisionId}/{filename}`) rather than
+gated. The host refuses any key that is not path-safe before it goes on the bus.
+
+A single object put is capped by NATS `--max_payload` (64MiB in compose), the
+same as the zip-entry cap. A 256MiB ingest zip is inflated on the host and
+stored as separate objects, not as one bus payload.
 
 
-## Publish a persistence plugin
+## Publish a persistence sidecar
 
 The API is not a catalog of databases. To add Postgres, S3, or anything else:
 
-1. Reference `Kebab.Infrastructure.Bus` (the contract assembly).
-2. Export a public parameterless type that implements `IDataPlugin` and/or
-   `IObjectPlugin`. `Id` is what operators put in config. `Create` reads
-   `PluginContext` for *your* keys — the host never interprets them.
-3. Ship the DLL, its `.deps.json`, and `runtimes/` in `KEBAB_PLUGIN_DIR` (the API copies
-   plugins that ship in this repo into a per-plugin folder next to the host at
-   build time, including NuGet lock-file assemblies and RID-specific assets
-   such as Microsoft.Data.SqlClient on macOS/Linux). Names
-   `Kebab.Plugin.*.dll` / `Kebab.Infrastructure.*.dll` are scanned
-   automatically, including one directory of subfolders; any other DLL in
-   the plugin directory is eligible. Projects that ship in this repo live under `plugins/`
-   and do not appear in `Kebab.Api.csproj`.
-4. Set `KEBAB_DATA_PLUGIN` / `KEBAB_OBJECT_PLUGIN` to the plugin id, the
-   assembly name, or a path to the DLL. `KEBAB_REPOSITORY` and
-   `KEBAB_ASSET_STORE` remain aliases.
+1. Speak the same request/reply envelope the host already uses
+   (`requestId` + `payload` in, `ok` / `body` / `error` out, camelCase JSON).
+2. Subscribe with a queue group: `kebab-data` on `kebab.data.>`,
+   `kebab-objects` on `kebab.objects.>`, or `kebab-auth` on `kebab.auth.>`.
+3. Run that process next to NATS. Point the API at `KEBAB_BUS=nats`. Do not
+   load a DLL into the API process.
 
-Out-of-process plugins (TypeScript, Python) use the same request/reply
-envelope on `kebab.data.*`. They are not loaded into this process; they wait
-on `KEBAB_BUS=nats`.
+`plugins/mongodb-ts`, `plugins/gcs-ts`, and `plugins/better-auth/server` are
+the in-tree sidecars.
 
 ## Events
 
@@ -474,7 +407,7 @@ a bus.
 ```bash
 dotnet test kebab.sln     # every suite, on net10.0
 cd web && npm test        # markdown pipeline, in Node's test runner
-moon run kebab:plugin-test  # TypeScript MongoDB + GCS plugin bodies
+moon run kebab:plugin-test  # TypeScript MongoDB + GCS + Better Auth sidecar bodies
 ```
 
 What the suites pin, beyond the usual:
@@ -487,23 +420,18 @@ What the suites pin, beyond the usual:
   GitHub semantic that a comment never dismisses a standing approval.
 - **Role gates over HTTP** — a table-driven matrix of every human route ×
   {anonymous, reader, reviewer, admin}.
-- **Repository conformance** — memory, Mongo, and SQL Server plugin bodies
-  proven indistinguishable (round-trips, listing order, miss paths, unique
-  slug on create and save). Mongo uses an ephemeral `mongod`; SQL Server uses
-  the official Microsoft image via Testcontainers. Azure Blob is proven
-  against Azurite. GCS is loaded by plugin id; a closed emulator endpoint is
-  a backend failure. TypeScript MongoDB and GCS bodies use `mongodb-memory-server`
-  and fake-gcs-server. The same article/record semantics are also proven
-  through loopback bus clients so the plugin boundary cannot drift from the
-  inner stores.
+- **Repository conformance** — in-memory loopback stores proven for
+  round-trips, listing order, miss paths, unique slug on create and save, and
+  the same article/record semantics through bus clients. TypeScript MongoDB
+  and GCS sidecars use `mongodb-memory-server` and fake-gcs-server. Better Auth
+  migrates sqlite before seed and answers `kebab.auth.*`.
 - **Zip safety** — refusal above every cap, acceptance at the limit, and
   hostile inputs: forged declared sizes, traversal paths, duplicate basenames.
 - **Auth** — timing-safe machine-token comparison, bare-vs-Bearer parsing,
-  real HS256 tokens through the JWT verifier (wrong secret, expiry, missing
-  subject, role-map exhaustiveness), and email/password login that issues an
-  HttpOnly session cookie.
+  and email/password login that issues an HttpOnly session cookie through the
+  auth bus.
 - **Hermeticity** — the HTTP suites configure themselves entirely in-memory
-  (loopback bus, memory plugin bodies); a developer's `.env` or exported
+  (loopback bus, in-memory consumers); a developer's `.env` or exported
   variables cannot change their outcome.
 
 ## Quality gate
@@ -530,8 +458,6 @@ Deliberate, not accidental:
 - List endpoints return full result sets — the reference contract has no
   pagination, so neither does the port.
 - Events are published on the bus (`kebab.events.*`); compose's `nats-log`
-  sidecar prints them. JetStream persistence and out-of-process TypeScript
-  responders are not wired yet.
-- Descope (or another hosted IdP) as a third `KEBAB_AUTH` mode is not wired;
-  JWT verification covers an existing token issuer, and Development uses
-  email/password against the static map.
+  sidecar prints them. JetStream persistence is not wired yet.
+- In-process vendor plugins (SQL Server, Azure Blob, GCS .NET, JWT, Entra)
+  were removed. The compose Mongo sidecars are the out-of-process path.

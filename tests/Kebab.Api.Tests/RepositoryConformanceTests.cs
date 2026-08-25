@@ -1,56 +1,22 @@
-using EphemeralMongo;
 using Kebab.Domain;
 using Kebab.Infrastructure.Memory;
-using Kebab.Infrastructure.Mongo;
-using MongoDB.Driver;
 
 namespace Kebab.Api.Tests;
 
-/// <summary>One mongod for the whole conformance collection (T8).</summary>
-public sealed class MongoFixture : IAsyncLifetime
-{
-    private IMongoRunner? _runner;
-
-    public async Task InitializeAsync() => _runner = await MongoRunner.RunAsync();
-
-    public Task DisposeAsync()
-    {
-        _runner?.Dispose();
-        return Task.CompletedTask;
-    }
-
-    public IMongoDatabase Database(string prefix) =>
-        new MongoClient(_runner!.ConnectionString).GetDatabase($"{prefix}-{Guid.NewGuid():N}");
-}
-
-[CollectionDefinition("mongo")]
-public sealed class MongoCollection : ICollectionFixture<MongoFixture>;
-
 /// <summary>
-/// Both adapters must be indistinguishable: unique slug on create AND save,
-/// whole-aggregate replace, detached results, miss semantics, and stable
-/// newest-first listing order. Mongo runs in-process so this is a real
-/// conformance check, not a skipped placeholder.
+/// Unique slug on create AND save, whole-aggregate replace, detached results,
+/// miss semantics, and stable newest-first listing order.
 /// </summary>
-[Collection("mongo")]
 public sealed class RepositoryConformanceTests
 {
-    private readonly MongoFixture _mongo;
-
-    public RepositoryConformanceTests(MongoFixture mongo) => _mongo = mongo;
-
     [Fact]
-    public async Task In_memory_and_mongo_article_repositories_are_indistinguishable()
+    public async Task In_memory_article_repository_round_trips()
     {
         await ProveArticles(new InMemoryArticleRepository());
-
-        var database = _mongo.Database("kebab-parity");
-        await MongoIndexes.EnsureAsync(database);
-        await ProveArticles(new MongoArticleRepository(database));
     }
 
     [Fact]
-    public async Task In_memory_and_mongo_review_and_record_stores_are_indistinguishable()
+    public async Task In_memory_review_and_record_stores_round_trip()
     {
         await ProveReviews(new InMemoryReviewRepository());
         await ProveBookmarks(new InMemoryBookmarkRepository());
@@ -62,19 +28,6 @@ public sealed class RepositoryConformanceTests
         await ProveProfiles(new InMemoryProfileRepository());
         await ProveHelpfulness(new InMemoryHelpfulnessRepository());
         await ProvePrints(new InMemoryPrintAuditRepository());
-
-        var database = _mongo.Database("kebab-records");
-        await MongoIndexes.EnsureAsync(database);
-        await ProveReviews(new MongoReviewRepository(database));
-        await ProveBookmarks(new MongoBookmarkRepository(database));
-        await ProveVerifications(new MongoVerificationRepository(database));
-        await ProveSubscriptions(new MongoSubscriptionRepository(database));
-        await ProveFeedback(new MongoFeedbackRepository(database));
-        await ProveRequests(new MongoArticleRequestRepository(database));
-        await ProveInbox(new MongoNotificationRepository(database));
-        await ProveProfiles(new MongoProfileRepository(database));
-        await ProveHelpfulness(new MongoHelpfulnessRepository(database));
-        await ProvePrints(new MongoPrintAuditRepository(database));
     }
 
     internal static async Task ProveArticles(IArticleRepository repository)

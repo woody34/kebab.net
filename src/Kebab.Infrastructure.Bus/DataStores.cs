@@ -2,7 +2,7 @@ using Kebab.Domain;
 
 namespace Kebab.Infrastructure.Bus;
 
-/// <summary>Inner plugin bodies. Never registered as the application ports.</summary>
+/// <summary>Inner store bodies used by loopback data consumers. Never registered as the application ports.</summary>
 public sealed class DataStores
 {
     public required IArticleRepository Articles { get; init; }

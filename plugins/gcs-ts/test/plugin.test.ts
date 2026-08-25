@@ -86,3 +86,27 @@ test("gcs object store round-trips bytes against fake-gcs-server", async (t) => 
   assert.deepEqual(fetched, Buffer.from([1, 2, 3]));
   assert.equal(await store.get("slug/rev-1/absent.png"), null);
 });
+
+test("object bus envelope round-trips base64 bytes through an in-memory store", async () => {
+  const memory = new Map();
+  const store = {
+    put: async (key, bytes) => {
+      memory.set(key, bytes);
+    },
+    get: async (key) => memory.get(key) ?? null,
+  };
+  const { handle } = await import("../src/handle.ts");
+  const put = await handle(
+    store,
+    "kebab.objects.put",
+    Buffer.from(JSON.stringify({ requestId: "r1", payload: { key: "a.png", bytes: Buffer.from([1, 2, 3]).toString("base64") } })),
+  );
+  assert.equal(JSON.parse(put.toString("utf8")).ok, true);
+  const got = await handle(
+    store,
+    "kebab.objects.get",
+    Buffer.from(JSON.stringify({ requestId: "r2", payload: { key: "a.png" } })),
+  );
+  const body = JSON.parse(got.toString("utf8")).body as { bytes: string };
+  assert.deepEqual(Buffer.from(body.bytes, "base64"), Buffer.from([1, 2, 3]));
+});

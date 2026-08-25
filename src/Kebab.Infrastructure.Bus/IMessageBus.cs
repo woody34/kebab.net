@@ -10,8 +10,9 @@ public delegate Task BusHandler(
     CancellationToken cancellationToken);
 
 /// <summary>
-/// Core NATS request-reply and publish. Loopback is the in-process stand-in;
-/// <see cref="NatsMessageBus"/> is the brokered adapter.
+/// Request-reply and publish. Loopback is the in-process stand-in;
+/// <see cref="NatsMessageBus"/> is the brokered adapter. The API produces;
+/// sidecars consume.
 /// </summary>
 public interface IMessageBus
 {

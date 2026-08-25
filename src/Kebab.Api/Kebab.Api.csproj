@@ -6,50 +6,8 @@
     <ProjectReference Include="..\Kebab.Application\Kebab.Application.csproj" />
     <ProjectReference Include="..\Kebab.Infrastructure.Auth\Kebab.Infrastructure.Auth.csproj" />
     <ProjectReference Include="..\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
-  </ItemGroup>
-
-  <!-- Build plugins that ship in this repo with the host, but do not compile against their types. -->
-  <ItemGroup>
-    <ProjectReference Include="..\..\plugins\memory\Kebab.Plugin.Memory.csproj">
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <Private>false</Private>
-    </ProjectReference>
-    <ProjectReference Include="..\..\plugins\mongodb\Kebab.Plugin.Mongo.csproj">
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <Private>false</Private>
-    </ProjectReference>
-    <ProjectReference Include="..\..\plugins\sqlserver\Kebab.Plugin.Sql.csproj">
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <Private>false</Private>
-    </ProjectReference>
-    <ProjectReference Include="..\..\plugins\azure\Kebab.Plugin.AzureBlobs.csproj">
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <Private>false</Private>
-    </ProjectReference>
-    <ProjectReference Include="..\..\plugins\gcs\Kebab.Plugin.Gcs.csproj">
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <Private>false</Private>
-    </ProjectReference>
-    <ProjectReference Include="..\..\plugins\filesystem\Kebab.Plugin.FileSystem.csproj">
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <Private>false</Private>
-    </ProjectReference>
-    <ProjectReference Include="..\..\plugins\memory-auth\Kebab.Plugin.MemoryAuth.csproj">
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <Private>false</Private>
-    </ProjectReference>
-    <ProjectReference Include="..\..\plugins\jwt-auth\Kebab.Plugin.JwtAuth.csproj">
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <Private>false</Private>
-    </ProjectReference>
-    <ProjectReference Include="..\..\plugins\better-auth\Kebab.Plugin.BetterAuth.csproj">
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <Private>false</Private>
-    </ProjectReference>
-    <ProjectReference Include="..\..\plugins\entra-auth\Kebab.Plugin.EntraAuth.csproj">
-      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
-      <Private>false</Private>
-    </ProjectReference>
+    <ProjectReference Include="..\..\plugins\memory\Kebab.Plugin.Memory.csproj" />
+    <ProjectReference Include="..\..\plugins\memory-auth\Kebab.Plugin.MemoryAuth.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -73,53 +31,6 @@
       DestinationFolder="$(MSBuildProjectDirectory)\wwwroot\%(RecursiveDir)"
       SkipUnchangedFiles="true"
       Condition="'@(AngularFiles)' != ''" />
-  </Target>
-
-  <Target Name="CopyInBoxPlugins" AfterTargets="Build">
-    <PropertyGroup>
-      <InBoxPluginDestRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(OutputPath)plugins'))</InBoxPluginDestRoot>
-    </PropertyGroup>
-    <RemoveDir Directories="$(InBoxPluginDestRoot)" Condition="Exists('$(InBoxPluginDestRoot)')" />
-    <MakeDir Directories="$(InBoxPluginDestRoot)" />
-    <ItemGroup>
-      <InBoxPluginProject Include="$(MSBuildThisFileDirectory)..\..\plugins\*\*.csproj" />
-    </ItemGroup>
-    <MSBuild
-      Projects="$(MSBuildProjectFullPath)"
-      Targets="CopyOneInBoxPlugin"
-      Properties="InBoxPluginProject=%(InBoxPluginProject.Identity);Configuration=$(Configuration);TargetFramework=$(TargetFramework);InBoxPluginDestRoot=$(InBoxPluginDestRoot)" />
-  </Target>
-
-  <Target Name="CopyOneInBoxPlugin">
-    <PropertyGroup>
-      <_InBoxPluginDir>$([System.IO.Path]::GetDirectoryName('$(InBoxPluginProject)'))</_InBoxPluginDir>
-      <_InBoxPluginName>$([System.IO.Path]::GetFileName('$(_InBoxPluginDir)'))</_InBoxPluginName>
-      <_InBoxPluginOut>$(_InBoxPluginDir)\bin\$(Configuration)\$(TargetFramework)</_InBoxPluginOut>
-      <_InBoxPluginDest>$(InBoxPluginDestRoot)\$(_InBoxPluginName)\</_InBoxPluginDest>
-    </PropertyGroup>
-    <ItemGroup>
-      <_InBoxPluginFile
-        Include="$(_InBoxPluginOut)\**\*.*"
-        Exclude="$(_InBoxPluginOut)\Kebab.Domain.dll;$(_InBoxPluginOut)\Kebab.Contract.dll;$(_InBoxPluginOut)\Kebab.Application.dll;$(_InBoxPluginOut)\Kebab.Infrastructure.Bus.dll;$(_InBoxPluginOut)\Kebab.Infrastructure.Assets.dll;$(_InBoxPluginOut)\Kebab.Infrastructure.Auth.dll;$(_InBoxPluginOut)\**\*.xml" />
-    </ItemGroup>
-    <Copy
-      SourceFiles="@(_InBoxPluginFile)"
-      DestinationFolder="$(_InBoxPluginDest)%(RecursiveDir)"
-      SkipUnchangedFiles="true"
-      Condition="'@(_InBoxPluginFile)' != ''" />
-    <!-- Overwrite platform stubs with the OS-specific implementation after flatten. -->
-    <PropertyGroup>
-      <_InBoxPluginRid Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</_InBoxPluginRid>
-      <_InBoxPluginRid Condition="'$(_InBoxPluginRid)' == ''">unix</_InBoxPluginRid>
-    </PropertyGroup>
-    <ItemGroup>
-      <_InBoxPluginRidDll Include="$(_InBoxPluginDest)runtimes\$(_InBoxPluginRid)\lib\**\*.dll" />
-    </ItemGroup>
-    <Copy
-      SourceFiles="@(_InBoxPluginRidDll)"
-      DestinationFolder="$(_InBoxPluginDest)"
-      SkipUnchangedFiles="false"
-      Condition="'@(_InBoxPluginRidDll)' != ''" />
   </Target>
 
 </Project>

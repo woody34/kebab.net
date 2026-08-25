@@ -1,7 +1,6 @@
 <Project>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
   <PropertyGroup>
-    <!-- Host loads plugins with Assembly.LoadFrom and does not compile against their NuGet graph. -->
-    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <!-- Loopback memory stores are libraries, not dynamically loaded plugins. -->
   </PropertyGroup>
 </Project>

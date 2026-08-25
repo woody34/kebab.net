@@ -3,10 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --import tsx --test test/plugin.test.ts"
+    "test": "node --import tsx --test test/plugin.test.ts",
+    "sidecar": "tsx src/sidecar.ts"
   },
   "dependencies": {
-    "mongodb": "^6.16.0"
+    "mongodb": "^6.16.0",
+    "nats": "^2.29.3",
+    "tsx": "^4.19.3"
   },
   "devDependencies": {
     "mongodb-memory-server": "^10.1.4",

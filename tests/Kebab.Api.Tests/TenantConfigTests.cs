@@ -1,6 +1,5 @@
 using Kebab.Domain;
 using Kebab.Infrastructure.Auth;
-using Kebab.Infrastructure.MemoryAuth;
 using Microsoft.Extensions.Configuration;
 
 namespace Kebab.Api.Tests;
@@ -74,10 +73,10 @@ public sealed class TenantConfigTests
     }
 
     [Fact]
-    public void Jwt_without_a_secret_fails_at_startup()
+    public void Jwt_auth_plugin_id_fails_at_startup()
     {
         var configuration = Config(new() { ["KEBAB_AUTH"] = "jwt" });
-        Assert.Throws<InvalidOperationException>(() => Program.ResolveAuth(configuration, isDevelopment: true));
+        Assert.Throws<InvalidOperationException>(() => Program.ValidateAuth(configuration, isDevelopment: true));
     }
 
     [Fact]
@@ -89,14 +88,14 @@ public sealed class TenantConfigTests
             ["KEBAB_DEV_TOKENS"] = "{not-json",
         });
 
-        Assert.ThrowsAny<Exception>(() => Program.ResolveAuth(configuration, isDevelopment: true));
+        Assert.ThrowsAny<Exception>(() => Program.ValidateAuth(configuration, isDevelopment: true));
     }
 
     [Fact]
-    public void Static_auth_without_tokens_falls_back_to_dev_tokens_only_in_development()
+    public void Static_auth_without_tokens_is_allowed_in_development()
     {
         var configuration = Config(new() { ["KEBAB_AUTH"] = "static" });
-        Assert.IsType<MemoryAuthVerifier>(Program.ResolveAuth(configuration, isDevelopment: true).Verifier);
+        Program.ValidateAuth(configuration, isDevelopment: true);
     }
 
     [Fact]
@@ -104,7 +103,7 @@ public sealed class TenantConfigTests
     {
         var configuration = Config(new() { ["KEBAB_AUTH"] = "static" });
         var refusal = Assert.Throws<InvalidOperationException>(
-            () => Program.ResolveAuth(configuration, isDevelopment: false));
+            () => Program.ValidateAuth(configuration, isDevelopment: false));
         Assert.Contains("KEBAB_DEV_TOKENS", refusal.Message, StringComparison.Ordinal);
     }
 

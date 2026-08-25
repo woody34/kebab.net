@@ -35,6 +35,19 @@ internal sealed record BusError(
             Actual ?? 0),
         _ => new PortError.Backend(Message),
     };
+
+    public static BusError FromAuth(AuthError error) => error switch
+    {
+        AuthError.MissingToken => new("missing_token", error.Message),
+        AuthError.InvalidToken invalid => new("invalid_token", invalid.Message),
+        _ => new("invalid_token", error.Message),
+    };
+
+    public AuthError ToAuthError() => Code switch
+    {
+        "missing_token" => new AuthError.MissingToken(),
+        _ => new AuthError.InvalidToken(Message),
+    };
 }
 
 internal sealed record BusReply(string RequestId, bool Ok, JsonElement? Body, BusError? Error)
@@ -44,4 +57,7 @@ internal sealed record BusReply(string RequestId, bool Ok, JsonElement? Body, Bu
 
     public static byte[] Fail(string requestId, PortError error) =>
         BusJson.Serialize(new BusReply(requestId, false, null, BusError.From(error)));
+
+    public static byte[] FailAuth(string requestId, AuthError error) =>
+        BusJson.Serialize(new BusReply(requestId, false, null, BusError.FromAuth(error)));
 }

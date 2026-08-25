@@ -4,8 +4,9 @@ using NATS.Client.Core;
 namespace Kebab.Infrastructure.Bus;
 
 /// <summary>
-/// Core NATS request-reply and publish. Data plugins still bind in-process;
-/// the broker is how those subjects leave the host so compose can show them.
+/// Brokered request-reply and publish. The API produces; data, object, and
+/// auth sidecars consume <c>kebab.data.*</c>, <c>kebab.objects.*</c>, and
+/// <c>kebab.auth.*</c>.
 /// </summary>
 public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposable
 {
@@ -25,7 +26,7 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
     }
 
     public IDisposable Reply(string subject, BusReplyHandler handler) =>
-        Bind(subject, queueGroup: "kebab-data", async (msg, cancellationToken) =>
+        Bind(subject, BusSubjects.QueueGroup(subject), async (msg, cancellationToken) =>
         {
             var reply = await handler(msg.Data ?? [], cancellationToken);
             if (!string.IsNullOrEmpty(msg.ReplyTo))
@@ -149,7 +150,7 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
                     Url = _url,
                     Name = "kebab",
                     ConnectTimeout = TimeSpan.FromSeconds(2),
-                    RequestTimeout = TimeSpan.FromSeconds(5),
+                    RequestTimeout = TimeSpan.FromSeconds(30),
                     RetryOnInitialConnect = false,
                 };
                 var connection = new NatsConnection(opts);
@@ -186,7 +187,7 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
                 }
                 catch (Exception)
                 {
-                    // Keep the subscription alive; DataPlugin already maps handler errors.
+                    // Keep the subscription alive; consumers map handler errors.
                 }
             }
         }

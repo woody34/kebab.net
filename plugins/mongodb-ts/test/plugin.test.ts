@@ -159,3 +159,14 @@ test("profiles hide redacted rows", async () => {
   const hidden = await ask(subjects.profilesFindByUid, { uid: "u1" });
   assert.equal(hidden.body, null);
 });
+
+test("appearance load and save round-trip as a json envelope", async () => {
+  const missing = await ask(subjects.appearanceLoad, {});
+  assert.equal(missing.ok, true);
+  assert.equal((missing.body as { json: string }).json, "{}");
+
+  const saved = await ask(subjects.appearanceSave, { json: '{"companyName":"Acme"}' });
+  assert.equal(saved.ok, true);
+  const loaded = await ask(subjects.appearanceLoad, {});
+  assert.equal((loaded.body as { json: string }).json, '{"companyName":"Acme"}');
+});

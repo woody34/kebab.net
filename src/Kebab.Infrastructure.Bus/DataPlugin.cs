@@ -1,13 +1,13 @@
-using System.Text.Json;
 using Kebab.Domain;
 using Microsoft.Extensions.Hosting;
 
 namespace Kebab.Infrastructure.Bus;
 
 /// <summary>
-/// In-process data plugin: subscribes to <c>kebab.data.*</c> and forwards to
-/// inner stores. Handlers are bound in the constructor so they exist before
-/// the first request.
+/// Data consumer: replies on <c>kebab.data.*</c> and forwards to inner stores.
+/// The API never registers this when <c>KEBAB_BUS=nats</c>; compose sidecars
+/// answer those subjects. Loopback tests bind it in-process so HTTP suites
+/// stay hermetic. Handlers exist before the first request.
 /// </summary>
 public sealed class DataPlugin : IHostedService, IDisposable
 {
@@ -134,32 +134,7 @@ public sealed class DataPlugin : IHostedService, IDisposable
     {
         lock (_bindings)
         {
-            _bindings.Add(bus.Reply(subject, async (payload, cancellationToken) =>
-        {
-            BusRequest request;
-            try
-            {
-                request = BusJson.Deserialize<BusRequest>(payload.Span);
-            }
-            catch (Exception error)
-            {
-                return BusReply.Fail("unknown", new PortError.Backend(error.Message));
-            }
-
-            try
-            {
-                var incoming = request.Payload.Deserialize<TRequest>(BusJson.Options)
-                    ?? throw new InvalidOperationException($"Request payload missing for {subject}.");
-                var result = await handle(incoming, cancellationToken);
-                return result.IsOk
-                    ? BusReply.OkBody(request.RequestId, result.Value)
-                    : BusReply.Fail(request.RequestId, result.Error!);
-            }
-            catch (Exception error)
-            {
-                return BusReply.Fail(request.RequestId, new PortError.Backend(error.Message));
-            }
-        }));
+            _bindings.Add(BusBinder.Reply(bus, subject, handle));
         }
     }
 

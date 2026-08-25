@@ -31,7 +31,7 @@ tasks:
       - "kebab.sln"
 
   plugin-test:
-    script: "npm --prefix plugins/mongodb-ts test && npm --prefix plugins/gcs-ts test"
+    script: "npm --prefix plugins/mongodb-ts test && npm --prefix plugins/gcs-ts test && npm --prefix plugins/better-auth/server test"
     toolchain: "system"
     inputs:
       - "plugins/**/*"

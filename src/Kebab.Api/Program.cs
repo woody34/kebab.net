@@ -5,6 +5,8 @@ using Kebab.Contract;
 using Kebab.Domain;
 using Kebab.Infrastructure.Auth;
 using Kebab.Infrastructure.Bus;
+using Kebab.Infrastructure.Memory;
+using Kebab.Infrastructure.MemoryAuth;
 using Microsoft.AspNetCore.StaticFiles;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,12 +15,9 @@ Program.LoadDotEnv(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddSingleton(Program.ResolveTenant(builder.Configuration));
 builder.Services.AddSingleton(Program.ResolveRegistries(builder.Configuration));
-var auth = Program.ResolveAuth(builder.Configuration, builder.Environment.IsDevelopment());
-builder.Services.AddSingleton(auth.Plugin);
-builder.Services.AddSingleton(auth.Verifier);
 builder.Services.AddSingleton(Program.ResolveSessionTickets(builder.Configuration, builder.Environment.IsDevelopment()));
 builder.Services.AddSingleton(Program.ResolveMergePolicy(builder.Configuration));
-Program.RegisterStores(builder.Services, builder.Configuration);
+Program.RegisterStores(builder.Services, builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddSingleton<IngestService>();
 builder.Services.AddSingleton<VerificationService>();
 builder.Services.AddSingleton<WorkflowService>();
@@ -165,37 +164,6 @@ public partial class Program
             Configured(configuration, "KEBAB_NOTIFICATION_CATALOG"),
             Configured(configuration, "KEBAB_STANDARDS_REGISTRY"));
 
-    public static LoadedAuth ResolveAuth(IConfiguration configuration, bool isDevelopment)
-    {
-        var spec = Configured(configuration, "KEBAB_AUTH_PLUGIN")
-            ?? Configured(configuration, "KEBAB_AUTH")
-            ?? "memory";
-        if (spec.Equals("static", StringComparison.OrdinalIgnoreCase))
-        {
-            spec = "memory";
-        }
-
-        var memoryLike = spec.Equals("memory", StringComparison.OrdinalIgnoreCase);
-        if (memoryLike && Configured(configuration, "KEBAB_DEV_TOKENS") is null && !isDevelopment)
-        {
-            throw new InvalidOperationException(
-                "Memory auth is selected but KEBAB_DEV_TOKENS is not set. "
-                + "The built-in dev tokens are only available in the Development environment; "
-                + "configure KEBAB_DEV_TOKENS or switch KEBAB_AUTH_PLUGIN to jwt, better-auth, or entra.");
-        }
-
-        if (spec.Equals("jwt", StringComparison.OrdinalIgnoreCase)
-            && Configured(configuration, "KEBAB_JWT_SECRET") is null)
-        {
-            throw new InvalidOperationException("JWT auth is selected but KEBAB_JWT_SECRET is not set.");
-        }
-
-        var pluginDirectory = Configured(configuration, "KEBAB_PLUGIN_DIR");
-        var plugin = PluginLoader.LoadAuth(spec, pluginDirectory);
-        var binding = plugin.Create(new PluginContext(key => Configured(configuration, key)));
-        return new LoadedAuth(plugin, binding.Verifier);
-    }
-
     public static SessionTickets ResolveSessionTickets(IConfiguration configuration, bool isDevelopment)
     {
         var secret = Configured(configuration, "KEBAB_SESSION_SECRET")
@@ -231,9 +199,13 @@ public partial class Program
         return new MergePolicy(min, block);
     }
 
-    public static void RegisterStores(IServiceCollection services, IConfiguration configuration)
+    public static void RegisterStores(
+        IServiceCollection services,
+        IConfiguration configuration,
+        bool isDevelopment = true)
     {
         var bus = Configured(configuration, "KEBAB_BUS") ?? "loopback";
+        var loopback = bus.Equals("loopback", StringComparison.OrdinalIgnoreCase);
         switch (bus.ToLowerInvariant())
         {
             case "loopback":
@@ -254,25 +226,55 @@ public partial class Program
                     $"KEBAB_BUS={bus} is not supported. Use loopback or nats.");
         }
 
-        var pluginDirectory = Configured(configuration, "KEBAB_PLUGIN_DIR");
-        var context = new PluginContext(key => Configured(configuration, key));
+        PluginSpecs.RefuseInProcess(
+            Configured(configuration, "KEBAB_DATA_PLUGIN") ?? Configured(configuration, "KEBAB_REPOSITORY"),
+            "data",
+            loopback);
+        PluginSpecs.RefuseInProcess(
+            Configured(configuration, "KEBAB_OBJECT_PLUGIN") ?? Configured(configuration, "KEBAB_ASSET_STORE"),
+            "object",
+            loopback);
+        PluginSpecs.RefuseInProcess(
+            Configured(configuration, "KEBAB_AUTH_PLUGIN") ?? Configured(configuration, "KEBAB_AUTH"),
+            "auth",
+            loopback);
 
-        var dataSpec = Configured(configuration, "KEBAB_DATA_PLUGIN")
-            ?? Configured(configuration, "KEBAB_REPOSITORY")
-            ?? "memory";
-        var dataPlugin = PluginLoader.LoadData(dataSpec, pluginDirectory);
-        var binding = dataPlugin.Create(context);
-        services.AddSingleton(binding.Stores);
-        if (binding.Startup is { } startup)
+        var authSpec = Configured(configuration, "KEBAB_AUTH_PLUGIN")
+            ?? Configured(configuration, "KEBAB_AUTH");
+        if (loopback && PluginSpecs.IsMemory(authSpec ?? "memory")
+            && Configured(configuration, "KEBAB_DEV_TOKENS") is null
+            && !isDevelopment)
         {
-            // AddHostedService infers T from the factory's return type. Passing
-            // the IHostedService variable is rejected because T would be
-            // IHostedService itself, indistinguishable from other hosted services.
-            services.AddHostedService(_ => new DataPluginStartup(startup));
+            throw new InvalidOperationException(
+                "Loopback auth is selected but KEBAB_DEV_TOKENS is not set. "
+                + "The built-in dev tokens are only available in the Development environment.");
         }
 
-        services.AddSingleton<DataPlugin>();
-        services.AddHostedService(provider => provider.GetRequiredService<DataPlugin>());
+        if (loopback)
+        {
+            services.AddSingleton(_ => MemoryStores.Create());
+            services.AddSingleton<DataPlugin>();
+            services.AddHostedService(provider => provider.GetRequiredService<DataPlugin>());
+            services.AddSingleton<MemoryObjectStore>();
+            services.AddSingleton(provider =>
+                new ObjectStorePlugin(
+                    provider.GetRequiredService<IMessageBus>(),
+                    provider.GetRequiredService<MemoryObjectStore>()));
+            services.AddHostedService(provider => provider.GetRequiredService<ObjectStorePlugin>());
+            services.AddSingleton(_ => new MemoryAuthVerifier(
+                Configured(configuration, "KEBAB_DEV_TOKENS") ?? MemoryAuthAccounts.TokenMap));
+            services.AddSingleton(provider =>
+                new AuthStorePlugin(
+                    provider.GetRequiredService<IMessageBus>(),
+                    provider.GetRequiredService<MemoryAuthVerifier>()));
+            services.AddHostedService(provider => provider.GetRequiredService<AuthStorePlugin>());
+        }
+
+        services.AddSingleton(provider =>
+            new SidecarAuthPlugin(provider.GetRequiredService<IMessageBus>(), DemoLogins(configuration, isDevelopment)));
+        services.AddSingleton<IAuthPlugin>(provider => provider.GetRequiredService<SidecarAuthPlugin>());
+        services.AddSingleton<IAuthVerifier>(provider => provider.GetRequiredService<SidecarAuthPlugin>());
+
         services.AddSingleton<IArticleRepository, BusArticleRepository>();
         services.AddSingleton<IReviewRepository, BusReviewRepository>();
         services.AddSingleton<IVerificationRepository, BusVerificationRepository>();
@@ -287,23 +289,57 @@ public partial class Program
         services.AddSingleton<IAppearanceRepository, BusAppearanceRepository>();
         services.AddSingleton<IEventPublisher, BusEventPublisher>();
 
-        var assetDir = Configured(configuration, "KEBAB_ASSET_DIR");
         var assetBase = Configured(configuration, "KEBAB_ASSET_BASE_URL") ?? "/assets";
-        var objectSpec = Configured(configuration, "KEBAB_OBJECT_PLUGIN")
-            ?? Configured(configuration, "KEBAB_ASSET_STORE")
-            ?? (assetDir is null ? "memory" : "filesystem");
-        var objectPlugin = PluginLoader.LoadObject(objectSpec, pluginDirectory);
-        services.AddSingleton(objectPlugin.Create(context));
-
+        services.AddSingleton<IObjectStore, BusObjectStore>();
         services.AddSingleton<IAssetStore>(provider =>
             new BusAssetStore(provider.GetRequiredService<IObjectStore>(), assetBase));
     }
 
-    private sealed class DataPluginStartup(IHostedService inner) : IHostedService
+    public static void ValidateAuth(IConfiguration configuration, bool isDevelopment)
     {
-        public Task StartAsync(CancellationToken cancellationToken) => inner.StartAsync(cancellationToken);
+        var bus = Configured(configuration, "KEBAB_BUS") ?? "loopback";
+        var loopback = bus.Equals("loopback", StringComparison.OrdinalIgnoreCase);
+        PluginSpecs.RefuseInProcess(
+            Configured(configuration, "KEBAB_AUTH_PLUGIN") ?? Configured(configuration, "KEBAB_AUTH"),
+            "auth",
+            loopback);
+        var authSpec = Configured(configuration, "KEBAB_AUTH_PLUGIN")
+            ?? Configured(configuration, "KEBAB_AUTH");
+        if (loopback && PluginSpecs.IsMemory(authSpec ?? "memory")
+            && Configured(configuration, "KEBAB_DEV_TOKENS") is null
+            && !isDevelopment)
+        {
+            throw new InvalidOperationException(
+                "Loopback auth is selected but KEBAB_DEV_TOKENS is not set. "
+                + "The built-in dev tokens are only available in the Development environment.");
+        }
 
-        public Task StopAsync(CancellationToken cancellationToken) => inner.StopAsync(cancellationToken);
+        if (loopback)
+        {
+            _ = new MemoryAuthVerifier(
+                Configured(configuration, "KEBAB_DEV_TOKENS") ?? MemoryAuthAccounts.TokenMap);
+        }
+    }
+
+    private static IReadOnlyList<DemoLogin> DemoLogins(IConfiguration configuration, bool isDevelopment)
+    {
+        if (Configured(configuration, "KEBAB_BETTER_AUTH_DEMO") is { } demo)
+        {
+            return JsonSerializer.Deserialize<List<DemoLogin>>(
+                       demo,
+                       new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                   ?? [];
+        }
+
+        var tokens = Configured(configuration, "KEBAB_DEV_TOKENS");
+        if (tokens is not null)
+        {
+            return new MemoryAuthVerifier(tokens).DemoLogins();
+        }
+
+        return isDevelopment
+            ? new MemoryAuthVerifier(MemoryAuthAccounts.TokenMap).DemoLogins()
+            : [];
     }
 
     /// <summary>Reads a key treating an empty value as absent, so a test or an
@@ -314,5 +350,3 @@ public partial class Program
         return string.IsNullOrEmpty(value) ? null : value;
     }
 }
-
-public sealed record LoadedAuth(IAuthPlugin Plugin, IAuthVerifier Verifier);

@@ -57,7 +57,32 @@ public static class BusSubjects
     public const string AppearanceLoad = "kebab.data.appearance.load";
     public const string AppearanceSave = "kebab.data.appearance.save";
 
+    public const string ObjectsPut = "kebab.objects.put";
+    public const string ObjectsGet = "kebab.objects.get";
+
+    public const string AuthSignIn = "kebab.auth.signIn";
+    public const string AuthVerify = "kebab.auth.verify";
+
+    public const string DataQueue = "kebab-data";
+    public const string ObjectsQueue = "kebab-objects";
+    public const string AuthQueue = "kebab-auth";
+
     public const string EventsPrefix = "kebab.events.";
+
+    public static string QueueGroup(string subject)
+    {
+        if (subject.StartsWith("kebab.objects.", StringComparison.Ordinal))
+        {
+            return ObjectsQueue;
+        }
+
+        if (subject.StartsWith("kebab.auth.", StringComparison.Ordinal))
+        {
+            return AuthQueue;
+        }
+
+        return DataQueue;
+    }
 
     public static string Event(string aggregateType, string aggregateId) =>
         $"{EventsPrefix}{aggregateType}.{Escape(aggregateId)}";
