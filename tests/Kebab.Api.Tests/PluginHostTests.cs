@@ -164,9 +164,22 @@ public sealed class PluginHostTests
     [Fact]
     public void Better_auth_express_catch_all_names_the_wildcard()
     {
-        var source = File.ReadAllText(Path.Combine(KebabRoot(), "plugins", "better-auth", "server", "src", "index.mjs"));
+        var source = File.ReadAllText(Path.Combine(KebabRoot(), "plugins", "better-auth", "server", "src", "server.mjs"));
         Assert.DoesNotContain("\"/api/auth/*\"", source, StringComparison.Ordinal);
         Assert.Contains("/api/auth/*splat", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Better_auth_server_migrates_sqlite_before_seeding()
+    {
+        var server = File.ReadAllText(Path.Combine(KebabRoot(), "plugins", "better-auth", "server", "src", "server.mjs"));
+        var migrate = server.IndexOf("runMigrations", StringComparison.Ordinal);
+        var seed = server.LastIndexOf("seedUsers(", StringComparison.Ordinal);
+        Assert.True(migrate >= 0, "Better Auth must create the user table before seed SELECT/sign-up.");
+        Assert.True(seed > migrate, "seedUsers must run after runMigrations.");
+
+        var index = File.ReadAllText(Path.Combine(KebabRoot(), "plugins", "better-auth", "server", "src", "index.mjs"));
+        Assert.Contains("migrateAndSeed", index, StringComparison.Ordinal);
     }
 
     [Fact]
