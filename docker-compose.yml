@@ -1,7 +1,11 @@
-# Local stack that is no longer wired into kebab: SQL Server, Azurite, NATS,
-# and an Entra ID emulator. In-process plugins were removed — run
-# docker-compose.mongodb.yml for the NATS sidecar stack the API talks to.
+# Local stack: SQL Server (data sidecar), Azurite (object sidecar), NATS,
+# and an Entra ID emulator (auth sidecar).
+# The kebab API/UI still run on the host (moon run kebab:dev). Point them at
+# this compose file with the docker env in .env.compose.
+# Alternate stack (MongoDB, GCS, Better Auth): docker-compose.mongodb.yml
+# Watch bus traffic: docker compose logs -f nats-log
 # Do not run both compose files at once — they share NATS :4222.
+# Only one data / one object / one auth sidecar may join a queue group.
 name: kebab
 
 services:
@@ -92,6 +96,54 @@ services:
       - ./plugins/entra-auth/seed.py:/seed.py:ro
     entrypoint: ["python", "/seed.py"]
     restart: "no"
+
+  data-sidecar:
+    build:
+      context: .
+      dockerfile: plugins/sqlserver/Dockerfile
+    environment:
+      KEBAB_NATS_URL: nats://nats:4222
+      KEBAB_SQLSERVER_CONNECTION: Server=sqlserver,1433;User Id=sa;Password=Kebab_Dev1;TrustServerCertificate=True;Initial Catalog=kebab
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      nats:
+        condition: service_started
+    restart: unless-stopped
+
+  object-sidecar:
+    build:
+      context: .
+      dockerfile: plugins/azure/Dockerfile
+    environment:
+      KEBAB_NATS_URL: nats://nats:4222
+      KEBAB_AZURE_BLOB_CONNECTION: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;
+      KEBAB_AZURE_BLOB_CONTAINER: kebab
+    depends_on:
+      - azurite
+      - nats
+    restart: unless-stopped
+
+  auth-sidecar:
+    build:
+      context: .
+      dockerfile: plugins/entra-auth/Dockerfile
+    environment:
+      KEBAB_NATS_URL: nats://nats:4222
+      KEBAB_ENTRA_AUTHORITY: http://entra:8443/6f89cf12-978b-4d23-ac18-9ef0c127cf87/v2.0
+      KEBAB_ENTRA_CLIENT_ID: 189c7070-78a3-4c13-aa18-20a2ca5755ca
+      KEBAB_ENTRA_TENANT_ID: 6f89cf12-978b-4d23-ac18-9ef0c127cf87
+      KEBAB_ENTRA_ALLOW_HTTP: "true"
+      KEBAB_ENTRA_SCOPE: openid profile email
+      KEBAB_ENTRA_ROLE_MAP: '{"Reader":"Reader","Reviewer":"Reviewer","Admin":"Admin","Root":"Root","rhea@kebab.local":"Reader","rae@kebab.local":"Reviewer","ada@kebab.local":"Admin","root@kebab.local":"Root"}'
+    depends_on:
+      entra:
+        condition: service_healthy
+      entra-seed:
+        condition: service_completed_successfully
+      nats:
+        condition: service_started
+    restart: unless-stopped
 
 volumes:
   entra-data:

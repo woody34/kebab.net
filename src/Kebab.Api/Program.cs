@@ -320,7 +320,9 @@ public partial class Program
 
     private static IReadOnlyList<DemoLogin> DemoLogins(IConfiguration configuration, bool isDevelopment)
     {
-        if (Configured(configuration, "KEBAB_BETTER_AUTH_DEMO") is { } demo)
+        var demo = Configured(configuration, "KEBAB_BETTER_AUTH_DEMO")
+            ?? Configured(configuration, "KEBAB_ENTRA_DEMO");
+        if (demo is not null)
         {
             return JsonSerializer.Deserialize<List<DemoLogin>>(
                        demo,

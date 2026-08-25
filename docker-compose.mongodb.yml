@@ -2,8 +2,7 @@
 # (object sidecar), NATS, and Better Auth (auth sidecar).
 # The kebab API/UI still run on the host (moon run kebab:dev). Point them at
 # this compose file with the docker env in .env.compose.mongodb.
-# Default stack (SQL Server, Azurite, Entra): docker-compose.yml no longer
-# wires into the API — in-process plugins were removed.
+# Default stack (SQL Server, Azurite, Entra sidecars): docker-compose.yml.
 # Watch bus traffic: docker compose -f docker-compose.mongodb.yml logs -f nats-log
 # Do not run both compose files at once — they share NATS :4222.
 name: kebab-mongodb

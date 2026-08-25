@@ -31,9 +31,9 @@ The solution targets **.NET 10** (`Directory.Build.props`).
   SIGSEGV native Kokoro (`onnxruntime-node`). kokoro-js in Node only
   accepts the `cpu` device (`wasm` is browser-only).
 - **MongoDB is not required for kebab:dev.** The default bus is loopback with
-  in-memory consumers. Compose Mongo (`docker-compose.mongodb.yml`) runs
-  MongoDB, fake-gcs-server, NATS, and sidecars so the API can set
-  `KEBAB_BUS=nats`.
+  in-memory consumers. `docker-compose.yml` runs SQL Server, Azurite, NATS, and
+  Entra sidecars; `docker-compose.mongodb.yml` runs MongoDB, fake-gcs-server,
+  NATS, and Better Auth. Either stack is `KEBAB_BUS=nats`.
 
 ## Configuration
 
@@ -77,6 +77,7 @@ src/
                           human surfaces), tenant identity — no persistence
                           vendor
 plugins/                  out-of-process sidecars the API never loads:
+                          sqlserver, azure, filesystem, jwt-auth, entra-auth,
                           mongodb-ts, gcs-ts, better-auth/server
 web/                      Angular reader, review, and account surfaces
 e2e/                      Playwright living-docs captures (Clio-style producer)
@@ -93,9 +94,10 @@ binds **bus clients**. The API only **produces** on `kebab.data.*`,
 `kebab.objects.*`, `kebab.auth.*`, and `kebab.events.*`. Sidecars **consume**.
 `KEBAB_BUS` defaults to `loopback` so tests and `kebab:dev-api` stay one
 process with in-memory consumers and no broker. Compose selects `nats`
-(`KEBAB_NATS_URL=nats://127.0.0.1:4222`); mongodb-ts, gcs-ts, and Better Auth
-reply on the broker. In-process plugins (DLL load by id, `KEBAB_*_PLUGIN`)
-were removed. A leftover plugin id fails at startup.
+(`KEBAB_NATS_URL=nats://127.0.0.1:4222`). Default compose replies with SQL,
+Azure Blob, and Entra; Mongo compose replies with mongodb-ts, gcs-ts, and
+Better Auth. In-process plugins (DLL load by id, `KEBAB_*_PLUGIN`) were
+removed. A leftover plugin id fails at startup.
 
 ## Tasks
 
@@ -217,20 +219,39 @@ Bearer tokens still work for tests, ingest, and this seed script. When both a
 cookie and `Authorization` are present, the header wins.
 
 `KEBAB_BUS=loopback` binds an in-memory auth consumer from `KEBAB_DEV_TOKENS`
-(or the bundled Development map). `KEBAB_BUS=nats` expects the Better Auth
-sidecar in `docker-compose.mongodb.yml`. Demo shortcuts on the login page come
-from host env (`KEBAB_DEV_TOKENS` or `KEBAB_BETTER_AUTH_DEMO`); passwords are
-never placed on `/config.json`. `GET /api/auth/demo` lists those accounts **in
-Development only**.
+(or the bundled Development map). `KEBAB_BUS=nats` expects an auth sidecar —
+Entra in `docker-compose.yml`, or Better Auth in `docker-compose.mongodb.yml`.
+Demo shortcuts on the login page come from host env (`KEBAB_DEV_TOKENS`,
+`KEBAB_BETTER_AUTH_DEMO`, or `KEBAB_ENTRA_DEMO`); passwords are never placed
+on `/config.json`. `GET /api/auth/demo` lists those accounts **in Development
+only**.
 
-In-process auth plugins (`jwt`, `entra`, HTTP Better Auth client) were removed.
-Unset `KEBAB_AUTH_PLUGIN` / `KEBAB_AUTH`; a leftover id fails at startup.
+In-process auth plugins (`jwt`, `entra`, HTTP Better Auth client) were
+removed. JWT and Entra now run as sidecars on `kebab.auth.*`. Unset
+`KEBAB_AUTH_PLUGIN` / `KEBAB_AUTH`; a leftover id fails at startup.
 
 ## Docker Compose
 
-The stack the API talks to is Mongo + NATS sidecars. The kebab API and Angular
-app still run on the host; compose does not start `kebab:dev-api`. The login
-page shows `sidecar`.
+Two alternative stacks. The kebab API and Angular app still run on the host;
+compose does not start `kebab:dev-api`. The login page shows `sidecar`. Do not
+run both compose files at once — they share NATS :4222. Only one data, one
+object, and one auth sidecar may join a queue group.
+
+**SQL + Azurite + Entra** (default `docker-compose.yml`):
+
+```bash
+docker compose up -d
+cp .env.compose .env
+moon run kebab:dev
+```
+
+That starts SQL Server on :1433, Azurite on :10000, NATS on :4222
+(`--max_payload` 64MiB), the Entra emulator on :8443, the SQL data sidecar,
+the Azure Blob object sidecar, and the Entra auth sidecar. `.env.compose`
+sets `KEBAB_BUS=nats` and `KEBAB_ENTRA_DEMO` for login shortcuts. Watch the
+bus with `docker compose logs -f nats-log`.
+
+**Mongo + GCS + Better Auth**:
 
 ```bash
 docker compose -f docker-compose.mongodb.yml up -d
@@ -238,14 +259,13 @@ cp .env.compose.mongodb .env
 moon run kebab:dev
 ```
 
-That starts MongoDB, fake-gcs-server on :4443, NATS on :4222 (`--max_payload`
-64MiB), the mongodb-ts data sidecar, the gcs-ts object sidecar, and Better Auth
-on :3301 (HTTP plus `kebab.auth.*`). `.env.compose.mongodb` sets `KEBAB_BUS=nats`.
-Watch the bus with `docker compose -f docker-compose.mongodb.yml logs -f nats-log`.
+That starts MongoDB, fake-gcs-server on :4443, NATS on :4222, the mongodb-ts
+data sidecar, the gcs-ts object sidecar, and Better Auth on :3301 (HTTP plus
+`kebab.auth.*`). `.env.compose.mongodb` sets `KEBAB_BUS=nats`.
 
-`docker-compose.yml` still starts SQL Server, Azurite, and the Entra emulator
-if you need those processes, but kebab no longer loads them. Do not run both
-compose files at once — they share NATS :4222.
+JWT (`plugins/jwt-auth`) and filesystem (`plugins/filesystem`) sidecars have
+Dockerfiles for the same subjects. Run one of those instead of Entra/Better
+Auth or Azure/GCS — not beside them on the same queue.
 
 NATS monitoring is on `http://127.0.0.1:8222`.
 
@@ -366,9 +386,10 @@ apply.
 
 Screenshots and video land in the object sidecar: an in-memory consumer on
 loopback, or `kebab.objects.put` / `kebab.objects.get` (base64 JSON) when
-`KEBAB_BUS=nats`. Compose Mongo uses gcs-ts against fake-gcs-server. The HTTP
-surface is unchanged — they are served from `/assets/{key}` with content types
-inferred from the extension. The route is deliberately unauthenticated —
+`KEBAB_BUS=nats`. Default compose uses the Azure Blob sidecar against Azurite.
+Compose Mongo uses gcs-ts against fake-gcs-server. The filesystem sidecar
+writes under `KEBAB_ASSET_DIR`. The HTTP surface is unchanged — they are
+served from `/assets/{key}` with content types inferred from the extension. The route is deliberately unauthenticated —
 `<img>` and `<video>` cannot attach a session cookie's sibling `Authorization`
 header, and we do not gate assets on the session cookie either — so asset URLs
 are unguessable-by-construction (`{slug}/{revisionId}/{filename}`) rather than
@@ -390,8 +411,9 @@ The API is not a catalog of databases. To add Postgres, S3, or anything else:
 3. Run that process next to NATS. Point the API at `KEBAB_BUS=nats`. Do not
    load a DLL into the API process.
 
-`plugins/mongodb-ts`, `plugins/gcs-ts`, and `plugins/better-auth/server` are
-the in-tree sidecars.
+`plugins/sqlserver`, `plugins/azure`, `plugins/filesystem`, `plugins/jwt-auth`,
+`plugins/entra-auth`, `plugins/mongodb-ts`, `plugins/gcs-ts`, and
+`plugins/better-auth/server` are the in-tree sidecars.
 
 ## Events
 
@@ -424,9 +446,12 @@ What the suites pin, beyond the usual:
   {anonymous, reader, reviewer, admin}.
 - **Repository conformance** — in-memory loopback stores proven for
   round-trips, listing order, miss paths, unique slug on create and save, and
-  the same article/record semantics through bus clients. TypeScript MongoDB
-  and GCS sidecars use `mongodb-memory-server` and fake-gcs-server. Better Auth
-  migrates sqlite before seed and answers `kebab.auth.*`.
+  the same article/record semantics through bus clients. SQL Server and Azure
+  Blob sidecars use Testcontainers (skipped without Docker). JWT and Entra
+  verifiers are unit-tested; filesystem objects round-trip a temp directory.
+  TypeScript MongoDB and GCS sidecars use `mongodb-memory-server` and
+  fake-gcs-server. Better Auth migrates sqlite before seed and answers
+  `kebab.auth.*`.
 - **Zip safety** — refusal above every cap, acceptance at the limit, and
   hostile inputs: forged declared sizes, traversal paths, duplicate basenames.
 - **Auth** — timing-safe machine-token comparison, bare-vs-Bearer parsing,
@@ -461,6 +486,3 @@ Deliberate, not accidental:
   pagination, so neither does the port.
 - Events are published on the bus (`kebab.events.*`); compose's `nats-log`
   sidecar prints them. JetStream persistence is not wired yet.
-- In-process plugins (SQL Server, Azure Blob, GCS .NET, JWT, Entra, and the
-  in-memory plugin ids) were removed. Choose `KEBAB_BUS=loopback` or `nats`.
-  The compose Mongo sidecars are the out-of-process path.

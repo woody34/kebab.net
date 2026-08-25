@@ -138,6 +138,30 @@ public sealed class BusHostTests
         Assert.DoesNotContain("Kebab.Plugin.JwtAuth", names);
         Assert.DoesNotContain("Kebab.Plugin.BetterAuth", names);
         Assert.DoesNotContain("Kebab.Plugin.EntraAuth", names);
+        Assert.DoesNotContain("Kebab.Sidecar.Sql", names);
+        Assert.DoesNotContain("Kebab.Sidecar.AzureBlobs", names);
+        Assert.DoesNotContain("Kebab.Sidecar.FileSystem", names);
+        Assert.DoesNotContain("Kebab.Sidecar.JwtAuth", names);
+        Assert.DoesNotContain("Kebab.Sidecar.EntraAuth", names);
+    }
+
+    [Fact]
+    public void Entra_demo_shortcuts_are_read_from_host_env()
+    {
+        var services = new ServiceCollection();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["KEBAB_BUS"] = "loopback",
+                ["KEBAB_ENTRA_DEMO"] =
+                    """[{"email":"rhea@kebab.local","password":"reader","name":"Rhea","roles":["Reader"]}]""",
+            })
+            .Build();
+        Program.RegisterStores(services, configuration, isDevelopment: true);
+        using var provider = services.BuildServiceProvider();
+
+        var accounts = provider.GetRequiredService<BusAuthClient>().DemoLogins();
+        Assert.Equal("rhea@kebab.local", Assert.Single(accounts).Email);
     }
 
     [Fact]
@@ -167,6 +191,18 @@ public sealed class BusHostTests
         Assert.False(File.Exists(Path.Combine(root, "src", "Kebab.Infrastructure.Bus", "PluginContracts.cs")));
         Assert.True(File.Exists(Path.Combine(root, "src", "Kebab.Infrastructure.Memory", "Kebab.Infrastructure.Memory.csproj")));
         Assert.True(File.Exists(Path.Combine(root, "src", "Kebab.Infrastructure.MemoryAuth", "Kebab.Infrastructure.MemoryAuth.csproj")));
+        string[] sidecars =
+        [
+            "plugins/sqlserver/Kebab.Sidecar.Sql.csproj",
+            "plugins/azure/Kebab.Sidecar.AzureBlobs.csproj",
+            "plugins/filesystem/Kebab.Sidecar.FileSystem.csproj",
+            "plugins/jwt-auth/Kebab.Sidecar.JwtAuth.csproj",
+            "plugins/entra-auth/Kebab.Sidecar.EntraAuth.csproj",
+        ];
+        foreach (var relative in sidecars)
+        {
+            Assert.True(File.Exists(Path.Combine(root, relative)), relative);
+        }
     }
 
     private static string MemoryAuthMap() =>

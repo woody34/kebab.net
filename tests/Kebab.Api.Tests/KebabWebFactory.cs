@@ -94,6 +94,7 @@ public sealed class KebabWebFactory : WebApplicationFactory<Program>
             ["KEBAB_GCS_BUCKET"] = "",
             ["KEBAB_BETTER_AUTH_URL"] = "",
             ["KEBAB_BETTER_AUTH_DEMO"] = "",
+            ["KEBAB_ENTRA_DEMO"] = "",
             ["KEBAB_NOTIFICATION_CATALOG"] = "",
             ["KEBAB_STANDARDS_REGISTRY"] = "",
         };
