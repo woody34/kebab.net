@@ -220,11 +220,12 @@ public partial class Program
                     services.AddSingleton(nats);
                     services.AddSingleton<IMessageBus>(nats);
                     services.AddHostedService(_ => nats);
-                    services.AddHostedService(provider =>
+                    services.AddSingleton(provider =>
                         new SidecarReadiness(
                             provider.GetRequiredService<IMessageBus>(),
                             provider.GetService<ILogger<SidecarReadiness>>()
                                 ?? NullLogger<SidecarReadiness>.Instance));
+                    services.AddHostedService(provider => provider.GetRequiredService<SidecarReadiness>());
                     break;
                 }
 

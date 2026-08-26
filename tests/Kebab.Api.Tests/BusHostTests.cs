@@ -207,10 +207,38 @@ public sealed class BusHostTests
     }
 
     [Fact]
+    public void Nats_request_reply_uses_the_shared_inbox()
+    {
+        Assert.Equal(
+            NATS.Client.Core.NatsRequestReplyMode.SharedInbox,
+            NatsMessageBus.Options("nats://127.0.0.1:4222", retryOnInitialConnect: false).RequestReplyMode);
+    }
+
+    [Fact]
+    public void Sidecar_host_connects_before_binding_consumers()
+    {
+        var source = File.ReadAllText(Path.Combine(KebabRoot(), "src", "Kebab.Infrastructure.Bus", "NatsSidecar.cs"));
+        var start = source.IndexOf("await host.StartAsync", StringComparison.Ordinal);
+        var bind = source.IndexOf("bind(nats)", StringComparison.Ordinal);
+        Assert.True(start >= 0, "NatsSidecar must start the NATS connection first.");
+        Assert.True(bind > start, "Consumers must bind after NATS is connected.");
+        Assert.Contains("kebab sidecar subscribed", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Health_stays_unavailable_until_nats_sidecars_reply()
+    {
+        var health = File.ReadAllText(Path.Combine(KebabRoot(), "src", "Kebab.Api", "Transport", "MachineEndpoints.cs"));
+        Assert.Contains("waiting_for_sidecars", health, StringComparison.Ordinal);
+        Assert.Contains("SidecarReadiness", health, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Dev_ui_waits_for_the_api_health_endpoint_before_ng_serve()
     {
         var moon = File.ReadAllText(Path.Combine(KebabRoot(), "moon.yml"));
         Assert.Contains("/api/health", moon, StringComparison.Ordinal);
+        Assert.Contains("seq 1 180", moon, StringComparison.Ordinal);
         Assert.Contains("npm --prefix web start", moon, StringComparison.Ordinal);
     }
 

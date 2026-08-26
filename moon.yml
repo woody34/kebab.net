@@ -100,7 +100,7 @@ tasks:
     script: |
       set -euo pipefail
       echo "Waiting for kebab API at http://127.0.0.1:3000/api/health"
-      for _ in $(seq 1 90); do
+      for _ in $(seq 1 180); do
         if curl -sf http://127.0.0.1:3000/api/health >/dev/null; then
           exec npm --prefix web start
         fi

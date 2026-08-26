@@ -3,6 +3,7 @@ using Kebab.Application;
 using Kebab.Contract;
 using Kebab.Domain;
 using Kebab.Infrastructure.Auth;
+using Kebab.Infrastructure.Bus;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Net.Http.Headers;
@@ -15,7 +16,8 @@ public sealed class MachineEndpoints(
     VerificationService verification,
     IConfiguration configuration,
     Registries registries,
-    ILogger<MachineEndpoints> logger) : ControllerBase
+    ILogger<MachineEndpoints> logger,
+    IEnumerable<SidecarReadiness> sidecars) : ControllerBase
 {
     private enum IngestBodyKind
     {
@@ -26,7 +28,15 @@ public sealed class MachineEndpoints(
     }
 
     [HttpGet("/api/health")]
-    public IActionResult Health() => Ok(new { status = "ok" });
+    public IActionResult Health()
+    {
+        if (sidecars.Any(sidecar => !sidecar.Ready))
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { status = "waiting_for_sidecars" });
+        }
+
+        return Ok(new { status = "ok" });
+    }
 
     [HttpPost("/api/ingest")]
     [RequestSizeLimit(IngestLimits.MaxRequestBytes)]

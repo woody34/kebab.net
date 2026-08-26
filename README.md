@@ -254,8 +254,11 @@ sidecars:
 `.env.compose` sets `KEBAB_BUS=nats` and `KEBAB_ENTRA_DEMO` for login
 shortcuts. `nats-log` watches **events** (`kebab.events.>`) only — a
 catch-all `kebab.>` subscriber is not a sidecar, so NATS would wait the full
-request timeout instead of returning no-responders. Watch request-reply on
-the sidecars: `docker compose logs -f data-sidecar auth-sidecar`. Event
+request timeout instead of returning no-responders. `GET /api/health` stays
+**503** until the data, object, and auth sidecars answer; `kebab:dev-ui`
+waits for 200. Recreate the stack if nats-log or a leftover sidecar from the
+other compose file is still subscribed: `docker compose down && docker compose up -d --build`.
+Watch request-reply on the sidecars: `docker compose logs -f data-sidecar auth-sidecar`. Event
 traffic: `docker compose logs -f nats-log`.
 
 **Mongo + GCS + Better Auth**:

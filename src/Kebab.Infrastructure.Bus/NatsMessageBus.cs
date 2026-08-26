@@ -14,6 +14,7 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
     internal const int MissingSidecarAttempts = 4;
     internal static readonly TimeSpan MissingSidecarRetry = TimeSpan.FromMilliseconds(200);
 
+    private static readonly NatsRawSerializer<byte[]> Bytes = NatsRawSerializer<byte[]>.Default;
     private readonly string _url;
     private readonly bool _retryOnInitialConnect;
     private readonly SemaphoreSlim _connect = new(1, 1);
@@ -47,12 +48,17 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
                 reply = BusReply.Fail("unknown", new PortError.Backend(error.Message));
             }
 
-            if (string.IsNullOrEmpty(msg.ReplyTo))
+            try
             {
-                return;
+                await msg.ReplyAsync(
+                    reply.ToArray(),
+                    serializer: Bytes,
+                    cancellationToken: cancellationToken);
             }
-
-            await msg.ReplyAsync(reply.ToArray(), cancellationToken: cancellationToken);
+            catch (NatsException) when (string.IsNullOrEmpty(msg.ReplyTo))
+            {
+                // Publish-only traffic has no inbox.
+            }
         });
 
     public IDisposable Subscribe(string subject, BusHandler handler) =>
@@ -74,6 +80,8 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
                 var reply = await connection.RequestAsync<byte[], byte[]>(
                     subject,
                     bytes,
+                    requestSerializer: Bytes,
+                    replySerializer: Bytes,
                     replyOpts: new NatsSubOpts { ThrowIfNoResponders = true },
                     cancellationToken: cancellationToken);
                 if (reply.HasNoResponders)
@@ -108,7 +116,11 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
         CancellationToken cancellationToken = default)
     {
         var connection = await Connection(cancellationToken);
-        await connection.PublishAsync(subject, payload.ToArray(), cancellationToken: cancellationToken);
+        await connection.PublishAsync(
+            subject,
+            payload.ToArray(),
+            serializer: Bytes,
+            cancellationToken: cancellationToken);
     }
 
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
@@ -171,6 +183,21 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
     internal static string MissingSidecar(string subject) =>
         $"No sidecar is subscribed to \"{subject}\". Start docker compose so the matching data, object, or auth sidecar is running.";
 
+    internal static NatsOpts Options(string url, bool retryOnInitialConnect) =>
+        NatsOpts.Default with
+        {
+            Url = url,
+            Name = "kebab",
+            ConnectTimeout = TimeSpan.FromSeconds(retryOnInitialConnect ? 10 : 2),
+            RequestTimeout = TimeSpan.FromSeconds(30),
+            RetryOnInitialConnect = retryOnInitialConnect,
+            // Direct is the NATS.Net 3 default. It correlates replies on a
+            // connection-level inbox interceptor; two connections (host API
+            // and a compose sidecar) can accept the request and still never
+            // deliver the reply, which surfaces as a 30s "No reply received".
+            RequestReplyMode = NatsRequestReplyMode.SharedInbox,
+        };
+
     private IDisposable Bind(
         string subject,
         string? queueGroup,
@@ -197,6 +224,7 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
         return await connection.SubscribeCoreAsync<byte[]>(
             subject,
             queueGroup,
+            serializer: Bytes,
             cancellationToken: cancellationToken);
     }
 
@@ -223,15 +251,7 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
 
             try
             {
-                var opts = NatsOpts.Default with
-                {
-                    Url = _url,
-                    Name = "kebab",
-                    ConnectTimeout = TimeSpan.FromSeconds(_retryOnInitialConnect ? 10 : 2),
-                    RequestTimeout = TimeSpan.FromSeconds(30),
-                    RetryOnInitialConnect = _retryOnInitialConnect,
-                };
-                var connection = new NatsConnection(opts);
+                var connection = new NatsConnection(Options(_url, _retryOnInitialConnect));
                 await connection.ConnectAsync();
                 _connection = connection;
             }

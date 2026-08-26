@@ -40,7 +40,25 @@ public static class NatsSidecar
         builder.Services.AddSingleton(nats);
         builder.Services.AddSingleton<IMessageBus>(nats);
         builder.Services.AddHostedService(_ => nats);
-        builder.Services.AddHostedService(provider => bind(provider.GetRequiredService<IMessageBus>()));
-        await builder.Build().RunAsync(cancellationToken);
+        using var host = builder.Build();
+        // The generic host constructs every IHostedService before any
+        // StartAsync. Binding in that window would SubscribeCoreAsync before
+        // the connection exists. Connect first, then bind consumers.
+        await host.StartAsync(cancellationToken);
+        var consumer = bind(nats);
+        await consumer.StartAsync(cancellationToken);
+        Console.WriteLine("kebab sidecar subscribed");
+        try
+        {
+            await host.WaitForShutdownAsync(cancellationToken);
+        }
+        finally
+        {
+            await consumer.StopAsync(CancellationToken.None);
+            if (consumer is IDisposable disposable)
+            {
+                disposable.Dispose();
+            }
+        }
     }
 }
