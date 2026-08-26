@@ -25,7 +25,7 @@ public sealed class AuthEndpoints(
         if (!signedIn.IsOk)
         {
             logger.LogWarning("Sign-in refused for {Email}: {Detail}", email, signedIn.Error!.Message);
-            return this.Error(401, "Invalid email or password");
+            return this.MapAuth(signedIn.Error!, logger, invalidMessage: "Invalid email or password");
         }
 
         var session = signedIn.Value!;

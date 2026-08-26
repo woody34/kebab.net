@@ -3,7 +3,11 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
+using Kebab.Domain;
 using Kebab.TestSupport;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kebab.Api.Tests;
 
@@ -237,4 +241,41 @@ public sealed class HttpContractTests : IClassFixture<KebabWebFactory>
         {
             Content = new StringContent(CaptureBuilder.Json(slug), Encoding.UTF8, "application/json"),
         };
+}
+
+public sealed class ConfigWhenAppearanceIsDownFactory : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+        KebabWebFactory.Harden(builder, KebabWebFactory.HermeticSettings());
+        builder.ConfigureServices(services =>
+            services.AddSingleton<IAppearanceRepository>(new DownAppearanceStore()));
+    }
+
+    private sealed class DownAppearanceStore : IAppearanceRepository
+    {
+        public Task<Result<SiteAppearance, PortError>> Load() =>
+            Task.FromResult(Result<SiteAppearance, PortError>.Err(
+                new PortError.Backend("No sidecar is subscribed to \"kebab.data.appearance.load\".")));
+
+        public Task<Result<SiteAppearance, PortError>> Save(SiteAppearance appearance) => Load();
+    }
+}
+
+public sealed class ConfigFallbackHttpTests : IClassFixture<ConfigWhenAppearanceIsDownFactory>
+{
+    private readonly HttpClient _client;
+
+    public ConfigFallbackHttpTests(ConfigWhenAppearanceIsDownFactory factory) =>
+        _client = factory.CreateClient();
+
+    [Fact]
+    public async Task Branding_still_loads_from_tenant_defaults_when_the_appearance_store_is_down()
+    {
+        var response = await _client.GetAsync("/config.json");
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("Knowledge Base", body!["appTitle"]!.GetValue<string>());
+    }
 }

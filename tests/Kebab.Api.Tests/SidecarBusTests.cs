@@ -29,6 +29,17 @@ public sealed class SidecarBusTests
     }
 
     [Fact]
+    public async Task Sign_in_without_an_auth_sidecar_is_unavailable_not_a_bad_password()
+    {
+        var bus = new LoopbackMessageBus();
+        var client = new BusAuthClient(bus, []);
+        var signedIn = await client.SignIn("ada@kebab.local", "admin");
+        Assert.False(signedIn.IsOk);
+        Assert.IsType<AuthError.Unavailable>(signedIn.Error);
+        Assert.Contains("kebab.auth.signIn", signedIn.Error!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Object_put_without_a_consumer_is_a_backend_failure()
     {
         var store = new BusAssetStore(new BusObjectStore(new LoopbackMessageBus()), "/assets");

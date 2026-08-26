@@ -1,6 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using Kebab.Domain;
 using Kebab.Infrastructure.Auth;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kebab.Api.Tests;
 
@@ -99,4 +104,48 @@ public sealed class LoginHttpTests : IClassFixture<KebabWebFactory>
     private sealed record DemoBody(string Email, string Password, string Name, string[] Roles);
 
     private sealed record PluginBody(string Id);
+}
+
+public sealed class AuthSidecarDownFactory : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+        KebabWebFactory.Harden(builder, KebabWebFactory.HermeticSettings());
+        builder.ConfigureServices(services =>
+            services.AddSingleton<IAuthVerifier>(new DownAuth()));
+    }
+
+    private sealed class DownAuth : IAuthVerifier, ICredentialLogin
+    {
+        public Task<Result<Session, AuthError>> Verify(string bearer) =>
+            Task.FromResult(Result<Session, AuthError>.Err(
+                new AuthError.Unavailable("No sidecar is subscribed to \"kebab.auth.signIn\".")));
+
+        public Task<Result<Session, AuthError>> SignIn(string identifier, string password) => Verify(identifier);
+
+        public IReadOnlyList<DemoLogin> DemoLogins() => [];
+    }
+}
+
+public sealed class AuthSidecarDownHttpTests : IClassFixture<AuthSidecarDownFactory>
+{
+    private readonly HttpClient _client;
+
+    public AuthSidecarDownHttpTests(AuthSidecarDownFactory factory) => _client = factory.CreateClient();
+
+    [Fact]
+    public async Task Sign_in_is_service_unavailable_when_the_auth_sidecar_does_not_reply()
+    {
+        var response = await _client.PostAsJsonAsync("/api/auth/login", new
+        {
+            email = "ada@kebab.local",
+            password = "admin",
+        });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+        var body = await response.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Contains("sidecar", body!["error"]!.GetValue<string>(), StringComparison.OrdinalIgnoreCase);
+    }
 }

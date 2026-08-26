@@ -8,6 +8,8 @@ using Kebab.Infrastructure.Bus;
 using Kebab.Infrastructure.Memory;
 using Kebab.Infrastructure.MemoryAuth;
 using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 var builder = WebApplication.CreateBuilder(args);
 Program.LoadDotEnv(builder.Configuration);
@@ -218,6 +220,11 @@ public partial class Program
                     services.AddSingleton(nats);
                     services.AddSingleton<IMessageBus>(nats);
                     services.AddHostedService(_ => nats);
+                    services.AddHostedService(provider =>
+                        new SidecarReadiness(
+                            provider.GetRequiredService<IMessageBus>(),
+                            provider.GetService<ILogger<SidecarReadiness>>()
+                                ?? NullLogger<SidecarReadiness>.Instance));
                     break;
                 }
 

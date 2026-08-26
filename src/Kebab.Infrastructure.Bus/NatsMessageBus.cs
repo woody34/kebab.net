@@ -1,3 +1,4 @@
+using Kebab.Domain;
 using Microsoft.Extensions.Hosting;
 using NATS.Client.Core;
 
@@ -10,6 +11,9 @@ namespace Kebab.Infrastructure.Bus;
 /// </summary>
 public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposable, IDisposable
 {
+    internal const int MissingSidecarAttempts = 4;
+    internal static readonly TimeSpan MissingSidecarRetry = TimeSpan.FromMilliseconds(200);
+
     private readonly string _url;
     private readonly bool _retryOnInitialConnect;
     private readonly SemaphoreSlim _connect = new(1, 1);
@@ -33,11 +37,22 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
     public IDisposable Reply(string subject, BusReplyHandler handler) =>
         Bind(subject, BusSubjects.QueueGroup(subject), async (msg, cancellationToken) =>
         {
-            var reply = await handler(msg.Data ?? [], cancellationToken);
-            if (!string.IsNullOrEmpty(msg.ReplyTo))
+            ReadOnlyMemory<byte> reply;
+            try
             {
-                await msg.ReplyAsync(reply.ToArray(), cancellationToken: cancellationToken);
+                reply = await handler(msg.Data ?? [], cancellationToken);
             }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                reply = BusReply.Fail("unknown", new PortError.Backend(error.Message));
+            }
+
+            if (string.IsNullOrEmpty(msg.ReplyTo))
+            {
+                return;
+            }
+
+            await msg.ReplyAsync(reply.ToArray(), cancellationToken: cancellationToken);
         });
 
     public IDisposable Subscribe(string subject, BusHandler handler) =>
@@ -50,11 +65,41 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
         CancellationToken cancellationToken = default)
     {
         var connection = await Connection(cancellationToken);
-        var reply = await connection.RequestAsync<byte[], byte[]>(
-            subject,
-            payload.ToArray(),
-            cancellationToken: cancellationToken);
-        return reply.Data ?? [];
+        var bytes = payload.ToArray();
+        Exception? last = null;
+        for (var attempt = 1; attempt <= MissingSidecarAttempts; attempt++)
+        {
+            try
+            {
+                var reply = await connection.RequestAsync<byte[], byte[]>(
+                    subject,
+                    bytes,
+                    replyOpts: new NatsSubOpts { ThrowIfNoResponders = true },
+                    cancellationToken: cancellationToken);
+                if (reply.HasNoResponders)
+                {
+                    throw new NatsNoRespondersException();
+                }
+
+                return reply.Data ?? [];
+            }
+            catch (Exception error) when (error is not OperationCanceledException && IsNoResponders(error))
+            {
+                last = error;
+                if (attempt == MissingSidecarAttempts)
+                {
+                    break;
+                }
+
+                await Task.Delay(MissingSidecarRetry, cancellationToken);
+            }
+            catch (Exception error) when (error is not OperationCanceledException && IsNoReply(error))
+            {
+                throw new InvalidOperationException(MissingSidecar(subject), error);
+            }
+        }
+
+        throw new InvalidOperationException(MissingSidecar(subject), last);
     }
 
     public async Task Publish(
@@ -96,6 +141,36 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
         _connect.Dispose();
     }
 
+    internal static bool IsMissingSidecar(Exception error) =>
+        IsNoResponders(error) || IsNoReply(error);
+
+    internal static bool IsNoResponders(Exception error) =>
+        Matches(error, current =>
+            current is NatsNoRespondersException
+            || current.Message.Contains("No responders", StringComparison.OrdinalIgnoreCase)
+            || current.Message.Contains("No sidecar", StringComparison.Ordinal));
+
+    internal static bool IsNoReply(Exception error) =>
+        Matches(error, current =>
+            current is NatsNoReplyException
+            || current.Message.Contains("No reply received", StringComparison.Ordinal));
+
+    private static bool Matches(Exception error, Func<Exception, bool> test)
+    {
+        for (var current = error; current is not null; current = current.InnerException)
+        {
+            if (test(current))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static string MissingSidecar(string subject) =>
+        $"No sidecar is subscribed to \"{subject}\". Start docker compose so the matching data, object, or auth sidecar is running.";
+
     private IDisposable Bind(
         string subject,
         string? queueGroup,
@@ -103,12 +178,8 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
     {
         var cts = new CancellationTokenSource();
         var sub = Subscribe(subject, queueGroup, cts.Token).GetAwaiter().GetResult();
-        var drain = Task.Run(() => Drain(sub, consume, cts.Token), cts.Token);
-        var binding = new Unsubscriber(() =>
-        {
-            cts.Cancel();
-            drain.ContinueWith(_ => sub.DisposeAsync().AsTask(), TaskScheduler.Default);
-        });
+        var drain = Task.Run(() => Drain(sub, consume, cts.Token));
+        var binding = new Binding(sub, cts, drain);
         lock (_bindings)
         {
             _bindings.Add(binding);
@@ -201,18 +272,29 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
+        finally
+        {
+            GC.KeepAlive(sub);
+        }
     }
 
-    private sealed class Unsubscriber(Action unsubscribe) : IDisposable
+    /// <summary>
+    /// Holds the NATS subscription strongly. The client only keeps a weak
+    /// reference; dropping this lets GC unsubscribe and requests time out.
+    /// </summary>
+    private sealed class Binding(INatsSub<byte[]> sub, CancellationTokenSource cts, Task drain) : IDisposable
     {
         private int _done;
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _done, 1) == 0)
+            if (Interlocked.Exchange(ref _done, 1) != 0)
             {
-                unsubscribe();
+                return;
             }
+
+            cts.Cancel();
+            drain.ContinueWith(_ => sub.DisposeAsync().AsTask(), TaskScheduler.Default);
         }
     }
 }

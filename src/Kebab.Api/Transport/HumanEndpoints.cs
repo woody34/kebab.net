@@ -33,7 +33,10 @@ public sealed class HumanEndpoints(
         var loaded = await appearance.Load();
         if (!loaded.IsOk)
         {
-            return this.StorageFailure(logger, loaded.Error!.Message);
+            logger.LogWarning(
+                "Appearance overlay unavailable, using tenant defaults: {Detail}",
+                loaded.Error!.Message);
+            return Ok(Branding.Resolve(tenant, SiteAppearance.Empty, assets));
         }
 
         return Ok(Branding.Resolve(tenant, loaded.Value ?? SiteAppearance.Empty, assets));
@@ -916,16 +919,7 @@ public sealed class HumanEndpoints(
         return Result<Session, AuthError>.Err(new AuthError.MissingToken());
     }
 
-    private IActionResult AuthFailure(AuthError error)
-    {
-        if (error is AuthError.InvalidToken invalid)
-        {
-            logger.LogWarning("Token verification failed: {Detail}", invalid.Detail);
-            return this.Error(401, "Invalid token");
-        }
-
-        return this.Error(401, error.Message);
-    }
+    private IActionResult AuthFailure(AuthError error) => this.MapAuth(error, logger);
 }
 
 public static class HumanLimits

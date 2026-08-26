@@ -50,6 +50,7 @@ public sealed class BusHostTests
 
         var hosted = provider.GetServices<IHostedService>().ToList();
         Assert.Contains(hosted, service => service is NatsMessageBus);
+        Assert.Contains(hosted, service => service is SidecarReadiness);
         Assert.DoesNotContain(hosted, service => service is DataConsumer);
         Assert.DoesNotContain(hosted, service => service is ObjectStoreConsumer);
         Assert.DoesNotContain(hosted, service => service is AuthStoreConsumer);
@@ -206,6 +207,14 @@ public sealed class BusHostTests
     }
 
     [Fact]
+    public void Dev_ui_waits_for_the_api_health_endpoint_before_ng_serve()
+    {
+        var moon = File.ReadAllText(Path.Combine(KebabRoot(), "moon.yml"));
+        Assert.Contains("/api/health", moon, StringComparison.Ordinal);
+        Assert.Contains("npm --prefix web start", moon, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Both_compose_stacks_start_data_object_and_auth_sidecars()
     {
         var root = KebabRoot();
@@ -230,6 +239,8 @@ public sealed class BusHostTests
         Assert.DoesNotContain("--max_payload", natsCompose, StringComparison.Ordinal);
         Assert.Contains("nats.conf", natsCompose, StringComparison.Ordinal);
         Assert.Contains("network_mode: service:nats", natsCompose, StringComparison.Ordinal);
+        Assert.Contains("kebab.events.>", natsCompose, StringComparison.Ordinal);
+        Assert.DoesNotContain("sub -t 'kebab.>'", natsCompose, StringComparison.Ordinal);
         var natsConf = File.ReadAllText(Path.Combine(root, "nats.conf"));
         Assert.Contains("max_payload: 64MB", natsConf, StringComparison.Ordinal);
     }

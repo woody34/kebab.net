@@ -39,6 +39,7 @@ internal sealed record BusError(
     public static BusError FromAuth(AuthError error) => error switch
     {
         AuthError.MissingToken => new("missing_token", error.Message),
+        AuthError.Unavailable unavailable => new("unavailable", unavailable.Message),
         AuthError.InvalidToken invalid => new("invalid_token", invalid.Message),
         _ => new("invalid_token", error.Message),
     };
@@ -46,6 +47,7 @@ internal sealed record BusError(
     public AuthError ToAuthError() => Code switch
     {
         "missing_token" => new AuthError.MissingToken(),
+        "unavailable" => new AuthError.Unavailable(Message),
         _ => new AuthError.InvalidToken(Message),
     };
 }

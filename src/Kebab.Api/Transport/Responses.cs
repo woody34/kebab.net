@@ -45,4 +45,23 @@ internal static class Responses
             ?.IsDevelopment() == true;
         return controller.Error(500, development ? $"Storage failure: {detail}" : "Storage failure");
     }
+
+    public static IActionResult MapAuth(
+        this ControllerBase controller,
+        AuthError error,
+        ILogger logger,
+        string invalidMessage = "Invalid token")
+    {
+        switch (error)
+        {
+            case AuthError.Unavailable unavailable:
+                logger.LogError("Auth sidecar did not reply: {Detail}", unavailable.Message);
+                return controller.Error(503, unavailable.Message);
+            case AuthError.InvalidToken invalid:
+                logger.LogWarning("{Reason}: {Detail}", invalidMessage, invalid.Detail);
+                return controller.Error(401, invalidMessage);
+            default:
+                return controller.Error(401, error.Message);
+        }
+    }
 }

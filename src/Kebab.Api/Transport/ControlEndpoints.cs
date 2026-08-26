@@ -130,13 +130,7 @@ public sealed class ControlEndpoints(
 
         if (!verified.IsOk)
         {
-            if (verified.Error is AuthError.InvalidToken invalid)
-            {
-                logger.LogWarning("Token verification failed: {Detail}", invalid.Detail);
-                return (null, this.Error(401, "Invalid token"));
-            }
-
-            return (null, this.Error(401, verified.Error!.Message));
+            return (null, this.MapAuth(verified.Error!, logger));
         }
 
         var session = verified.Value!;

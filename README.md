@@ -128,9 +128,10 @@ moon run kebab:dev
 ```
 
 That starts the API on `http://127.0.0.1:3000` and the Angular app on
-`http://127.0.0.1:4200`. Open **the UI**, not the API. `kebab:dev-ui` runs
-`ng serve` with a proxy (`proxy.conf.json`) that forwards `/api`,
-`/config.json`, and `/assets` to :3000. To run one half:
+`http://127.0.0.1:4200`. Open **the UI**, not the API. `kebab:dev-ui` waits
+until `/api/health` answers, then runs `ng serve` with a proxy
+(`proxy.conf.json`) that forwards `/api`, `/config.json`, and `/assets` to
+:3000. To run one half:
 
 ```bash
 moon run kebab:dev-api
@@ -251,7 +252,11 @@ sidecars:
 `data-sidecar` (SQL), `object-sidecar` (Azure Blob), `auth-sidecar` (Entra).
 `--build` is required the first time so those sidecar images exist.
 `.env.compose` sets `KEBAB_BUS=nats` and `KEBAB_ENTRA_DEMO` for login
-shortcuts. Watch the bus with `docker compose logs -f nats-log`.
+shortcuts. `nats-log` watches **events** (`kebab.events.>`) only — a
+catch-all `kebab.>` subscriber is not a sidecar, so NATS would wait the full
+request timeout instead of returning no-responders. Watch request-reply on
+the sidecars: `docker compose logs -f data-sidecar auth-sidecar`. Event
+traffic: `docker compose logs -f nats-log`.
 
 **Mongo + GCS + Better Auth**:
 

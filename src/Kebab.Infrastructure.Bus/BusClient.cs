@@ -62,7 +62,7 @@ internal sealed class BusClient(IMessageBus bus)
         }
         catch (Exception error)
         {
-            return Result<Session, AuthError>.Err(new AuthError.InvalidToken(error.Message));
+            return Result<Session, AuthError>.Err(new AuthError.Unavailable(error.Message));
         }
 
         BusReply reply;

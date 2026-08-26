@@ -28,4 +28,6 @@ services:
         until wget -qO- http://127.0.0.1:8222/healthz >/dev/null 2>&1; do
           sleep 1
         done
-        exec nats -s nats://127.0.0.1:4222 sub -t 'kebab.>'
+        # Events only. A kebab.> subscriber counts as a responder, so a missing
+        # sidecar hangs until RequestTimeout instead of failing with no-responders.
+        exec nats -s nats://127.0.0.1:4222 sub -t 'kebab.events.>'
