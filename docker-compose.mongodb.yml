@@ -1,11 +1,15 @@
-# Alternate local stack: MongoDB (kebab data sidecar), fake-gcs-server
-# (object sidecar), NATS, and Better Auth (auth sidecar).
-# The kebab API/UI still run on the host (moon run kebab:dev). Point them at
-# this compose file with the docker env in .env.compose.mongodb.
-# Default stack (SQL Server, Azurite, Entra sidecars): docker-compose.yml.
-# Watch bus traffic: docker compose -f docker-compose.mongodb.yml logs -f nats-log
+# MongoDB + fake-gcs-server + Better Auth, with three NATS sidecars:
+#   data-sidecar    plugins/mongodb-ts           kebab.data.*
+#   object-sidecar  plugins/gcs-ts               kebab.objects.*
+#   auth-sidecar    plugins/better-auth/server   kebab.auth.*
+# Start: docker compose -f docker-compose.mongodb.yml up -d --build
+# Then: cp .env.compose.mongodb .env && moon run kebab:dev
+# Default stack (SQL / Azurite / Entra): docker-compose.yml
 # Do not run both compose files at once — they share NATS :4222.
 name: kebab-mongodb
+
+include:
+  - compose.nats.yml
 
 services:
   mongodb:
@@ -37,58 +41,42 @@ services:
     ports:
       - "4443:4443"
 
-  nats:
-    image: nats:2.11-alpine
-    command: ["--http_port", "8222", "--name", "kebab", "--max_payload", "67108864"]
-    ports:
-      - "4222:4222"
-      - "8222:8222"
-
-  # Prints every kebab.> publish (data requests, object puts, auth, events) as JSON.
-  # Watch with: docker compose -f docker-compose.mongodb.yml logs -f nats-log
-  nats-log:
-    image: natsio/nats-box:0.19.7
-    depends_on:
-      - nats
-    restart: unless-stopped
-    tty: true
-    command:
-      [
-        "nats",
-        "--server",
-        "nats://nats:4222",
-        "sub",
-        "--timestamp",
-        "kebab.>",
-      ]
-
   data-sidecar:
+    image: kebab-mongo-sidecar
     build:
       context: ./plugins/mongodb-ts
     environment:
       NATS_URL: nats://nats:4222
+      KEBAB_NATS_URL: nats://nats:4222
       KEBAB_MONGO_URL: mongodb://mongodb:27017
       KEBAB_MONGO_DATABASE: kebab
     depends_on:
       mongodb:
         condition: service_healthy
       nats:
-        condition: service_started
+        condition: service_healthy
+    restart: unless-stopped
 
   object-sidecar:
+    image: kebab-gcs-sidecar
     build:
       context: ./plugins/gcs-ts
     environment:
       NATS_URL: nats://nats:4222
+      KEBAB_NATS_URL: nats://nats:4222
       KEBAB_GCS_ENDPOINT: http://gcs:4443
       STORAGE_EMULATOR_HOST: http://gcs:4443
       KEBAB_GCS_PROJECT: kebab
       KEBAB_GCS_BUCKET: kebab
     depends_on:
-      - gcs
-      - nats
+      gcs:
+        condition: service_started
+      nats:
+        condition: service_healthy
+    restart: unless-stopped
 
-  better-auth:
+  auth-sidecar:
+    image: kebab-better-auth-sidecar
     build:
       context: ./plugins/better-auth/server
     ports:
@@ -96,6 +84,7 @@ services:
     environment:
       PORT: "3301"
       NATS_URL: nats://nats:4222
+      KEBAB_NATS_URL: nats://nats:4222
       BETTER_AUTH_SECRET: kebab-better-auth-dev-secret-change-me!!
       BETTER_AUTH_URL: http://127.0.0.1:3301
       BETTER_AUTH_TRUSTED_ORIGINS: http://127.0.0.1:4200,http://localhost:4200,http://127.0.0.1:3000,http://localhost:3000
@@ -109,7 +98,9 @@ services:
     volumes:
       - better-auth-data:/data
     depends_on:
-      - nats
+      nats:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   mongo-data:

@@ -36,7 +36,7 @@ public static class NatsSidecar
         CancellationToken cancellationToken = default)
     {
         var builder = Host.CreateApplicationBuilder();
-        var nats = new NatsMessageBus(NatsUrl());
+        var nats = new NatsMessageBus(NatsUrl(), retryOnInitialConnect: true);
         builder.Services.AddSingleton(nats);
         builder.Services.AddSingleton<IMessageBus>(nats);
         builder.Services.AddHostedService(_ => nats);

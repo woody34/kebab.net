@@ -1,12 +1,15 @@
-# Local stack: SQL Server (data sidecar), Azurite (object sidecar), NATS,
-# and an Entra ID emulator (auth sidecar).
-# The kebab API/UI still run on the host (moon run kebab:dev). Point them at
-# this compose file with the docker env in .env.compose.
-# Alternate stack (MongoDB, GCS, Better Auth): docker-compose.mongodb.yml
-# Watch bus traffic: docker compose logs -f nats-log
+# SQL Server + Azurite + Entra emulator, with three NATS sidecars:
+#   data-sidecar    plugins/sqlserver      kebab.data.*
+#   object-sidecar  plugins/azure          kebab.objects.*
+#   auth-sidecar    plugins/entra-auth     kebab.auth.*
+# Start: docker compose up -d --build
+# Then: cp .env.compose .env && moon run kebab:dev
+# Alternate stack: docker-compose.mongodb.yml
 # Do not run both compose files at once — they share NATS :4222.
-# Only one data / one object / one auth sidecar may join a queue group.
 name: kebab
+
+include:
+  - compose.nats.yml
 
 services:
   sqlserver:
@@ -24,43 +27,16 @@ services:
         ]
       interval: 5s
       timeout: 5s
-      retries: 20
-      start_period: 20s
+      retries: 30
+      start_period: 40s
 
   azurite:
-    # Pin a release: untagged :latest is often a stale local cache. Azure.Storage.Blobs
-    # 12.24+ sends an x-ms-version older Azurite builds reject unless this flag is set.
     image: mcr.microsoft.com/azure-storage/azurite:3.35.0
     command: azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 --loose --skipApiVersionCheck
     ports:
       - "10000:10000"
       - "10001:10001"
       - "10002:10002"
-
-  nats:
-    image: nats:2.11-alpine
-    command: ["--http_port", "8222", "--name", "kebab", "--max_payload", "67108864"]
-    ports:
-      - "4222:4222"
-      - "8222:8222"
-
-  # Prints every kebab.> publish (data requests and domain events) as JSON.
-  # Watch with: docker compose logs -f nats-log
-  nats-log:
-    image: natsio/nats-box:0.19.7
-    depends_on:
-      - nats
-    restart: unless-stopped
-    tty: true
-    command:
-      [
-        "nats",
-        "--server",
-        "nats://nats:4222",
-        "sub",
-        "--timestamp",
-        "kebab.>",
-      ]
 
   entra:
     image: ghcr.io/calvinchengx/entra-emulator:latest
@@ -98,38 +74,46 @@ services:
     restart: "no"
 
   data-sidecar:
+    image: kebab-sql-sidecar
     build:
       context: .
       dockerfile: plugins/sqlserver/Dockerfile
     environment:
       KEBAB_NATS_URL: nats://nats:4222
+      NATS_URL: nats://nats:4222
       KEBAB_SQLSERVER_CONNECTION: Server=sqlserver,1433;User Id=sa;Password=Kebab_Dev1;TrustServerCertificate=True;Initial Catalog=kebab
     depends_on:
       sqlserver:
         condition: service_healthy
       nats:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
 
   object-sidecar:
+    image: kebab-azure-sidecar
     build:
       context: .
       dockerfile: plugins/azure/Dockerfile
     environment:
       KEBAB_NATS_URL: nats://nats:4222
+      NATS_URL: nats://nats:4222
       KEBAB_AZURE_BLOB_CONNECTION: DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;
       KEBAB_AZURE_BLOB_CONTAINER: kebab
     depends_on:
-      - azurite
-      - nats
+      azurite:
+        condition: service_started
+      nats:
+        condition: service_healthy
     restart: unless-stopped
 
   auth-sidecar:
+    image: kebab-entra-sidecar
     build:
       context: .
       dockerfile: plugins/entra-auth/Dockerfile
     environment:
       KEBAB_NATS_URL: nats://nats:4222
+      NATS_URL: nats://nats:4222
       KEBAB_ENTRA_AUTHORITY: http://entra:8443/6f89cf12-978b-4d23-ac18-9ef0c127cf87/v2.0
       KEBAB_ENTRA_CLIENT_ID: 189c7070-78a3-4c13-aa18-20a2ca5755ca
       KEBAB_ENTRA_TENANT_ID: 6f89cf12-978b-4d23-ac18-9ef0c127cf87
@@ -139,10 +123,8 @@ services:
     depends_on:
       entra:
         condition: service_healthy
-      entra-seed:
-        condition: service_completed_successfully
       nats:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:

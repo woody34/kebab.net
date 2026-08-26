@@ -240,28 +240,30 @@ object, and one auth sidecar may join a queue group.
 **SQL + Azurite + Entra** (default `docker-compose.yml`):
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 cp .env.compose .env
 moon run kebab:dev
 ```
 
 That starts SQL Server on :1433, Azurite on :10000, NATS on :4222
-(`--max_payload` 64MiB), the Entra emulator on :8443, the SQL data sidecar,
-the Azure Blob object sidecar, and the Entra auth sidecar. `.env.compose`
-sets `KEBAB_BUS=nats` and `KEBAB_ENTRA_DEMO` for login shortcuts. Watch the
-bus with `docker compose logs -f nats-log`.
+(`--max_payload` 64MiB), the Entra emulator on :8443, and three sidecars:
+`data-sidecar` (SQL), `object-sidecar` (Azure Blob), `auth-sidecar` (Entra).
+`--build` is required the first time so those sidecar images exist.
+`.env.compose` sets `KEBAB_BUS=nats` and `KEBAB_ENTRA_DEMO` for login
+shortcuts. Watch the bus with `docker compose logs -f nats-log`.
 
 **Mongo + GCS + Better Auth**:
 
 ```bash
-docker compose -f docker-compose.mongodb.yml up -d
+docker compose -f docker-compose.mongodb.yml up -d --build
 cp .env.compose.mongodb .env
 moon run kebab:dev
 ```
 
-That starts MongoDB, fake-gcs-server on :4443, NATS on :4222, the mongodb-ts
-data sidecar, the gcs-ts object sidecar, and Better Auth on :3301 (HTTP plus
-`kebab.auth.*`). `.env.compose.mongodb` sets `KEBAB_BUS=nats`.
+That starts MongoDB, fake-gcs-server on :4443, NATS on :4222, and three
+sidecars: `data-sidecar` (mongodb-ts), `object-sidecar` (gcs-ts),
+`auth-sidecar` (Better Auth on :3301, HTTP plus `kebab.auth.*`).
+`.env.compose.mongodb` sets `KEBAB_BUS=nats`.
 
 JWT (`plugins/jwt-auth`) and filesystem (`plugins/filesystem`) sidecars have
 Dockerfiles for the same subjects. Run one of those instead of Entra/Better

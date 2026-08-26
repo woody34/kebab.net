@@ -11,12 +11,17 @@ namespace Kebab.Infrastructure.Bus;
 public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposable, IDisposable
 {
     private readonly string _url;
+    private readonly bool _retryOnInitialConnect;
     private readonly SemaphoreSlim _connect = new(1, 1);
     private readonly List<IDisposable> _bindings = [];
     private NatsConnection? _connection;
     private int _disposed;
 
-    public NatsMessageBus(string url) => _url = url;
+    public NatsMessageBus(string url, bool retryOnInitialConnect = false)
+    {
+        _url = url;
+        _retryOnInitialConnect = retryOnInitialConnect;
+    }
 
     public Task StartAsync(CancellationToken cancellationToken) => Connect(cancellationToken);
 
@@ -151,9 +156,9 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
                 {
                     Url = _url,
                     Name = "kebab",
-                    ConnectTimeout = TimeSpan.FromSeconds(2),
+                    ConnectTimeout = TimeSpan.FromSeconds(_retryOnInitialConnect ? 10 : 2),
                     RequestTimeout = TimeSpan.FromSeconds(30),
-                    RetryOnInitialConnect = false,
+                    RetryOnInitialConnect = _retryOnInitialConnect,
                 };
                 var connection = new NatsConnection(opts);
                 await connection.ConnectAsync();

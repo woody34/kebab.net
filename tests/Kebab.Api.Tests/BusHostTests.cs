@@ -205,6 +205,28 @@ public sealed class BusHostTests
         }
     }
 
+    [Fact]
+    public void Both_compose_stacks_start_data_object_and_auth_sidecars()
+    {
+        var root = KebabRoot();
+        var sql = File.ReadAllText(Path.Combine(root, "docker-compose.yml"));
+        var mongo = File.ReadAllText(Path.Combine(root, "docker-compose.mongodb.yml"));
+        foreach (var compose in new[] { sql, mongo })
+        {
+            Assert.Contains("data-sidecar:", compose, StringComparison.Ordinal);
+            Assert.Contains("object-sidecar:", compose, StringComparison.Ordinal);
+            Assert.Contains("auth-sidecar:", compose, StringComparison.Ordinal);
+            Assert.Contains("compose.nats.yml", compose, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("plugins/sqlserver/Dockerfile", sql, StringComparison.Ordinal);
+        Assert.Contains("plugins/azure/Dockerfile", sql, StringComparison.Ordinal);
+        Assert.Contains("plugins/entra-auth/Dockerfile", sql, StringComparison.Ordinal);
+        Assert.Contains("plugins/mongodb-ts", mongo, StringComparison.Ordinal);
+        Assert.Contains("plugins/gcs-ts", mongo, StringComparison.Ordinal);
+        Assert.Contains("plugins/better-auth/server", mongo, StringComparison.Ordinal);
+    }
+
     private static string MemoryAuthMap() =>
         """{"dev-reader":{"uid":"u1","name":"Rhea","email":"rhea@kebab.local","password":"reader","roles":["Reader"]}}""";
 
