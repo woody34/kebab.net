@@ -54,7 +54,7 @@ services:
       mongodb:
         condition: service_healthy
       nats:
-        condition: service_healthy
+        condition: service_started
     restart: unless-stopped
 
   object-sidecar:
@@ -72,7 +72,7 @@ services:
       gcs:
         condition: service_started
       nats:
-        condition: service_healthy
+        condition: service_started
     restart: unless-stopped
 
   auth-sidecar:
@@ -99,7 +99,7 @@ services:
       - better-auth-data:/data
     depends_on:
       nats:
-        condition: service_healthy
+        condition: service_started
     restart: unless-stopped
 
 volumes:

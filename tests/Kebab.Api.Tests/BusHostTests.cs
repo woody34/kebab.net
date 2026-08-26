@@ -225,6 +225,13 @@ public sealed class BusHostTests
         Assert.Contains("plugins/mongodb-ts", mongo, StringComparison.Ordinal);
         Assert.Contains("plugins/gcs-ts", mongo, StringComparison.Ordinal);
         Assert.Contains("plugins/better-auth/server", mongo, StringComparison.Ordinal);
+
+        var natsCompose = File.ReadAllText(Path.Combine(root, "compose.nats.yml"));
+        Assert.DoesNotContain("--max_payload", natsCompose, StringComparison.Ordinal);
+        Assert.Contains("nats.conf", natsCompose, StringComparison.Ordinal);
+        Assert.Contains("network_mode: service:nats", natsCompose, StringComparison.Ordinal);
+        var natsConf = File.ReadAllText(Path.Combine(root, "nats.conf"));
+        Assert.Contains("max_payload: 64MB", natsConf, StringComparison.Ordinal);
     }
 
     private static string MemoryAuthMap() =>

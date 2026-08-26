@@ -246,7 +246,8 @@ moon run kebab:dev
 ```
 
 That starts SQL Server on :1433, Azurite on :10000, NATS on :4222
-(`--max_payload` 64MiB), the Entra emulator on :8443, and three sidecars:
+(`max_payload` 64MiB in `nats.conf`), the Entra emulator on :8443, and three
+sidecars:
 `data-sidecar` (SQL), `object-sidecar` (Azure Blob), `auth-sidecar` (Entra).
 `--build` is required the first time so those sidecar images exist.
 `.env.compose` sets `KEBAB_BUS=nats` and `KEBAB_ENTRA_DEMO` for login
@@ -397,7 +398,7 @@ header, and we do not gate assets on the session cookie either — so asset URLs
 are unguessable-by-construction (`{slug}/{revisionId}/{filename}`) rather than
 gated. The host refuses any key that is not path-safe before it goes on the bus.
 
-A single object put is capped by NATS `--max_payload` (64MiB in compose), the
+A single object put is capped by NATS `max_payload` (64MiB in `nats.conf`), the
 same as the zip-entry cap. A 256MiB ingest zip is inflated on the host and
 stored as separate objects, not as one bus payload.
 

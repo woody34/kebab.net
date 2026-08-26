@@ -86,7 +86,7 @@ services:
       sqlserver:
         condition: service_healthy
       nats:
-        condition: service_healthy
+        condition: service_started
     restart: unless-stopped
 
   object-sidecar:
@@ -103,7 +103,7 @@ services:
       azurite:
         condition: service_started
       nats:
-        condition: service_healthy
+        condition: service_started
     restart: unless-stopped
 
   auth-sidecar:
@@ -124,7 +124,7 @@ services:
       entra:
         condition: service_healthy
       nats:
-        condition: service_healthy
+        condition: service_started
     restart: unless-stopped
 
 volumes:

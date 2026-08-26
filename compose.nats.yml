@@ -1,37 +1,31 @@
 # Shared NATS bus. Included by docker-compose.yml and docker-compose.mongodb.yml.
 # Do not run both stacks at once — they share :4222 and :8222.
+# max_payload lives in nats.conf — it is not a nats-server CLI flag.
 
 services:
   nats:
     image: nats:2.11-alpine
-    command: ["--http_port", "8222", "--name", "kebab", "--max_payload", "67108864"]
+    command: ["-c", "/etc/nats/nats.conf"]
+    volumes:
+      - ./nats.conf:/etc/nats/nats.conf:ro
     ports:
       - "4222:4222"
       - "8222:8222"
-    healthcheck:
-      test:
-        [
-          "CMD-SHELL",
-          "wget -qO- http://127.0.0.1:8222/healthz >/dev/null 2>&1 || exit 1",
-        ]
-      interval: 2s
-      timeout: 2s
-      retries: 20
-      start_period: 2s
 
   nats-log:
     image: natsio/nats-box:0.19.7
+    # Share the nats container network so we connect to localhost and skip
+    # Docker DNS (lookup nats on 127.0.0.11).
+    network_mode: service:nats
     depends_on:
       nats:
-        condition: service_healthy
+        condition: service_started
     restart: unless-stopped
     tty: true
+    entrypoint: ["/bin/sh", "-c"]
     command:
-      [
-        "nats",
-        "--server",
-        "nats://nats:4222",
-        "sub",
-        "--timestamp",
-        "kebab.>",
-      ]
+      - |
+        until wget -qO- http://127.0.0.1:8222/healthz >/dev/null 2>&1; do
+          sleep 1
+        done
+        exec nats -s nats://127.0.0.1:4222 sub -t 'kebab.>'
