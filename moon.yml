@@ -133,7 +133,7 @@ tasks:
       cache: false
       runInCI: false
 
-  start-deps:
+  deps-start:
     description: "Start the in-memory NATS sidecar stack"
     toolchain: "system"
     options:
@@ -148,7 +148,7 @@ tasks:
       cp .env.compose .env
       echo "In-memory stack is up. Copied .env.compose to .env."
 
-  start-deps-ms:
+  deps-start-ms:
     description: "Start the Microsoft NATS sidecar stack (SQL, Azurite, Entra)"
     toolchain: "system"
     options:
@@ -163,7 +163,7 @@ tasks:
       cp .env.compose.ms .env
       echo "Microsoft stack is up. Copied .env.compose.ms to .env."
 
-  start-deps-os:
+  deps-start-os:
     description: "Start the open-stack NATS sidecars (Mongo, GCS, Better Auth)"
     toolchain: "system"
     options:
