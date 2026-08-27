@@ -1,15 +1,19 @@
 import {
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
   signal,
   untracked,
 } from "@angular/core";
-import { ApiService, describeError } from "../api";
+import { ApiService, describeError, isCancelled, toastFailure } from "../api";
 import { AvatarComponent } from "../shared/avatar.component";
 import { runExclusive } from "../shared/busy";
+import { RequestScope } from "../shared/request-scope";
 import { StatusBlockComponent } from "../shared/status-block.component";
+import { ToastStore } from "../shared/toast";
+import { isAllowedImage } from "../shared/image-file";
 import { InboxStore } from "../inbox";
 import { relativeWhen } from "../models";
 import { SessionStore } from "../session";
@@ -215,6 +219,8 @@ export class SettingsPage {
   readonly tenant = inject(TenantStore);
   readonly inbox = inject(InboxStore);
   private readonly api = inject(ApiService);
+  private readonly toasts = inject(ToastStore);
+  private readonly uploads = new RequestScope(inject(DestroyRef));
   readonly profile = signal<Profile | null>(null);
   readonly error = signal<string | null>(null);
   readonly savedAt = signal<string | null>(null);
@@ -257,8 +263,9 @@ export class SettingsPage {
           }),
         );
         this.savedAt.set(new Date().toISOString());
+        this.toasts.success("Profile saved.");
       } catch (cause) {
-        this.error.set(describeError(cause));
+        toastFailure(this.toasts, cause);
         return;
       }
       await this.session.refresh();
@@ -268,17 +275,33 @@ export class SettingsPage {
   async uploadPhoto(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
+    input.value = "";
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      this.toasts.error("Photo is too large.");
+      return;
+    }
+    if (!isAllowedImage(file, ["png", "jpg", "jpeg", "webp"])) {
+      this.toasts.error("Photo must be png, jpeg, or webp.");
+      return;
+    }
     const body = new FormData();
     body.append("photo", file);
+    const signal = this.uploads.signal();
     await runExclusive(this.busy, "photo", async () => {
       try {
         this.profile.set(
-          await this.api.post<Profile>("/api/me/profile/photo", body),
+          await this.api.post<Profile>("/api/me/profile/photo", body, {
+            signal,
+          }),
         );
         this.savedAt.set(new Date().toISOString());
+        this.toasts.success("Photo updated.");
       } catch (cause) {
-        this.error.set(describeError(cause));
+        if (isCancelled(cause)) {
+          return;
+        }
+        toastFailure(this.toasts, cause);
       }
     });
   }

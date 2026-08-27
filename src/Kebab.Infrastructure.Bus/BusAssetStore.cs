@@ -5,7 +5,10 @@ namespace Kebab.Infrastructure.Bus;
 
 public sealed class BusAssetStore(IObjectStore objects, string publicBaseUrl) : IAssetStore
 {
-    public async Task<Result<string, PortError>> Put(string key, byte[] bytes)
+    public async Task<Result<string, PortError>> Put(
+        string key,
+        byte[] bytes,
+        CancellationToken cancellationToken = default)
     {
         if (!AssetKeys.IsPathSafe(key))
         {
@@ -15,8 +18,12 @@ public sealed class BusAssetStore(IObjectStore objects, string publicBaseUrl) : 
 
         try
         {
-            await objects.Put(key, bytes);
+            await objects.Put(key, bytes, cancellationToken);
             return Result<string, PortError>.Ok(UrlFor(key));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception error)
         {
@@ -24,7 +31,9 @@ public sealed class BusAssetStore(IObjectStore objects, string publicBaseUrl) : 
         }
     }
 
-    public async Task<Result<byte[]?, PortError>> Get(string key)
+    public async Task<Result<byte[]?, PortError>> Get(
+        string key,
+        CancellationToken cancellationToken = default)
     {
         if (!AssetKeys.IsPathSafe(key))
         {
@@ -33,8 +42,12 @@ public sealed class BusAssetStore(IObjectStore objects, string publicBaseUrl) : 
 
         try
         {
-            var stored = await objects.Get(key);
+            var stored = await objects.Get(key, cancellationToken);
             return Result<byte[]?, PortError>.Ok(stored is { } bytes ? bytes.ToArray() : null);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception error)
         {

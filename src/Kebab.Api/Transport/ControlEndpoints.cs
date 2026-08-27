@@ -53,7 +53,7 @@ public sealed class ControlEndpoints(
 
     [HttpPost("/api/control/logo")]
     [RequestSizeLimit(HumanLimits.MaxPhotoBytes)]
-    public async Task<IActionResult> SaveLogo()
+    public async Task<IActionResult> SaveLogo(CancellationToken cancellation)
     {
         var (_, failure) = await RequireRoot();
         if (failure is not null)
@@ -61,33 +61,14 @@ public sealed class ControlEndpoints(
             return failure;
         }
 
-        if (!Request.HasFormContentType)
+        var upload = await UploadedImages.Read(Request, this, UploadKind.Logo, cancellation);
+        if (upload.Failure is not null)
         {
-            return this.Error(400, "Logo is required");
+            return upload.Failure;
         }
 
-        var form = await Request.ReadFormAsync();
-        var file = form.Files.Count > 0 ? form.Files[0] : null;
-        if (file is null || file.Length == 0)
-        {
-            return this.Error(400, "Logo is required");
-        }
-
-        if (file.Length > HumanLimits.MaxPhotoBytes)
-        {
-            return this.Error(413, "Logo is too large");
-        }
-
-        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-        if (extension is not (".png" or ".jpg" or ".jpeg" or ".webp" or ".svg"))
-        {
-            return this.Error(400, "Logo must be png, jpeg, webp, or svg");
-        }
-
-        await using var buffer = new MemoryStream();
-        await file.CopyToAsync(buffer);
-        var key = $"branding/logo{extension}";
-        var stored = await assets.Put(key, buffer.ToArray());
+        var key = $"branding/logo{upload.Extension}";
+        var stored = await assets.Put(key, upload.Bytes!, cancellation);
         if (!stored.IsOk)
         {
             return this.StorageFailure(logger, stored.Error!.Message);

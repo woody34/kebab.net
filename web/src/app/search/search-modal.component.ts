@@ -11,10 +11,11 @@ import {
   viewChild,
 } from "@angular/core";
 import { Router } from "@angular/router";
-import { ApiService, describeError } from "../api";
+import { ApiService, toastFailure } from "../api";
 import { ArticlesStore } from "../articles";
 import { SearchOverlay } from "./search-overlay";
 import { TenantStore } from "../tenant";
+import { ToastStore } from "../shared/toast";
 import { StatusBlockComponent } from "../shared/status-block.component";
 import { runExclusive } from "../shared/busy";
 
@@ -173,6 +174,7 @@ type SearchMode = "results" | "request" | "sent";
 export class SearchModalComponent {
   private readonly tenant = inject(TenantStore);
   private readonly api = inject(ApiService);
+  private readonly toasts = inject(ToastStore);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   readonly store = inject(ArticlesStore);
@@ -312,11 +314,12 @@ export class SearchModalComponent {
           context: this.requestDetails().trim() || null,
         });
       } catch (requestError) {
-        this.error.set(describeError(requestError));
+        toastFailure(this.toasts, requestError);
         return;
       }
       this.error.set(null);
       this.mode.set("sent");
+      this.toasts.success("Article request sent.");
     });
   }
 

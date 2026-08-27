@@ -6,14 +6,16 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { ApiService, describeError } from "./api";
+import { ApiService, describeError, toastFailure } from "./api";
 import { InboxItem } from "./models";
 import { SessionStore } from "./session";
+import { ToastStore } from "./shared/toast";
 
 @Injectable({ providedIn: "root" })
 export class InboxStore {
   private readonly api = inject(ApiService);
   private readonly session = inject(SessionStore);
+  private readonly toasts = inject(ToastStore);
 
   readonly items = signal<InboxItem[]>([]);
   readonly error = signal<string | null>(null);
@@ -39,7 +41,7 @@ export class InboxStore {
         items.map((item) => (item.id === id ? updated : item)),
       );
     } catch (cause) {
-      this.error.set(describeError(cause));
+      toastFailure(this.toasts, cause);
     }
   }
 
@@ -51,7 +53,7 @@ export class InboxStore {
         items.map((item) => (item.readAt ? item : { ...item, readAt: now })),
       );
     } catch (cause) {
-      this.error.set(describeError(cause));
+      toastFailure(this.toasts, cause);
     }
   }
 

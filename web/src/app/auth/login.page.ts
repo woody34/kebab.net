@@ -1,6 +1,7 @@
 import { Component, inject, signal } from "@angular/core";
 import { ActivatedRoute, Router } from "@angular/router";
 import { ApiError, ApiService } from "../api";
+import { inAppPath } from "./return-path";
 import { DemoAccount } from "../models";
 import { SessionStore } from "../session";
 import { TenantStore } from "../tenant";
@@ -132,7 +133,7 @@ export class LoginPage {
       return;
     }
     const next = this.route.snapshot.queryParamMap.get("next");
-    await this.router.navigateByUrl(next && next.startsWith("/") ? next : "/");
+    await this.router.navigateByUrl(inAppPath(next));
   }
 
   private async loadPlugin(): Promise<void> {

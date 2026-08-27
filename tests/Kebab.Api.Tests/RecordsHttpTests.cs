@@ -62,6 +62,21 @@ public sealed class RecordsHttpTests : IClassFixture<KebabWebFactory>
     }
 
     [Fact]
+    public async Task A_photo_whose_bytes_do_not_match_its_extension_is_refused()
+    {
+        As("dev-reader");
+        using var content = new MultipartFormDataContent();
+        var photo = new ByteArrayContent("<html>nope</html>"u8.ToArray());
+        photo.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        content.Add(photo, "photo", "avatar.png");
+
+        var response = await _client.PostAsync("/api/me/profile/photo", content);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("Photo contents do not match the file type", body!["error"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task An_over_long_text_field_is_refused_with_a_first_offender_message()
     {
         As("dev-reader");

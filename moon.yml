@@ -61,6 +61,10 @@ tasks:
       - "web/src/app/markdown/**/*"
       - "web/src/app/review/review-comparison.ts"
       - "web/src/app/review/review-comparison.test.ts"
+      - "web/src/app/shared/download.ts"
+      - "web/src/app/shared/download.test.ts"
+      - "web/src/app/auth/return-path.ts"
+      - "web/src/app/auth/return-path.test.ts"
       - "web/package.json"
 
   web-format:

@@ -71,4 +71,32 @@ public sealed class ControlHttpTests : IClassFixture<KebabWebFactory>
         var config = await root.GetFromJsonAsync<JsonElement>("/config.json");
         Assert.False(string.IsNullOrWhiteSpace(config.GetProperty("logoUrl").GetString()));
     }
+
+    [Fact]
+    public async Task A_scripted_svg_logo_is_refused()
+    {
+        var root = _factory.CreateClient("dev-root");
+        using var content = new MultipartFormDataContent();
+        var svg = new ByteArrayContent(
+            """<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>"""u8.ToArray());
+        svg.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/svg+xml");
+        content.Add(svg, "logo", "mark.svg");
+        var uploaded = await root.PostAsync("/api/control/logo", content);
+        Assert.Equal(HttpStatusCode.BadRequest, uploaded.StatusCode);
+        var body = await uploaded.Content.ReadAsStringAsync();
+        Assert.Contains("contents do not match the file type", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_plain_svg_logo_is_stored()
+    {
+        var root = _factory.CreateClient("dev-root");
+        using var content = new MultipartFormDataContent();
+        var svg = new ByteArrayContent(
+            """<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>"""u8.ToArray());
+        svg.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/svg+xml");
+        content.Add(svg, "logo", "mark.svg");
+        var uploaded = await root.PostAsync("/api/control/logo", content);
+        Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+    }
 }

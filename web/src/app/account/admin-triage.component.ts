@@ -7,11 +7,12 @@ import {
   untracked,
 } from "@angular/core";
 import { RouterLink } from "@angular/router";
-import { ApiService, describeError } from "../api";
+import { ApiService, describeError, toastFailure } from "../api";
 import { relativeWhen } from "../models";
 import { SessionStore } from "../session";
 import { runExclusive } from "../shared/busy";
 import { StatusBlockComponent } from "../shared/status-block.component";
+import { ToastStore } from "../shared/toast";
 
 interface FeedbackItem {
   id: string;
@@ -173,6 +174,7 @@ interface ArticleRequest {
 export class AdminTriageComponent {
   private readonly api = inject(ApiService);
   private readonly session = inject(SessionStore);
+  private readonly toasts = inject(ToastStore);
   readonly errored = output<string>();
   readonly feedback = signal<FeedbackItem[]>([]);
   readonly requests = signal<ArticleRequest[]>([]);
@@ -200,9 +202,10 @@ export class AdminTriageComponent {
       try {
         await this.api.post(`/api/admin/feedback/${id}/redact`);
       } catch (cause) {
-        this.errored.emit(describeError(cause));
+        toastFailure(this.toasts, cause);
         return;
       }
+      this.toasts.success("Feedback redacted.");
       await this.loadAdmin({ quiet: true });
     });
   }
@@ -212,9 +215,10 @@ export class AdminTriageComponent {
       try {
         await this.api.post(`/api/admin/feedback/${id}/resolve`);
       } catch (cause) {
-        this.errored.emit(describeError(cause));
+        toastFailure(this.toasts, cause);
         return;
       }
+      this.toasts.success("Feedback resolved.");
       await this.loadAdmin({ quiet: true });
     });
   }
@@ -230,9 +234,12 @@ export class AdminTriageComponent {
           status,
         });
       } catch (cause) {
-        this.errored.emit(describeError(cause));
+        toastFailure(this.toasts, cause);
         return;
       }
+      this.toasts.success(
+        status === "in_progress" ? "Article started." : "Request fulfilled.",
+      );
       await this.loadAdmin({ quiet: true });
     });
   }
@@ -242,9 +249,10 @@ export class AdminTriageComponent {
       try {
         await this.api.post(`/api/admin/article-requests/${id}/redact`);
       } catch (cause) {
-        this.errored.emit(describeError(cause));
+        toastFailure(this.toasts, cause);
         return;
       }
+      this.toasts.success("Request redacted.");
       await this.loadAdmin({ quiet: true });
     });
   }

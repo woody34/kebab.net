@@ -4,14 +4,16 @@ import {
   HttpInterceptorFn,
 } from "@angular/common/http";
 import { Injectable, inject } from "@angular/core";
-import { firstValueFrom } from "rxjs";
+import { Observable, firstValueFrom } from "rxjs";
 import { SessionStore } from "./session";
+import { ToastStore } from "./shared/toast";
 
 /** Normalized failure for any API call: HTTP errors and network failures alike. */
 export class ApiError extends Error {
   constructor(
     readonly status: number | null,
     message: string,
+    readonly cancelled = false,
   ) {
     super(message);
     this.name = "ApiError";
@@ -23,6 +25,23 @@ export function describeError(error: unknown): string {
     ? error.message
     : "Something went wrong. Please try again.";
 }
+
+export function isCancelled(error: unknown): boolean {
+  return error instanceof ApiError && error.cancelled;
+}
+
+/** Surface a mutation failure as a toast unless the caller aborted it. */
+export function toastFailure(toasts: ToastStore, error: unknown): boolean {
+  if (isCancelled(error)) {
+    return true;
+  }
+  toasts.error(describeError(error));
+  return false;
+}
+
+export type RequestOptions = {
+  signal?: AbortSignal;
+};
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const session = inject(SessionStore);
@@ -39,38 +58,85 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
 export class ApiService {
   private readonly http = inject(HttpClient);
 
-  get<T>(url: string): Promise<T> {
-    return this.send<T>("GET", url);
+  get<T>(url: string, options?: RequestOptions): Promise<T> {
+    return this.send<T>("GET", url, undefined, options);
   }
 
-  post<T = unknown>(url: string, body: unknown = {}): Promise<T> {
-    return this.send<T>("POST", url, body);
+  post<T = unknown>(
+    url: string,
+    body: unknown = {},
+    options?: RequestOptions,
+  ): Promise<T> {
+    return this.send<T>("POST", url, body, options);
   }
 
-  put<T = unknown>(url: string, body: unknown): Promise<T> {
-    return this.send<T>("PUT", url, body);
+  put<T = unknown>(
+    url: string,
+    body: unknown,
+    options?: RequestOptions,
+  ): Promise<T> {
+    return this.send<T>("PUT", url, body, options);
   }
 
-  delete<T = unknown>(url: string): Promise<T> {
-    return this.send<T>("DELETE", url);
+  delete<T = unknown>(url: string, options?: RequestOptions): Promise<T> {
+    return this.send<T>("DELETE", url, undefined, options);
   }
 
   private async send<T>(
     method: string,
     url: string,
     body?: unknown,
+    options?: RequestOptions,
   ): Promise<T> {
     try {
       return await firstValueFrom(
-        this.http.request<T>(method, url, { body, withCredentials: true }),
+        bindAbort(
+          this.http.request<T>(method, url, { body, withCredentials: true }),
+          options?.signal,
+        ),
       );
     } catch (error) {
-      throw normalize(error);
+      throw normalize(error, options?.signal);
     }
   }
 }
 
-function normalize(error: unknown): ApiError {
+function bindAbort<T>(
+  source: Observable<T>,
+  signal?: AbortSignal,
+): Observable<T> {
+  if (!signal) {
+    return source;
+  }
+  return new Observable<T>((subscriber) => {
+    if (signal.aborted) {
+      subscriber.error(cancelledError());
+      return;
+    }
+    const sub = source.subscribe(subscriber);
+    const onAbort = () => {
+      sub.unsubscribe();
+      subscriber.error(cancelledError());
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    return () => {
+      signal.removeEventListener("abort", onAbort);
+      sub.unsubscribe();
+    };
+  });
+}
+
+function cancelledError(): ApiError {
+  return new ApiError(null, "Request cancelled.", true);
+}
+
+function normalize(error: unknown, signal?: AbortSignal): ApiError {
+  if (error instanceof ApiError) {
+    return error;
+  }
+  if (signal?.aborted) {
+    return cancelledError();
+  }
   if (error instanceof HttpErrorResponse) {
     if (error.status === 0) {
       return new ApiError(null, "Network error — could not reach the server.");

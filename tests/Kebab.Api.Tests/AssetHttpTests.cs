@@ -53,6 +53,39 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
         Assert.Equal("application/octet-stream", unknown.Content.Headers.ContentType?.MediaType);
     }
 
+    [Fact]
+    public async Task Html_and_javascript_assets_are_served_as_opaque_bytes()
+    {
+        var store = _factory.Services.GetRequiredService<IAssetStore>();
+        Assert.True((await store.Put("content-type/page.html", "<script>alert(1)</script>"u8.ToArray())).IsOk);
+        Assert.True((await store.Put("content-type/run.js", "alert(1)"u8.ToArray())).IsOk);
+
+        var client = _factory.CreateClient();
+        var html = await client.GetAsync("/assets/content-type/page.html");
+        Assert.Equal(HttpStatusCode.OK, html.StatusCode);
+        Assert.Equal("application/octet-stream", html.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("nosniff", html.Headers.GetValues("X-Content-Type-Options").Single());
+
+        var js = await client.GetAsync("/assets/content-type/run.js");
+        Assert.Equal("application/octet-stream", js.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task An_svg_asset_gets_a_sandbox_content_security_policy()
+    {
+        var store = _factory.Services.GetRequiredService<IAssetStore>();
+        var svg = """<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>"""u8.ToArray();
+        Assert.True((await store.Put("branding/logo.svg", svg)).IsOk);
+
+        var response = await _factory.CreateClient().GetAsync("/assets/branding/logo.svg");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("image/svg+xml", response.Content.Headers.ContentType?.MediaType);
+        var csp = string.Join(" ", response.Headers.GetValues("Content-Security-Policy"));
+        Assert.Contains("sandbox", csp, StringComparison.Ordinal);
+        Assert.Contains("default-src 'none'", csp, StringComparison.Ordinal);
+        Assert.Contains("no-cache", response.Headers.CacheControl?.ToString() ?? "", StringComparison.Ordinal);
+    }
+
 
     [Fact]
     public async Task A_range_request_returns_the_requested_bytes_so_a_walkthrough_can_seek()

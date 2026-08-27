@@ -1228,6 +1228,61 @@ fieldset {
   font-size: 13px;
 }
 
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 80;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--kb-line);
+  background: var(--kb-card);
+  box-shadow: 0 12px 32px rgba(10, 28, 48, 0.16);
+  color: var(--kb-ink);
+}
+
+.toast p {
+  margin: 0;
+  flex: 1;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.toast-success {
+  border-color: var(--kb-ok);
+  background: var(--kb-ok-tint);
+}
+
+.toast-error {
+  border-color: var(--kb-magenta);
+}
+
+.toast-dismiss {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--kb-muted);
+  padding: 0 4px;
+  line-height: 1;
+  font-size: 18px;
+}
+
+.toast-dismiss:hover {
+  color: var(--kb-ink);
+}
+
 .modal {
   position: fixed;
   inset: 0;
@@ -1905,7 +1960,8 @@ button.notif-row {
   .side-nav,
   .quiet-actions,
   .helpful,
-  kb-search-modal {
+  kb-search-modal,
+  kb-toasts {
     display: none !important;
   }
 }

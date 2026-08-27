@@ -9,7 +9,8 @@ import {
   untracked,
 } from "@angular/core";
 import { RouterLink } from "@angular/router";
-import { ApiService, describeError } from "../api";
+import { ApiService, describeError, toastFailure } from "../api";
+import { downloadTextFile } from "../shared/download";
 import { VersionEntry } from "../models";
 import { AvatarComponent } from "../shared/avatar.component";
 import { ArticlesStore } from "../articles";
@@ -17,6 +18,7 @@ import { runExclusive } from "../shared/busy";
 import { StatusBlockComponent } from "../shared/status-block.component";
 import { SessionStore } from "../session";
 import { ReviewDiffComponent } from "./review-diff.component";
+import { ToastStore } from "../shared/toast";
 
 interface ReviewDetail {
   article: { id: string; slug: string; title: string; category: string };
@@ -77,18 +79,6 @@ interface ReviewDetail {
           <a routerLink="/reviews" class="primary">Back to the queue</a>
         </kb-status>
       } @else if (detail()) {
-        @if (actionError()) {
-          <p class="error">
-            {{ actionError() }}
-            <button
-              type="button"
-              class="linkish"
-              (click)="actionError.set(null)"
-            >
-              Dismiss
-            </button>
-          </p>
-        }
         <div class="meta-row" style="margin-top: 14px">
           <h1 class="review-page-title">
             {{ detail()!.article.title }}
@@ -355,11 +345,11 @@ export class ReviewDetailPage {
 
   private readonly api = inject(ApiService);
   private readonly articles = inject(ArticlesStore);
+  private readonly toasts = inject(ToastStore);
   readonly session = inject(SessionStore);
   readonly detail = signal<ReviewDetail | null>(null);
   readonly loadError = signal<string | null>(null);
   readonly loading = signal(true);
-  readonly actionError = signal<string | null>(null);
   readonly changedOnly = signal(true);
   readonly mode = signal<"diff" | "full">("diff");
   readonly assigneeDraft = signal("");
@@ -383,7 +373,6 @@ export class ReviewDetailPage {
         this.detail.set(null);
         this.loadError.set(null);
         this.loading.set(true);
-        this.actionError.set(null);
         this.changedOnly.set(true);
         this.mode.set("diff");
         this.assigneeDraft.set("");
@@ -487,17 +476,18 @@ export class ReviewDetailPage {
           uids,
         });
       } catch (cause) {
-        this.actionError.set(describeError(cause));
+        toastFailure(this.toasts, cause);
         return;
       }
       this.assigning.set(false);
+      this.toasts.success("Assignees saved.");
       await this.load(this.articleId(), { quiet: true });
     });
   }
 
   async verdict(kind: "Approve" | "RequestChanges"): Promise<void> {
     if (kind === "RequestChanges" && !this.comment().trim()) {
-      this.actionError.set("A comment is required when requesting changes.");
+      this.toasts.error("A comment is required when requesting changes.");
       return;
     }
     await runExclusive(this.busy, kind, async () => {
@@ -507,20 +497,21 @@ export class ReviewDetailPage {
           comment: this.comment() || null,
         });
       } catch (cause) {
-        this.actionError.set(describeError(cause));
+        toastFailure(this.toasts, cause);
         return;
       }
       if (kind === "Approve") {
         await this.drive("approve", { nested: true });
         return;
       }
+      this.toasts.success("Changes requested.");
       await this.load(this.articleId(), { quiet: true });
     });
   }
 
   async deny(): Promise<void> {
     if (!this.comment().trim()) {
-      this.actionError.set("A comment is required when denying.");
+      this.toasts.error("A comment is required when denying.");
       return;
     }
     await runExclusive(this.busy, "Deny", async () => {
@@ -530,7 +521,7 @@ export class ReviewDetailPage {
           comment: this.comment(),
         });
       } catch (cause) {
-        this.actionError.set(describeError(cause));
+        toastFailure(this.toasts, cause);
         return;
       }
       await this.drive("reject", { nested: true });
@@ -552,11 +543,23 @@ export class ReviewDetailPage {
           body,
         );
       } catch (cause) {
-        this.actionError.set(describeError(cause));
+        toastFailure(this.toasts, cause);
         return;
       }
-      if (action === "publish") {
-        await this.articles.refresh();
+      switch (action) {
+        case "approve":
+          this.toasts.success("Revision approved.");
+          break;
+        case "reject":
+          this.toasts.success("Revision denied.");
+          break;
+        case "publish":
+          this.toasts.success("Article published.");
+          await this.articles.refresh();
+          break;
+        case "archive":
+          this.toasts.success("Article archived.");
+          break;
       }
       await this.load(this.articleId(), { quiet: true });
     };
@@ -592,14 +595,15 @@ export class ReviewDetailPage {
     this.exportOpen.set(false);
     const body = this.detail()?.proposedBody;
     if (!body) {
-      this.actionError.set("There is no proposed revision to export.");
+      this.toasts.error("There is no proposed revision to export.");
       return;
     }
-    downloadText(
-      `${this.detail()!.article.slug || "proposal"}.md`,
+    downloadTextFile(
       body,
+      `${this.detail()!.article.slug || "proposal"}.md`,
       "text/markdown",
     );
+    this.toasts.success("Download started.");
   }
 
   downloadAudit(): void {
@@ -623,22 +627,13 @@ export class ReviewDetailPage {
       ]),
     ];
     const csv = rows.map((row) => row.map(csvCell).join(",")).join("\n");
-    downloadText(
-      `${this.detail()!.article.slug || "review"}-audit.csv`,
+    downloadTextFile(
       csv,
+      `${this.detail()!.article.slug || "review"}-audit.csv`,
       "text/csv",
     );
+    this.toasts.success("Download started.");
   }
-}
-
-function downloadText(filename: string, body: string, type: string): void {
-  const blob = new Blob([body], { type });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
 }
 
 function csvCell(value: string): string {
