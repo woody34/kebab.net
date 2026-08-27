@@ -2,11 +2,11 @@
 #   data-sidecar    plugins/sqlserver      kebab.data.*
 #   object-sidecar  plugins/azure          kebab.objects.*
 #   auth-sidecar    plugins/entra-auth     kebab.auth.*
-# Start: docker compose up -d --build
-# Then: cp .env.compose .env && moon run kebab:dev
-# Alternate stack: docker-compose.mongodb.yml
-# Do not run both compose files at once — they share NATS :4222.
-name: kebab
+# Start: moon run kebab:start-deps-ms
+# Then: moon run kebab:dev
+# Alternate stacks: docker-compose.yml (memory), docker-compose.os.yml
+# Do not run two compose files at once — they share NATS :4222.
+name: kebab-ms
 
 include:
   - compose.nats.yml

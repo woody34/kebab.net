@@ -1,0 +1,57 @@
+# In-memory NATS sidecars (default stack).
+#   data-sidecar    plugins/memory data     kebab.data.*
+#   object-sidecar  plugins/memory objects  kebab.objects.*
+#   auth-sidecar    plugins/memory auth     kebab.auth.*
+# Start: moon run kebab:start-deps
+# Then: moon run kebab:dev
+# Alternate stacks: docker-compose-ms.yml, docker-compose.os.yml
+# Do not run two compose files at once — they share NATS :4222.
+# Memory sidecars reset when the container restarts; seed again after that.
+name: kebab
+
+include:
+  - compose.nats.yml
+
+services:
+  data-sidecar:
+    image: kebab-memory-sidecar
+    build:
+      context: .
+      dockerfile: plugins/memory/Dockerfile
+    command: ["data"]
+    environment:
+      KEBAB_NATS_URL: nats://nats:4222
+      NATS_URL: nats://nats:4222
+    depends_on:
+      nats:
+        condition: service_started
+    restart: unless-stopped
+
+  object-sidecar:
+    image: kebab-memory-sidecar
+    build:
+      context: .
+      dockerfile: plugins/memory/Dockerfile
+    command: ["objects"]
+    environment:
+      KEBAB_NATS_URL: nats://nats:4222
+      NATS_URL: nats://nats:4222
+    depends_on:
+      nats:
+        condition: service_started
+    restart: unless-stopped
+
+  auth-sidecar:
+    image: kebab-memory-sidecar
+    build:
+      context: .
+      dockerfile: plugins/memory/Dockerfile
+    command: ["auth"]
+    environment:
+      KEBAB_NATS_URL: nats://nats:4222
+      NATS_URL: nats://nats:4222
+      KEBAB_DEV_TOKENS: '{"dev-reader":{"uid":"u1","name":"Rhea","email":"rhea@kebab.local","password":"reader","roles":["Reader"]},"dev-reviewer":{"uid":"u2","name":"Rae","email":"rae@kebab.local","password":"reviewer","roles":["Reviewer"]},"dev-admin":{"uid":"u3","name":"Ada","email":"ada@kebab.local","password":"admin","roles":["Admin"]},"dev-root":{"uid":"u0","name":"Root","email":"root@kebab.local","password":"root","roles":["Root"]}}'
+    depends_on:
+      nats:
+        condition: service_started
+    restart: unless-stopped

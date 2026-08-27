@@ -120,6 +120,10 @@ public sealed class BusHostTests
         var seed = server.LastIndexOf("seedUsers(", StringComparison.Ordinal);
         Assert.True(migrate >= 0, "Better Auth must create the user table before seed SELECT/sign-up.");
         Assert.True(seed > migrate, "seedUsers must run after runMigrations.");
+        Assert.Contains("returned: true", server, StringComparison.Ordinal);
+
+        var bus = File.ReadAllText(Path.Combine(KebabRoot(), "plugins", "better-auth", "server", "src", "bus.mjs"));
+        Assert.Contains("userWithRole", bus, StringComparison.Ordinal);
 
         var index = File.ReadAllText(Path.Combine(KebabRoot(), "plugins", "better-auth", "server", "src", "index.mjs"));
         Assert.Contains("migrateAndSeed", index, StringComparison.Ordinal);
@@ -145,6 +149,7 @@ public sealed class BusHostTests
         Assert.DoesNotContain("Kebab.Sidecar.FileSystem", names);
         Assert.DoesNotContain("Kebab.Sidecar.JwtAuth", names);
         Assert.DoesNotContain("Kebab.Sidecar.EntraAuth", names);
+        Assert.DoesNotContain("Kebab.Sidecar.Memory", names);
     }
 
     [Fact]
@@ -195,6 +200,7 @@ public sealed class BusHostTests
         Assert.True(File.Exists(Path.Combine(root, "src", "Kebab.Infrastructure.MemoryAuth", "Kebab.Infrastructure.MemoryAuth.csproj")));
         string[] sidecars =
         [
+            "plugins/memory/Kebab.Sidecar.Memory.csproj",
             "plugins/sqlserver/Kebab.Sidecar.Sql.csproj",
             "plugins/azure/Kebab.Sidecar.AzureBlobs.csproj",
             "plugins/filesystem/Kebab.Sidecar.FileSystem.csproj",
@@ -244,12 +250,28 @@ public sealed class BusHostTests
     }
 
     [Fact]
-    public void Both_compose_stacks_start_data_object_and_auth_sidecars()
+    public void Start_deps_tasks_cover_each_compose_stack()
+    {
+        var moon = File.ReadAllText(Path.Combine(KebabRoot(), "moon.yml"));
+        Assert.Contains("start-deps:", moon, StringComparison.Ordinal);
+        Assert.Contains("start-deps-ms:", moon, StringComparison.Ordinal);
+        Assert.Contains("start-deps-os:", moon, StringComparison.Ordinal);
+        Assert.Contains("docker-compose.yml", moon, StringComparison.Ordinal);
+        Assert.Contains("docker-compose-ms.yml", moon, StringComparison.Ordinal);
+        Assert.Contains("docker-compose.os.yml", moon, StringComparison.Ordinal);
+        Assert.Contains("cp .env.compose .env", moon, StringComparison.Ordinal);
+        Assert.Contains("cp .env.compose.ms .env", moon, StringComparison.Ordinal);
+        Assert.Contains("cp .env.compose.os .env", moon, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compose_stacks_start_data_object_and_auth_sidecars()
     {
         var root = KebabRoot();
-        var sql = File.ReadAllText(Path.Combine(root, "docker-compose.yml"));
-        var mongo = File.ReadAllText(Path.Combine(root, "docker-compose.mongodb.yml"));
-        foreach (var compose in new[] { sql, mongo })
+        var memory = File.ReadAllText(Path.Combine(root, "docker-compose.yml"));
+        var sql = File.ReadAllText(Path.Combine(root, "docker-compose-ms.yml"));
+        var mongo = File.ReadAllText(Path.Combine(root, "docker-compose.os.yml"));
+        foreach (var compose in new[] { memory, sql, mongo })
         {
             Assert.Contains("data-sidecar:", compose, StringComparison.Ordinal);
             Assert.Contains("object-sidecar:", compose, StringComparison.Ordinal);
@@ -257,17 +279,28 @@ public sealed class BusHostTests
             Assert.Contains("compose.nats.yml", compose, StringComparison.Ordinal);
         }
 
+        Assert.Contains("plugins/memory/Dockerfile", memory, StringComparison.Ordinal);
+        Assert.Contains("command: [\"data\"]", memory, StringComparison.Ordinal);
+        Assert.Contains("command: [\"objects\"]", memory, StringComparison.Ordinal);
+        Assert.Contains("command: [\"auth\"]", memory, StringComparison.Ordinal);
+        Assert.Contains("name: kebab", memory, StringComparison.Ordinal);
+        Assert.DoesNotContain("sqlserver:", memory, StringComparison.Ordinal);
+        Assert.DoesNotContain("mongodb:", memory, StringComparison.Ordinal);
+
         Assert.Contains("plugins/sqlserver/Dockerfile", sql, StringComparison.Ordinal);
         Assert.Contains("plugins/azure/Dockerfile", sql, StringComparison.Ordinal);
         Assert.Contains("plugins/entra-auth/Dockerfile", sql, StringComparison.Ordinal);
         Assert.Contains("entra-seed:", sql, StringComparison.Ordinal);
         Assert.Contains("service_completed_successfully", sql, StringComparison.Ordinal);
+        Assert.Contains("name: kebab-ms", sql, StringComparison.Ordinal);
+
         Assert.Contains("plugins/mongodb-ts", mongo, StringComparison.Ordinal);
         Assert.Contains("plugins/gcs-ts", mongo, StringComparison.Ordinal);
         Assert.Contains("plugins/better-auth/server", mongo, StringComparison.Ordinal);
         Assert.Contains("KEBAB_GCS_ENDPOINT: http://gcs:4443", mongo, StringComparison.Ordinal);
         Assert.Contains("http://gcs:4443", mongo, StringComparison.Ordinal);
         Assert.DoesNotContain("http://127.0.0.1:4443", mongo, StringComparison.Ordinal);
+        Assert.Contains("name: kebab-os", mongo, StringComparison.Ordinal);
 
         var natsCompose = File.ReadAllText(Path.Combine(root, "compose.nats.yml"));
         Assert.DoesNotContain("--max_payload", natsCompose, StringComparison.Ordinal);
@@ -312,7 +345,7 @@ public sealed class BusHostTests
     public void Compose_env_files_carry_the_machine_tokens_seed_needs()
     {
         var root = KebabRoot();
-        foreach (var file in new[] { ".env.compose", ".env.compose.mongodb" })
+        foreach (var file in new[] { ".env.compose", ".env.compose.ms", ".env.compose.os" })
         {
             var env = File.ReadAllText(Path.Combine(root, file));
             Assert.Contains("KEBAB_INGEST_TOKEN=dev-ingest-token", env, StringComparison.Ordinal);

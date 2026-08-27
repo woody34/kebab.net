@@ -1,10 +1,10 @@
-# Docker env for docker-compose.mongodb.yml.
-# Use with: docker compose -f docker-compose.mongodb.yml up -d --build
-# then copy these into .env (or export them) before moon run kebab:dev.
+# Docker env for docker-compose.os.yml (MongoDB, GCS, Better Auth sidecars).
+# moon run kebab:start-deps-os copies this to .env.
+# Alternate stacks: .env.compose, .env.compose.ms
 # The API only produces on NATS. Sidecars consume kebab.data.*, kebab.objects.*,
 # kebab.auth.*. Do not set KEBAB_*_PLUGIN, KEBAB_REPOSITORY, or KEBAB_AUTH.
-# Watch events: docker compose -f docker-compose.mongodb.yml logs -f nats-log
-# Watch request-reply: docker compose -f docker-compose.mongodb.yml logs -f data-sidecar auth-sidecar
+# Watch events: docker compose -f docker-compose.os.yml logs -f nats-log
+# Watch request-reply: docker compose -f docker-compose.os.yml logs -f data-sidecar auth-sidecar
 
 KEBAB_BUS=nats
 KEBAB_NATS_URL=nats://127.0.0.1:4222

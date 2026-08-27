@@ -91,3 +91,31 @@ test("auth bus sign-in and verify return a kebab session", async (t) => {
   assert.equal(missing.ok, false);
   assert.equal(missing.error.code, "missing_token");
 });
+
+test("sign-in returns the seeded Admin role so Ada can open Review and Feedback", async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), "kebab-ba-admin-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const database = new Database(path.join(dir, "auth.db"));
+  t.after(() => database.close());
+
+  const auth = createAuth(database, {
+    BETTER_AUTH_SECRET: "kebab-better-auth-dev-secret-change-me!!",
+    BETTER_AUTH_URL: "http://127.0.0.1:3301",
+  });
+  await migrateAndSeed(auth, [
+    { email: "ada@kebab.local", password: "admin", name: "Ada", role: "Admin" },
+  ]);
+  const { handleAuth } = await import("../src/bus.mjs");
+  const signedIn = await handleAuth(
+    auth,
+    "kebab.auth.signIn",
+    Buffer.from(
+      JSON.stringify({
+        requestId: "r1",
+        payload: { email: "ada@kebab.local", password: "admin" },
+      }),
+    ),
+  );
+  assert.equal(signedIn.ok, true);
+  assert.deepEqual(signedIn.body.roles, ["Admin"]);
+});

@@ -2,12 +2,12 @@
 #   data-sidecar    plugins/mongodb-ts           kebab.data.*
 #   object-sidecar  plugins/gcs-ts               kebab.objects.*
 #   auth-sidecar    plugins/better-auth/server   kebab.auth.*
-# Start: docker compose -f docker-compose.mongodb.yml up -d --build
-# Then: cp .env.compose.mongodb .env && moon run kebab:dev
+# Start: moon run kebab:start-deps-os
+# Then: moon run kebab:dev
 # Mongo and GCS start empty; moon run kebab:seed loads sample articles.
-# Default stack (SQL / Azurite / Entra): docker-compose.yml
-# Do not run both compose files at once — they share NATS :4222.
-name: kebab-mongodb
+# Alternate stacks: docker-compose.yml (memory), docker-compose-ms.yml
+# Do not run two compose files at once — they share NATS :4222.
+name: kebab-os
 
 include:
   - compose.nats.yml

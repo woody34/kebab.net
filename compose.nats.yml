@@ -1,5 +1,5 @@
-# Shared NATS bus. Included by docker-compose.yml and docker-compose.mongodb.yml.
-# Do not run both stacks at once — they share :4222 and :8222.
+# Shared NATS bus. Included by docker-compose.yml, docker-compose-ms.yml, and
+# docker-compose.os.yml. Do not run two stacks at once — they share :4222 and :8222.
 # max_payload lives in nats.conf — it is not a nats-server CLI flag.
 
 services:

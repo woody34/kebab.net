@@ -45,6 +45,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.JwtAuth", "pl
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.EntraAuth", "plugins\entra-auth\Kebab.Sidecar.EntraAuth.csproj", "{EED6F718-214D-4EA9-B2F5-14BAAE1358E5}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.Memory", "plugins\memory\Kebab.Sidecar.Memory.csproj", "{D7E1DEBA-8571-4960-95E2-EE64739531A7}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -271,6 +273,18 @@ Global
 		{EED6F718-214D-4EA9-B2F5-14BAAE1358E5}.Release|x64.Build.0 = Release|Any CPU
 		{EED6F718-214D-4EA9-B2F5-14BAAE1358E5}.Release|x86.ActiveCfg = Release|Any CPU
 		{EED6F718-214D-4EA9-B2F5-14BAAE1358E5}.Release|x86.Build.0 = Release|Any CPU
+		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Debug|x64.Build.0 = Debug|Any CPU
+		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Debug|x86.Build.0 = Debug|Any CPU
+		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Release|x64.ActiveCfg = Release|Any CPU
+		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Release|x64.Build.0 = Release|Any CPU
+		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Release|x86.ActiveCfg = Release|Any CPU
+		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -294,5 +308,6 @@ Global
 		{4990B174-C766-456B-ACAF-C9F68CBEA94C} = {8C70B53E-D90D-C994-2E6E-D43014137C58}
 		{94345E8C-5955-49A0-BDA8-623009D6902D} = {8C70B53E-D90D-C994-2E6E-D43014137C58}
 		{EED6F718-214D-4EA9-B2F5-14BAAE1358E5} = {8C70B53E-D90D-C994-2E6E-D43014137C58}
+		{D7E1DEBA-8571-4960-95E2-EE64739531A7} = {8C70B53E-D90D-C994-2E6E-D43014137C58}
 	EndGlobalSection
 EndGlobal

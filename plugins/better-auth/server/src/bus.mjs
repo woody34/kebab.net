@@ -6,13 +6,26 @@ export function fail(requestId, code, message) {
   return { requestId, ok: false, body: null, error: { code, message } };
 }
 
-function sessionBody(user) {
+export function sessionBody(user) {
   return {
     uid: user.id,
     name: user.name ?? null,
     email: user.email ?? null,
     roles: [user.role ?? "Reader"],
   };
+}
+
+export async function userWithRole(auth, user) {
+  if (!user?.email) {
+    return user;
+  }
+  const ctx = await auth.$context;
+  const found = await ctx.internalAdapter.findUserByEmail(user.email);
+  const stored = found?.user ?? found;
+  if (!stored || typeof stored !== "object") {
+    return user;
+  }
+  return { ...user, ...stored };
 }
 
 export async function handleAuth(auth, subject, raw) {
@@ -28,7 +41,7 @@ export async function handleAuth(auth, subject, raw) {
             password: String(payload.password ?? ""),
           },
         });
-        const user = result?.user;
+        const user = await userWithRole(auth, result?.user);
         if (!user?.id) {
           return fail(id, "invalid_token", "Invalid email or password");
         }
@@ -42,7 +55,7 @@ export async function handleAuth(auth, subject, raw) {
         const session = await auth.api.getSession({
           headers: { authorization: `Bearer ${token}` },
         });
-        const user = session?.user;
+        const user = await userWithRole(auth, session?.user);
         if (!user?.id) {
           return fail(id, "invalid_token", "Invalid session token");
         }

@@ -17,12 +17,12 @@ export function createAuth(database, env = process.env) {
     emailAndPassword: {
       enabled: true,
       requireEmailVerification: false,
-      // Demo accounts use "root" / "admin" / "reader" (see docker-compose.mongodb.yml).
+      // Demo accounts use "root" / "admin" / "reader" (see docker-compose.os.yml).
       minPasswordLength: 4,
     },
     user: {
       additionalFields: {
-        role: { type: "string", defaultValue: "Reader", input: false },
+        role: { type: "string", defaultValue: "Reader", input: false, returned: true },
       },
     },
     plugins: [bearer(), jwt()],

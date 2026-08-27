@@ -133,6 +133,51 @@ tasks:
       cache: false
       runInCI: false
 
+  start-deps:
+    description: "Start the in-memory NATS sidecar stack"
+    toolchain: "system"
+    options:
+      cache: false
+      runInCI: false
+    script: |
+      set -euo pipefail
+      docker compose -p kebab-ms down --remove-orphans >/dev/null 2>&1 || true
+      docker compose -p kebab-os down --remove-orphans >/dev/null 2>&1 || true
+      docker compose -p kebab-mongodb down --remove-orphans >/dev/null 2>&1 || true
+      docker compose -f docker-compose.yml up -d --build --remove-orphans
+      cp .env.compose .env
+      echo "In-memory stack is up. Copied .env.compose to .env."
+
+  start-deps-ms:
+    description: "Start the Microsoft NATS sidecar stack (SQL, Azurite, Entra)"
+    toolchain: "system"
+    options:
+      cache: false
+      runInCI: false
+    script: |
+      set -euo pipefail
+      docker compose -p kebab down --remove-orphans >/dev/null 2>&1 || true
+      docker compose -p kebab-os down --remove-orphans >/dev/null 2>&1 || true
+      docker compose -p kebab-mongodb down --remove-orphans >/dev/null 2>&1 || true
+      docker compose -f docker-compose-ms.yml up -d --build --remove-orphans
+      cp .env.compose.ms .env
+      echo "Microsoft stack is up. Copied .env.compose.ms to .env."
+
+  start-deps-os:
+    description: "Start the open-stack NATS sidecars (Mongo, GCS, Better Auth)"
+    toolchain: "system"
+    options:
+      cache: false
+      runInCI: false
+    script: |
+      set -euo pipefail
+      docker compose -p kebab down --remove-orphans >/dev/null 2>&1 || true
+      docker compose -p kebab-ms down --remove-orphans >/dev/null 2>&1 || true
+      docker compose -p kebab-mongodb down --remove-orphans >/dev/null 2>&1 || true
+      docker compose -f docker-compose.os.yml up -d --build --remove-orphans
+      cp .env.compose.os .env
+      echo "Open stack is up. Copied .env.compose.os to .env."
+
   docs-e2e:
     description: "Playwright living-docs locators (no ingest)"
     toolchain: "system"
