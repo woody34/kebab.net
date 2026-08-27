@@ -32,7 +32,9 @@ async function main() {
     run(npmBin(), ["--prefix", "e2e", "install"]);
     run(npmBin(), ["--prefix", "e2e", "exec", "--", "playwright", "install", "chromium"]);
     run(npmBin(), ["--prefix", "e2e", "test"]);
-    run(npmBin(), ["--prefix", "e2e", "exec", "--", "playwright", "test"], {
+    // `npm run capture` sets cwd to e2e (loads playwright.config.ts). `npm exec
+    // playwright test` keeps cwd at apps/kebab and discovers plugin tests.
+    run(npmBin(), ["--prefix", "e2e", "run", "capture"], {
       CAPTURE_DOCS: "1",
     });
     run(npmBin(), ["--prefix", "e2e", "run", "polish"]);
