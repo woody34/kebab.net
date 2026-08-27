@@ -1,39 +1,22 @@
 # kebab
 
-White-label living-documentation knowledge base — the **.NET + Angular** port
-of the Rust/clio reference implementation. Capture runs from deterministic
-end-to-end tests are ingested through a strict machine contract, move through a
-GitHub-PR-style review, and publish to readers. An article is stale the moment
-its generating test fails — freshness comes from CI verification, not a
-calendar.
+// Add concise description to replace the human summary below.
+Kebab is a living knowledgebase. You write your KB articles using playwright e2e tests and our recording toolset and your tests will generate artifacts to go through a post processing setup and end up generating your KB articles. When your application changes, you update your playwright specs and regernerate your articles. 
 
-The port keeps the reference's externally observable contract: the ingest
-surface (JSON / zip / multipart, byte caps, first-offender validation
-messages), the generated Markdown bytes (locked against goldens produced by
-clio's own generator), the six-status revision state machine, the derived
-review state, and the three-role gate. Everything tenant-specific — branding,
-theme, registries, auth, storage — sits behind configuration or a port
-interface.
-
-Backend: ASP.NET Core (`net10.0`). Frontend: Angular 19,
-standalone components and signals throughout.
-
-See `docs/port/dotnet-angular-port-prompt.md` for the port specification this
-tree was built against.
+## Features
+// Add KB features here
 
 ## Prerequisites
 
 The solution targets **.NET 10** (`Directory.Build.props`).
-
+- **Proto** the univeral package manager
+- **Moon** for managing the mono repo
+- **Docker** for running demo dependencies
 - **Building and testing require the .NET 10 SDK.**
 - **Node 20+ and npm** for the Angular frontend. Living-docs polish
   (`kebab:docs-capture`) is intended for **Node 22 LTS**. Node 25 can
   SIGSEGV native Kokoro (`onnxruntime-node`). kokoro-js in Node only
   accepts the `cpu` device (`wasm` is browser-only).
-- **MongoDB is not required for kebab:dev.** The default bus is loopback with
-  in-memory consumers. `docker-compose.yml` runs SQL Server, Azurite, NATS, and
-  Entra sidecars; `docker-compose.mongodb.yml` runs MongoDB, fake-gcs-server,
-  NATS, and Better Auth. Either stack is `KEBAB_BUS=nats`.
 
 ## Configuration
 
@@ -274,9 +257,7 @@ moon run kebab:dev
 That starts MongoDB, fake-gcs-server on :4443, NATS on :4222, and three
 sidecars: `data-sidecar` (mongodb-ts), `object-sidecar` (gcs-ts),
 `auth-sidecar` (Better Auth on :3301, HTTP plus `kebab.auth.*`).
-`.env.compose.mongodb` sets `KEBAB_BUS=nats`. Mongo and GCS start empty
-(Better Auth still seeds the demo logins); after `/api/health` is 200,
-`moon run kebab:seed` loads the sample published + in-review articles.
+`.env.compose.mongodb` sets `KEBAB_BUS=nats`.
 
 JWT (`plugins/jwt-auth`) and filesystem (`plugins/filesystem`) sidecars have
 Dockerfiles for the same subjects. Run one of those instead of Entra/Better
