@@ -4,7 +4,10 @@ namespace Kebab.Infrastructure.Assets;
 
 public sealed class FileSystemAssetStore(string rootDirectory, string publicBaseUrl) : IAssetStore
 {
-    public async Task<Result<string, PortError>> Put(string key, byte[] bytes)
+    public async Task<Result<string, PortError>> Put(
+        string key,
+        byte[] bytes,
+        CancellationToken cancellationToken = default)
     {
         if (!AssetKeys.IsPathSafe(key))
         {
@@ -22,8 +25,12 @@ public sealed class FileSystemAssetStore(string rootDirectory, string publicBase
             }
 
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllBytesAsync(path, bytes);
+            await File.WriteAllBytesAsync(path, bytes, cancellationToken);
             return Result<string, PortError>.Ok(UrlFor(key));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception error)
         {
@@ -31,7 +38,9 @@ public sealed class FileSystemAssetStore(string rootDirectory, string publicBase
         }
     }
 
-    public async Task<Result<byte[]?, PortError>> Get(string key)
+    public async Task<Result<byte[]?, PortError>> Get(
+        string key,
+        CancellationToken cancellationToken = default)
     {
         try
         {
@@ -43,7 +52,11 @@ public sealed class FileSystemAssetStore(string rootDirectory, string publicBase
                 return Result<byte[]?, PortError>.Ok(null);
             }
 
-            return Result<byte[]?, PortError>.Ok(await File.ReadAllBytesAsync(path));
+            return Result<byte[]?, PortError>.Ok(await File.ReadAllBytesAsync(path, cancellationToken));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception error)
         {

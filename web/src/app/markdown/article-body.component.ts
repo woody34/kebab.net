@@ -1,4 +1,12 @@
-import { Component, computed, inject, input } from "@angular/core";
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from "@angular/core";
 import { parseMarkdown } from "./safe-markdown";
 import { seekWalkthroughFromChapter } from "./seek-walkthrough";
 import { TenantStore } from "../tenant";
@@ -24,6 +32,7 @@ import { TenantStore } from "../tenant";
                   controls
                   preload="metadata"
                   [attr.aria-label]="'Walkthrough'"
+                  (error)="mediaFailed.set(true)"
                 >
                   @if (block.captions; as track) {
                     <track
@@ -35,6 +44,9 @@ import { TenantStore } from "../tenant";
                     />
                   }
                 </video>
+                @if (mediaFailed()) {
+                  <p class="error">Walkthrough could not be loaded.</p>
+                }
               </div>
               @if (block.caption) {
                 <p>{{ block.caption }}</p>
@@ -79,6 +91,14 @@ export class ArticleBodyComponent {
   readonly tenant = inject(TenantStore);
   readonly markdown = input<string | null | undefined>("");
   readonly blocks = computed(() => parseMarkdown(this.markdown() ?? ""));
+  readonly mediaFailed = signal(false);
+
+  constructor() {
+    effect(() => {
+      this.markdown();
+      untracked(() => this.mediaFailed.set(false));
+    });
+  }
 
   jumpToChapter(event: Event, startSec: number): void {
     seekWalkthroughFromChapter(event, startSec);

@@ -21,6 +21,7 @@ import { TenantStore } from "./tenant";
 import { InboxStore } from "./inbox";
 import { relativeWhen } from "./models";
 import { StatusBlockComponent } from "./shared/status-block.component";
+import { ToastsComponent } from "./shared/toasts.component";
 
 @Component({
   selector: "kb-root",
@@ -30,6 +31,7 @@ import { StatusBlockComponent } from "./shared/status-block.component";
     RouterLinkActive,
     SearchModalComponent,
     StatusBlockComponent,
+    ToastsComponent,
   ],
   template: `
     @if (!session.checked()) {
@@ -272,6 +274,7 @@ import { StatusBlockComponent } from "./shared/status-block.component";
         <router-outlet />
       }
     }
+    <kb-toasts />
   `,
 })
 export class AppComponent {

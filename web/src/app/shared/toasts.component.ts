@@ -1,0 +1,31 @@
+import { Component, inject } from "@angular/core";
+import { ToastStore } from "./toast";
+
+@Component({
+  selector: "kb-toasts",
+  template: `
+    <div class="toasts" aria-live="polite" aria-relevant="additions">
+      @for (toast of toasts.items(); track toast.id) {
+        <div
+          class="toast"
+          [class.toast-success]="toast.kind === 'success'"
+          [class.toast-error]="toast.kind === 'error'"
+          [attr.role]="toast.kind === 'error' ? 'alert' : 'status'"
+        >
+          <p>{{ toast.message }}</p>
+          <button
+            type="button"
+            class="toast-dismiss"
+            (click)="toasts.dismiss(toast.id)"
+            aria-label="Dismiss notification"
+          >
+            ×
+          </button>
+        </div>
+      }
+    </div>
+  `,
+})
+export class ToastsComponent {
+  readonly toasts = inject(ToastStore);
+}

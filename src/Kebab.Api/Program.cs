@@ -7,7 +7,6 @@ using Kebab.Infrastructure.Auth;
 using Kebab.Infrastructure.Bus;
 using Kebab.Infrastructure.Memory;
 using Kebab.Infrastructure.MemoryAuth;
-using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Logging.Abstractions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -27,30 +26,12 @@ builder.Services.AddSingleton<ReviewService>();
 builder.Services.AddSingleton<RecordService>();
 
 var app = builder.Build();
+app.UseExceptionHandler(ExceptionHandling.Configure);
+app.UseKebabSecurityHeaders();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapControllers();
-
-// /assets stays unauthenticated by design: readers load media through <img>
-// and <video> elements, which cannot attach the bearer session header. Keys
-// are unguessable (slug/revision-guid/filename) and the stores refuse any key
-// that resolves outside the asset root.
-var assetContentTypes = new FileExtensionContentTypeProvider();
-app.MapGet("/assets/{**key}", async (string key, IAssetStore store) =>
-{
-    var bytes = await store.Get(key);
-    if (!bytes.IsOk || bytes.Value is null)
-    {
-        return Results.NotFound();
-    }
-
-    var contentType = assetContentTypes.TryGetContentType(key, out var type)
-        ? type
-        : "application/octet-stream";
-    // Range requests are required for HTML video seeking; a full-body write
-    // makes chapter buttons appear to do nothing.
-    return Results.File(bytes.Value, contentType, enableRangeProcessing: true);
-});
+app.MapAssets();
 
 // Unknown /api routes are errors, not SPA entry points — the frontend treats
 // an index.html answer on /api as a bug.

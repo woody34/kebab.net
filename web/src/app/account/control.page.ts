@@ -1,7 +1,10 @@
-import { Component, inject, signal } from "@angular/core";
-import { ApiService, describeError } from "../api";
+import { Component, DestroyRef, inject, signal } from "@angular/core";
+import { ApiService, describeError, isCancelled, toastFailure } from "../api";
 import { StatusBlockComponent } from "../shared/status-block.component";
 import { TenantStore } from "../tenant";
+import { RequestScope } from "../shared/request-scope";
+import { ToastStore } from "../shared/toast";
+import { isAllowedImage } from "../shared/image-file";
 
 interface AppearanceOverlay {
   companyName?: string | null;
@@ -449,6 +452,8 @@ type ControlSurface =
 export class ControlPage {
   readonly tenant = inject(TenantStore);
   private readonly api = inject(ApiService);
+  private readonly toasts = inject(ToastStore);
+  private readonly uploads = new RequestScope(inject(DestroyRef));
   readonly overlay = signal<AppearanceOverlay>({});
   readonly error = signal<string | null>(null);
   readonly saved = signal(false);
@@ -521,8 +526,9 @@ export class ControlPage {
       this.overlay.set(editor.overlay);
       await this.tenant.reload();
       this.saved.set(true);
+      this.toasts.success("Appearance saved.");
     } catch (cause) {
-      this.error.set(describeError(cause));
+      toastFailure(this.toasts, cause);
     } finally {
       this.busy.set(null);
     }
@@ -531,22 +537,37 @@ export class ControlPage {
   async uploadLogo(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
+    input.value = "";
     if (!file || this.busy() !== null) {
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      this.toasts.error("Logo is too large.");
+      return;
+    }
+    if (!isAllowedImage(file, ["png", "jpg", "jpeg", "webp", "svg"])) {
+      this.toasts.error("Logo must be png, jpeg, webp, or svg.");
       return;
     }
     const body = new FormData();
     body.append("logo", file);
+    const signal = this.uploads.signal();
     this.busy.set("logo");
     try {
       const editor = await this.api.post<AppearanceEditor>(
         "/api/control/logo",
         body,
+        { signal },
       );
       this.overlay.set(editor.overlay);
       await this.tenant.reload();
       this.saved.set(true);
+      this.toasts.success("Logo updated.");
     } catch (cause) {
-      this.error.set(describeError(cause));
+      if (isCancelled(cause)) {
+        return;
+      }
+      toastFailure(this.toasts, cause);
     } finally {
       this.busy.set(null);
     }

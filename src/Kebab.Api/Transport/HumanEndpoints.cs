@@ -1,5 +1,6 @@
 using Kebab.Application;
 using Kebab.Domain;
+using Kebab.Infrastructure.Assets;
 using Kebab.Infrastructure.Auth;
 using Microsoft.AspNetCore.Mvc;
 
@@ -557,7 +558,7 @@ public sealed partial class HumanEndpoints(
 
     [HttpPost("/api/me/profile/photo")]
     [RequestSizeLimit(HumanLimits.MaxPhotoRequestBytes)]
-    public async Task<IActionResult> SavePhoto()
+    public async Task<IActionResult> SavePhoto(CancellationToken cancellation)
     {
         var (session, failure) = await Require(Access.AnyRole);
         if (failure is not null)
@@ -565,33 +566,19 @@ public sealed partial class HumanEndpoints(
             return failure;
         }
 
-        if (!Request.HasFormContentType)
+        var upload = await UploadedImages.Read(Request, this, UploadKind.Photo, cancellation);
+        if (upload.Failure is not null)
         {
-            return this.Error(400, "Photo is required");
+            return upload.Failure;
         }
 
-        var form = await Request.ReadFormAsync();
-        var file = form.Files.Count > 0 ? form.Files[0] : null;
-        if (file is null || file.Length == 0)
+        if (!AssetKeys.IsPathSafe(session!.Uid))
         {
-            return this.Error(400, "Photo is required");
+            return this.Error(400, "Photo cannot be stored for this account");
         }
 
-        if (file.Length > HumanLimits.MaxPhotoBytes)
-        {
-            return this.Error(413, "Photo is too large");
-        }
-
-        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
-        if (extension is not (".png" or ".jpg" or ".jpeg" or ".webp"))
-        {
-            return this.Error(400, "Photo must be png, jpeg, or webp");
-        }
-
-        await using var buffer = new MemoryStream();
-        await file.CopyToAsync(buffer);
-        var key = $"profiles/{session!.Uid}/photo{extension}";
-        var stored = await assets.Put(key, buffer.ToArray());
+        var key = $"profiles/{session.Uid}/photo{upload.Extension}";
+        var stored = await assets.Put(key, upload.Bytes!, cancellation);
         if (!stored.IsOk)
         {
             return this.StorageFailure(logger, stored.Error!.Message);

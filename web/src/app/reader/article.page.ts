@@ -8,7 +8,7 @@ import {
   untracked,
 } from "@angular/core";
 import { RouterLink } from "@angular/router";
-import { ApiError, ApiService, describeError } from "../api";
+import { ApiError, ApiService, describeError, toastFailure } from "../api";
 import { ArticleBodyComponent } from "../markdown/article-body.component";
 import { VersionEntry, relativeWhen } from "../models";
 import { AvatarComponent } from "../shared/avatar.component";
@@ -18,6 +18,7 @@ import { VersionHistoryComponent } from "../shared/version-history.component";
 import { SessionStore } from "../session";
 import { TenantStore } from "../tenant";
 import { SideNavComponent } from "./side-nav.component";
+import { ToastStore } from "../shared/toast";
 
 interface Byline {
   name: string;
@@ -78,18 +79,6 @@ interface PublishedArticle {
             <span>›</span>
             <span aria-current="page">{{ detail()!.title }}</span>
           </nav>
-          @if (actionError()) {
-            <p class="error">
-              {{ actionError() }}
-              <button
-                type="button"
-                class="linkish"
-                (click)="actionError.set(null)"
-              >
-                Dismiss
-              </button>
-            </p>
-          }
           <div class="article-head">
             <a routerLink="/">← All articles</a>
             <div class="quiet-actions">
@@ -291,12 +280,12 @@ export class ArticlePage {
   readonly slug = input.required<string>();
 
   private readonly api = inject(ApiService);
+  private readonly toasts = inject(ToastStore);
   readonly session = inject(SessionStore);
   readonly tenant = inject(TenantStore);
   readonly detail = signal<PublishedArticle | null>(null);
   readonly error = signal<string | null>(null);
   readonly loading = signal(true);
-  readonly actionError = signal<string | null>(null);
   readonly voteMessage = signal<string | null>(null);
   readonly bookmarked = signal(false);
   readonly subscribed = signal(false);
@@ -324,7 +313,6 @@ export class ArticlePage {
         this.detail.set(null);
         this.error.set(null);
         this.loading.set(true);
-        this.actionError.set(null);
         this.voteMessage.set(null);
         this.bookmarked.set(false);
         this.subscribed.set(false);
@@ -347,8 +335,11 @@ export class ArticlePage {
           await this.api.post(`/api/me/bookmarks/${encodeURIComponent(slug)}`);
         }
         this.bookmarked.set(!this.bookmarked());
+        this.toasts.success(
+          this.bookmarked() ? "Article saved." : "Removed from saved.",
+        );
       } catch (cause) {
-        this.actionError.set(describeError(cause));
+        toastFailure(this.toasts, cause);
       }
     });
   }
@@ -368,8 +359,13 @@ export class ArticlePage {
           );
         }
         this.subscribed.set(!this.subscribed());
+        this.toasts.success(
+          this.subscribed()
+            ? "Following this category."
+            : "Stopped following this category.",
+        );
       } catch (cause) {
-        this.actionError.set(describeError(cause));
+        toastFailure(this.toasts, cause);
       }
     });
   }
@@ -384,7 +380,7 @@ export class ArticlePage {
         );
         window.print();
       } catch (cause) {
-        this.actionError.set(describeError(cause));
+        toastFailure(this.toasts, cause);
       }
     });
   }
@@ -402,9 +398,9 @@ export class ArticlePage {
           { message: String(data.get("message") ?? "") },
         );
         form.reset();
-        this.voteMessage.set("Feedback sent.");
+        this.toasts.success("Feedback sent.");
       } catch (cause) {
-        this.actionError.set(describeError(cause));
+        toastFailure(this.toasts, cause);
       }
     });
   }
@@ -422,8 +418,9 @@ export class ArticlePage {
             { helpful },
           );
           this.voteMessage.set("Thanks for the feedback.");
-        } catch {
+        } catch (cause) {
           this.voteMessage.set("Could not record that vote.");
+          toastFailure(this.toasts, cause);
         }
       },
     );
