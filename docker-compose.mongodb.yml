@@ -4,6 +4,7 @@
 #   auth-sidecar    plugins/better-auth/server   kebab.auth.*
 # Start: docker compose -f docker-compose.mongodb.yml up -d --build
 # Then: cp .env.compose.mongodb .env && moon run kebab:dev
+# Mongo and GCS start empty; moon run kebab:seed loads sample articles.
 # Default stack (SQL / Azurite / Entra): docker-compose.yml
 # Do not run both compose files at once — they share NATS :4222.
 name: kebab-mongodb
@@ -36,7 +37,7 @@ services:
         "-backend",
         "memory",
         "-external-url",
-        "http://127.0.0.1:4443",
+        "http://gcs:4443",
       ]
     ports:
       - "4443:4443"

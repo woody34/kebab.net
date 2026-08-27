@@ -3,4 +3,4 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY src ./src
-CMD ["npx", "tsx", "src/sidecar.ts"]
+CMD ["node", "--import", "tsx", "src/sidecar.ts"]

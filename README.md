@@ -274,7 +274,9 @@ moon run kebab:dev
 That starts MongoDB, fake-gcs-server on :4443, NATS on :4222, and three
 sidecars: `data-sidecar` (mongodb-ts), `object-sidecar` (gcs-ts),
 `auth-sidecar` (Better Auth on :3301, HTTP plus `kebab.auth.*`).
-`.env.compose.mongodb` sets `KEBAB_BUS=nats`.
+`.env.compose.mongodb` sets `KEBAB_BUS=nats`. Mongo and GCS start empty
+(Better Auth still seeds the demo logins); after `/api/health` is 200,
+`moon run kebab:seed` loads the sample published + in-review articles.
 
 JWT (`plugins/jwt-auth`) and filesystem (`plugins/filesystem`) sidecars have
 Dockerfiles for the same subjects. Run one of those instead of Entra/Better

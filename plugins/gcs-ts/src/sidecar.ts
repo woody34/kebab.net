@@ -9,7 +9,18 @@ const projectId = process.env.KEBAB_GCS_PROJECT ?? "kebab";
 const bucket = process.env.KEBAB_GCS_BUCKET ?? "kebab";
 
 process.env.STORAGE_EMULATOR_HOST ??= endpoint;
-await ensureBucket(endpoint, projectId, bucket);
+for (let attempt = 1; ; attempt++) {
+  try {
+    await ensureBucket(endpoint, projectId, bucket);
+    break;
+  } catch (error) {
+    if (attempt >= 30) {
+      throw error;
+    }
+    console.error(`object sidecar waiting for GCS (attempt ${attempt})`, error);
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+}
 const store = new GcsObjectStore({ projectId, bucket, apiEndpoint: endpoint });
 
 const nc = await connect({ servers: natsUrl, name: "kebab-objects" });

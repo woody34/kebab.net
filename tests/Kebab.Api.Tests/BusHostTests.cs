@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Kebab.Domain;
 using Kebab.Infrastructure.Bus;
 using Microsoft.Extensions.Configuration;
@@ -264,6 +265,9 @@ public sealed class BusHostTests
         Assert.Contains("plugins/mongodb-ts", mongo, StringComparison.Ordinal);
         Assert.Contains("plugins/gcs-ts", mongo, StringComparison.Ordinal);
         Assert.Contains("plugins/better-auth/server", mongo, StringComparison.Ordinal);
+        Assert.Contains("KEBAB_GCS_ENDPOINT: http://gcs:4443", mongo, StringComparison.Ordinal);
+        Assert.Contains("http://gcs:4443", mongo, StringComparison.Ordinal);
+        Assert.DoesNotContain("http://127.0.0.1:4443", mongo, StringComparison.Ordinal);
 
         var natsCompose = File.ReadAllText(Path.Combine(root, "compose.nats.yml"));
         Assert.DoesNotContain("--max_payload", natsCompose, StringComparison.Ordinal);
@@ -273,6 +277,47 @@ public sealed class BusHostTests
         Assert.DoesNotContain("sub -t 'kebab.>'", natsCompose, StringComparison.Ordinal);
         var natsConf = File.ReadAllText(Path.Combine(root, "nats.conf"));
         Assert.Contains("max_payload: 64MB", natsConf, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Typescript_sidecars_keep_tsx_installed_when_the_image_omits_dev_dependencies()
+    {
+        foreach (var plugin in new[] { "mongodb-ts", "gcs-ts" })
+        {
+            var dir = Path.Combine(KebabRoot(), "plugins", plugin);
+            var dockerfile = File.ReadAllText(Path.Combine(dir, "Dockerfile"));
+            Assert.Contains("npm ci --omit=dev", dockerfile, StringComparison.Ordinal);
+            Assert.Contains("\"node\", \"--import\", \"tsx\"", dockerfile, StringComparison.Ordinal);
+
+            using var package = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "package.json")));
+            Assert.True(
+                package.RootElement.GetProperty("dependencies").TryGetProperty("tsx", out _),
+                $"{plugin} must keep tsx in dependencies so the Alpine image can start.");
+            if (package.RootElement.TryGetProperty("devDependencies", out var devDependencies))
+            {
+                Assert.False(
+                    devDependencies.TryGetProperty("tsx", out _),
+                    $"{plugin} must not also list tsx as a devDependency; npm ci --omit=dev would drop it.");
+            }
+
+            using var lockfile = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "package-lock.json")));
+            var tsx = lockfile.RootElement.GetProperty("packages").GetProperty("node_modules/tsx");
+            Assert.False(
+                tsx.TryGetProperty("dev", out var dev) && dev.GetBoolean(),
+                $"{plugin} package-lock marks tsx as dev; the compose sidecar would start without a runtime.");
+        }
+    }
+
+    [Fact]
+    public void Compose_env_files_carry_the_machine_tokens_seed_needs()
+    {
+        var root = KebabRoot();
+        foreach (var file in new[] { ".env.compose", ".env.compose.mongodb" })
+        {
+            var env = File.ReadAllText(Path.Combine(root, file));
+            Assert.Contains("KEBAB_INGEST_TOKEN=dev-ingest-token", env, StringComparison.Ordinal);
+            Assert.Contains("KEBAB_PUBLISH_TOKEN=dev-publish-token", env, StringComparison.Ordinal);
+        }
     }
 
     private static string MemoryAuthMap() =>
