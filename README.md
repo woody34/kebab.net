@@ -259,7 +259,8 @@ request timeout instead of returning no-responders. `GET /api/health` stays
 waits for 200. Recreate the stack if nats-log or a leftover sidecar from the
 other compose file is still subscribed: `docker compose down && docker compose up -d --build`.
 Watch request-reply on the sidecars: `docker compose logs -f data-sidecar auth-sidecar`. Event
-traffic: `docker compose logs -f nats-log`.
+traffic: `docker compose logs -f nats-log`. Sign-in is `kebab.auth.signIn` request-reply, not an
+event, so it will not appear on nats-log.
 
 **Mongo + GCS + Better Auth**:
 

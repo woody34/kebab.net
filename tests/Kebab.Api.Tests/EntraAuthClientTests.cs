@@ -168,7 +168,48 @@ public sealed class EntraAuthClientTests
         Assert.Contains("KEBAB_ENTRA_CLIENT_ID", missingClient.Message, StringComparison.Ordinal);
     }
 
-    private static EntraAuthClient Client(RsaKeys keys, IReadOnlyDictionary<string, string>? map = null) =>
+    [Fact]
+    public void Loopback_discovery_urls_are_fetched_on_the_authority_host()
+    {
+        var rewritten = EntraAuthClient.RewriteAdvertisedUrl(
+            "http://127.0.0.1:8443/oauth2/v2.0/token",
+            "http://entra:8443/6f89cf12-978b-4d23-ac18-9ef0c127cf87/v2.0/.well-known/openid-configuration");
+        Assert.Equal("http://entra:8443/oauth2/v2.0/token", rewritten);
+        Assert.Equal(
+            "http://login.microsoftonline.com/tenant/discovery/v2.0/keys",
+            EntraAuthClient.RewriteAdvertisedUrl(
+                "http://login.microsoftonline.com/tenant/discovery/v2.0/keys",
+                "https://login.microsoftonline.com/tenant/v2.0/.well-known/openid-configuration"));
+    }
+
+    [Fact]
+    public async Task Sign_in_follows_loopback_discovery_urls_on_the_authority_host()
+    {
+        using var keys = RsaKeys.Create();
+        var advertised = "http://127.0.0.1:8443";
+        var client = Client(keys, advertisedOrigin: advertised);
+        var signedIn = await client.SignIn("rhea@kebab.local", "reader");
+        Assert.True(signedIn.IsOk, signedIn.Error?.Message);
+        Assert.Equal("u-reader", signedIn.Value!.Uid);
+        Assert.Equal([Role.Reader], signedIn.Value.Roles);
+    }
+
+    [Fact]
+    public async Task Sign_in_when_entra_refuses_the_connection_is_unavailable()
+    {
+        using var keys = RsaKeys.Create();
+        var client = Client(keys, unreachable: true);
+        var signedIn = await client.SignIn("ada@kebab.local", "admin");
+        Assert.False(signedIn.IsOk);
+        Assert.IsType<AuthError.Unavailable>(signedIn.Error);
+        Assert.Contains("127.0.0.1:8443", signedIn.Error!.Message, StringComparison.Ordinal);
+    }
+
+    private static EntraAuthClient Client(
+        RsaKeys keys,
+        IReadOnlyDictionary<string, string>? map = null,
+        string? advertisedOrigin = null,
+        bool unreachable = false) =>
         new(
             Authority,
             ClientId,
@@ -182,7 +223,7 @@ public sealed class EntraAuthClientTests
             demoJson: null,
             allowHttp: true,
             insecureTls: false,
-            handler: keys.Handler());
+            handler: keys.Handler(advertisedOrigin, unreachable));
 
     private sealed class RsaKeys : IDisposable
     {
@@ -196,7 +237,8 @@ public sealed class EntraAuthClientTests
 
         public static RsaKeys Create() => new();
 
-        public HttpMessageHandler Handler() => new StubHandler(this);
+        public HttpMessageHandler Handler(string? advertisedOrigin = null, bool unreachable = false) =>
+            new StubHandler(this, advertisedOrigin, unreachable);
 
         public string Mint(
             string? sub,
@@ -204,7 +246,8 @@ public sealed class EntraAuthClientTests
             string name,
             string email,
             IReadOnlyList<string> roles,
-            DateTime? expires = null)
+            DateTime? expires = null,
+            string? issuer = null)
         {
             var claims = new List<Claim>
             {
@@ -225,7 +268,7 @@ public sealed class EntraAuthClientTests
 
             claims.AddRange(roles.Select(role => new Claim("roles", role)));
             var token = new JwtSecurityToken(
-                issuer: Issuer,
+                issuer: issuer ?? Issuer,
                 audience: ClientId,
                 claims: claims,
                 notBefore: (expires ?? DateTime.UtcNow).AddHours(-1),
@@ -256,20 +299,33 @@ public sealed class EntraAuthClientTests
 
         public void Dispose() => _rsa.Dispose();
 
-        private sealed class StubHandler(RsaKeys keys) : HttpMessageHandler
+        private sealed class StubHandler(RsaKeys keys, string? advertisedOrigin, bool unreachable) : HttpMessageHandler
         {
             protected override async Task<HttpResponseMessage> SendAsync(
                 HttpRequestMessage request,
                 CancellationToken cancellationToken)
             {
+                if (unreachable)
+                {
+                    throw new HttpRequestException("Connection refused (127.0.0.1:8443)");
+                }
+
+                var host = request.RequestUri?.Host ?? "";
+                if (host is "127.0.0.1" or "localhost")
+                {
+                    throw new HttpRequestException($"Connection refused ({host}:{request.RequestUri?.Port})");
+                }
+
+                var advertised = advertisedOrigin ?? Authority;
+                var issuer = advertisedOrigin is null ? Issuer : advertisedOrigin.TrimEnd('/') + "/tenant/v2.0";
                 var path = request.RequestUri?.AbsolutePath ?? "";
                 if (path.EndsWith("/.well-known/openid-configuration", StringComparison.Ordinal))
                 {
                     var discovery = JsonSerializer.Serialize(new
                     {
-                        issuer = Issuer,
-                        jwks_uri = Authority + "/discovery/v2.0/keys",
-                        token_endpoint = Authority + "/oauth2/v2.0/token",
+                        issuer,
+                        jwks_uri = advertised.TrimEnd('/') + "/discovery/v2.0/keys",
+                        token_endpoint = advertised.TrimEnd('/') + "/oauth2/v2.0/token",
                     });
                     return Json(discovery);
                 }
@@ -298,7 +354,8 @@ public sealed class EntraAuthClientTests
                             oid: "u-reader",
                             name: "Rhea",
                             email: "rhea@kebab.local",
-                            roles: ["Reader"]);
+                            roles: ["Reader"],
+                            issuer: advertisedOrigin is null ? Issuer : advertisedOrigin.TrimEnd('/') + "/tenant/v2.0");
                         return Json(JsonSerializer.Serialize(new
                         {
                             token_type = "Bearer",

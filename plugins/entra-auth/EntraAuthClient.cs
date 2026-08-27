@@ -1,4 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Json;
@@ -101,7 +102,8 @@ public sealed class EntraAuthClient : IAuthVerifier, ICredentialLogin
             await EnsureMetadata();
             if (string.IsNullOrEmpty(_tokenEndpoint))
             {
-                return Result<Session, AuthError>.Err(new AuthError.InvalidToken("Entra discovery did not advertise a token endpoint"));
+                return Result<Session, AuthError>.Err(
+                    new AuthError.Unavailable("Entra discovery did not advertise a token endpoint"));
             }
 
             var fields = new Dictionary<string, string>
@@ -123,6 +125,12 @@ public sealed class EntraAuthClient : IAuthVerifier, ICredentialLogin
             var body = await response.Content.ReadAsStringAsync();
             if (!response.IsSuccessStatusCode)
             {
+                if ((int)response.StatusCode >= 500)
+                {
+                    return Result<Session, AuthError>.Err(
+                        new AuthError.Unavailable($"Entra token endpoint failed ({(int)response.StatusCode})"));
+                }
+
                 return Result<Session, AuthError>.Err(new AuthError.InvalidToken("Invalid email or password"));
             }
 
@@ -135,7 +143,11 @@ public sealed class EntraAuthClient : IAuthVerifier, ICredentialLogin
 
             return await SessionFromJwt(token);
         }
-        catch (Exception error) when (error is not InvalidOperationException)
+        catch (Exception error) when (IsTransport(error))
+        {
+            return Result<Session, AuthError>.Err(new AuthError.Unavailable(error.Message));
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
         {
             return Result<Session, AuthError>.Err(new AuthError.InvalidToken(error.Message));
         }
@@ -196,6 +208,10 @@ public sealed class EntraAuthClient : IAuthVerifier, ICredentialLogin
             }
 
             return Result<Session, AuthError>.Ok(new Session(uid, name, roles.Distinct().ToList(), email));
+        }
+        catch (Exception error) when (IsTransport(error))
+        {
+            return Result<Session, AuthError>.Err(new AuthError.Unavailable(error.Message));
         }
         catch (Exception error)
         {
@@ -279,8 +295,8 @@ public sealed class EntraAuthClient : IAuthVerifier, ICredentialLogin
 
             using var document = JsonDocument.Parse(discoveryBody);
             _issuer = Str(document.RootElement, "issuer") ?? _authority;
-            _tokenEndpoint = Str(document.RootElement, "token_endpoint");
-            var jwksUri = Str(document.RootElement, "jwks_uri");
+            _tokenEndpoint = RewriteAdvertisedUrl(Str(document.RootElement, "token_endpoint"), _metadataAddress);
+            var jwksUri = RewriteAdvertisedUrl(Str(document.RootElement, "jwks_uri"), _metadataAddress);
             if (string.IsNullOrEmpty(jwksUri))
             {
                 throw new InvalidOperationException("Entra discovery document has no jwks_uri.");
@@ -331,4 +347,37 @@ public sealed class EntraAuthClient : IAuthVerifier, ICredentialLogin
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
             : null;
+
+    /// <summary>
+    /// Compose sets PUBLIC_ORIGIN to the host loopback so a browser can open
+    /// :8443. Discovery then advertises token and JWKS URLs on 127.0.0.1,
+    /// which inside the sidecar container is the sidecar itself. Keep the
+    /// advertised issuer for JWT validation; fetch token/JWKS on the host we
+    /// already reached.
+    /// </summary>
+    public static string? RewriteAdvertisedUrl(string? advertised, string reached)
+    {
+        if (string.IsNullOrWhiteSpace(advertised)
+            || !Uri.TryCreate(advertised, UriKind.Absolute, out var advertisedUri)
+            || !Uri.TryCreate(reached, UriKind.Absolute, out var reachedUri)
+            || !IsLoopback(advertisedUri.Host))
+        {
+            return advertised;
+        }
+
+        var builder = new UriBuilder(advertisedUri)
+        {
+            Scheme = reachedUri.Scheme,
+            Host = reachedUri.Host,
+            Port = reachedUri.IsDefaultPort ? -1 : reachedUri.Port,
+        };
+        return builder.Uri.ToString();
+    }
+
+    private static bool IsLoopback(string host) =>
+        IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address)
+        || host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsTransport(Exception error) =>
+        error is HttpRequestException or TaskCanceledException or InvalidOperationException;
 }

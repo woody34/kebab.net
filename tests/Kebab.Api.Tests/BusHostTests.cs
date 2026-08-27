@@ -259,6 +259,8 @@ public sealed class BusHostTests
         Assert.Contains("plugins/sqlserver/Dockerfile", sql, StringComparison.Ordinal);
         Assert.Contains("plugins/azure/Dockerfile", sql, StringComparison.Ordinal);
         Assert.Contains("plugins/entra-auth/Dockerfile", sql, StringComparison.Ordinal);
+        Assert.Contains("entra-seed:", sql, StringComparison.Ordinal);
+        Assert.Contains("service_completed_successfully", sql, StringComparison.Ordinal);
         Assert.Contains("plugins/mongodb-ts", mongo, StringComparison.Ordinal);
         Assert.Contains("plugins/gcs-ts", mongo, StringComparison.Ordinal);
         Assert.Contains("plugins/better-auth/server", mongo, StringComparison.Ordinal);
