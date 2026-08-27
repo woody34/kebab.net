@@ -63,6 +63,7 @@ Every setting is an environment variable. `deps-start*` writes `.env`; otherwise
 moon run kebab:build
 moon run kebab:test
 moon run kebab:format
+moon run kebab:analyze
 moon run kebab:lint
 moon run kebab:web-test
 moon run kebab:web-format

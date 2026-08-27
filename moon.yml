@@ -46,6 +46,21 @@ tasks:
       - "kebab.sln"
       - ".editorconfig"
 
+  analyze:
+    description: "Run .NET Roslyn analyzers and code-style analysis"
+    toolchain: "system"
+    inputs:
+      - "src/**/*"
+      - "plugins/**/*"
+      - "tests/**/*"
+      - "kebab.sln"
+      - ".editorconfig"
+      - "Directory.Build.props"
+    script: |
+      set -euo pipefail
+      dotnet format kebab.sln analyzers --verify-no-changes --severity warn
+      dotnet format kebab.sln style --verify-no-changes --severity warn
+
   lint:
     command: "npm --prefix web run lint"
     toolchain: "system"
