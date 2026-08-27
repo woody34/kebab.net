@@ -1,0 +1,26 @@
+# Microsoft-stack defaults for the kebab production image.
+# Override at runtime for real Entra / Azure Storage / SQL Server.
+ASPNETCORE_ENVIRONMENT=Production
+ASPNETCORE_URLS=http://0.0.0.0:3000
+DOTNET_NOLOGO=1
+DOTNET_CLI_TELEMETRY_OPTOUT=1
+
+KEBAB_BUS=nats
+KEBAB_NATS_URL=nats://127.0.0.1:4222
+NATS_URL=nats://127.0.0.1:4222
+KEBAB_INGEST_TOKEN=dev-ingest-token
+KEBAB_PUBLISH_TOKEN=dev-publish-token
+KEBAB_SESSION_SECRET=kebab-dev-session-secret-change-me!!
+KEBAB_ASSET_BASE_URL=/assets
+
+KEBAB_SQLSERVER_CONNECTION=Server=sqlserver,1433;User Id=sa;Password=Kebab_Dev1;TrustServerCertificate=True;Initial Catalog=kebab
+KEBAB_AZURE_BLOB_CONNECTION=DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;
+KEBAB_AZURE_BLOB_CONTAINER=kebab
+
+KEBAB_ENTRA_AUTHORITY=http://entra:8443/6f89cf12-978b-4d23-ac18-9ef0c127cf87/v2.0
+KEBAB_ENTRA_CLIENT_ID=189c7070-78a3-4c13-aa18-20a2ca5755ca
+KEBAB_ENTRA_TENANT_ID=6f89cf12-978b-4d23-ac18-9ef0c127cf87
+KEBAB_ENTRA_ALLOW_HTTP=true
+KEBAB_ENTRA_SCOPE=openid profile email
+KEBAB_ENTRA_ROLE_MAP={"Reader":"Reader","Reviewer":"Reviewer","Admin":"Admin","Root":"Root","rhea@kebab.local":"Reader","rae@kebab.local":"Reviewer","ada@kebab.local":"Admin","root@kebab.local":"Root"}
+KEBAB_ENTRA_DEMO=[{"email":"rhea@kebab.local","password":"reader","name":"Rhea","roles":["Reader"]},{"email":"rae@kebab.local","password":"reviewer","name":"Rae","roles":["Reviewer"]},{"email":"ada@kebab.local","password":"admin","name":"Ada","roles":["Admin"]},{"email":"root@kebab.local","password":"root","name":"Root","roles":["Root"]}]

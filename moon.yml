@@ -174,6 +174,26 @@ tasks:
       cache: false
       runInCI: false
 
+  build-prod-ms:
+    description: "Build the Microsoft production image (systemd + NATS + SQL/Azure/Entra sidecars + API)"
+    toolchain: "system"
+    options:
+      cache: false
+      runInCI: false
+    script: |
+      set -euo pipefail
+      ./scripts/build-prod-ms.sh
+
+  build-prod-os:
+    description: "Build the open-stack production image (systemd + NATS + Mongo/GCS/Better Auth sidecars + API)"
+    toolchain: "system"
+    options:
+      cache: false
+      runInCI: false
+    script: |
+      set -euo pipefail
+      ./scripts/build-prod-os.sh
+
   docs-e2e:
     description: "Playwright living-docs locators (no ingest)"
     toolchain: "system"

@@ -1,0 +1,26 @@
+[Unit]
+Description=Kebab SQL Server data sidecar
+After=kebab-nats.service
+Requires=kebab-nats.service
+BindsTo=kebab-nats.service
+PartOf=kebab.target
+
+[Service]
+Type=simple
+User=kebab
+Group=kebab
+WorkingDirectory=/opt/kebab/sidecars/sql
+EnvironmentFile=/etc/kebab/env
+ExecStart=/usr/share/dotnet/dotnet Kebab.Sidecar.Sql.dll
+ExecStartPost=/usr/local/lib/kebab/wait-bus.sh kebab.data.appearance.load {} 120
+Restart=no
+FailureAction=exit
+FailureActionExitStatus=1
+TimeoutStartSec=150
+TimeoutStopSec=15
+StandardOutput=journal+console
+StandardError=journal+console
+SyslogIdentifier=kebab-data
+
+[Install]
+WantedBy=kebab.target

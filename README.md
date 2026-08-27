@@ -80,6 +80,18 @@ moon run kebab:deps-start-os
 moon run kebab:deps-stop
 moon run kebab:docs-e2e
 moon run kebab:docs-capture
+moon run kebab:build-prod-ms   # systemd image: NATS + SQL/Azure/Entra sidecars + API
+moon run kebab:build-prod-os   # systemd image: NATS + Mongo/GCS/Better Auth sidecars + API
+```
+
+`build-prod-ms` and `build-prod-os` publish the Angular SPA into the API, then pack NATS, the three sidecars, and the API into one image. systemd starts NATS, waits until each sidecar answers on the bus, then starts the API. A watchdog process exits (and takes the container with it) if any unit dies or `/api/health` fails.
+
+```bash
+# After the image builds, backends stay in compose; kebab is the systemd container.
+docker compose -f deploy/docker-compose.prod-ms.yml up
+docker compose -f deploy/docker-compose.prod-os.yml up
+# Compare image size, RSS, and time to /api/health:
+./deploy/benchmark.sh
 ```
 
 ## Layout
@@ -90,4 +102,5 @@ plugins/    NATS sidecars (memory, sqlserver, azure, mongodb-ts, gcs-ts, entra-a
 web/        Angular reader, review, and account surfaces
 e2e/        Playwright living-docs captures
 tests/      domain, contract, application, and HTTP suites
+deploy/     systemd production images (Microsoft and open stack)
 ```

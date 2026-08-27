@@ -1,0 +1,30 @@
+# Open-stack defaults for the kebab production image.
+# Override at runtime for real MongoDB / GCS / Better Auth.
+ASPNETCORE_ENVIRONMENT=Production
+ASPNETCORE_URLS=http://0.0.0.0:3000
+DOTNET_NOLOGO=1
+DOTNET_CLI_TELEMETRY_OPTOUT=1
+
+KEBAB_BUS=nats
+KEBAB_NATS_URL=nats://127.0.0.1:4222
+NATS_URL=nats://127.0.0.1:4222
+KEBAB_INGEST_TOKEN=dev-ingest-token
+KEBAB_PUBLISH_TOKEN=dev-publish-token
+KEBAB_SESSION_SECRET=kebab-dev-session-secret-change-me!!
+KEBAB_ASSET_BASE_URL=/assets
+
+KEBAB_MONGO_URL=mongodb://mongodb:27017
+KEBAB_MONGO_DATABASE=kebab
+KEBAB_GCS_ENDPOINT=http://gcs:4443
+STORAGE_EMULATOR_HOST=http://gcs:4443
+KEBAB_GCS_PROJECT=kebab
+KEBAB_GCS_BUCKET=kebab
+
+PORT=3301
+BETTER_AUTH_SECRET=kebab-better-auth-dev-secret-change-me!!
+BETTER_AUTH_URL=http://127.0.0.1:3301
+BETTER_AUTH_TRUSTED_ORIGINS=http://127.0.0.1:3000,http://localhost:3000
+BETTER_AUTH_DATA_DIR=/var/lib/kebab/better-auth
+BETTER_AUTH_SEED=[{"email":"rhea@kebab.local","password":"reader","name":"Rhea","role":"Reader"},{"email":"rae@kebab.local","password":"reviewer","name":"Rae","role":"Reviewer"},{"email":"ada@kebab.local","password":"admin","name":"Ada","role":"Admin"},{"email":"root@kebab.local","password":"root","name":"Root","role":"Root"}]
+KEBAB_BETTER_AUTH_DEMO=[{"email":"rhea@kebab.local","password":"reader","name":"Rhea","roles":["Reader"]},{"email":"rae@kebab.local","password":"reviewer","name":"Rae","roles":["Reviewer"]},{"email":"ada@kebab.local","password":"admin","name":"Ada","roles":["Admin"]},{"email":"root@kebab.local","password":"root","name":"Root","roles":["Root"]}]
+KEBAB_WATCHDOG_EXTRA_URL=http://127.0.0.1:3301/healthz
