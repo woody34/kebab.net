@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Kebab.Api;
 
 [ApiController]
-public sealed class AuthEndpoints(
+public sealed partial class AuthEndpoints(
     IAuthVerifier auth,
     SessionTickets tickets,
     IHostEnvironment environment,
@@ -26,7 +26,7 @@ public sealed class AuthEndpoints(
         var signedIn = await login.SignIn(email, password);
         if (!signedIn.IsOk)
         {
-            logger.LogWarning("Sign-in refused for {Email}: {Detail}", email, signedIn.Error!.Message);
+            LogSignInRefused(logger, email, signedIn.Error!.Message);
             return this.MapAuth(signedIn.Error!, logger, invalidMessage: "Invalid email or password");
         }
 
@@ -86,6 +86,9 @@ public sealed class AuthEndpoints(
         MaxAge = SessionTickets.Lifetime,
         IsEssential = true,
     };
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sign-in refused for {Email}: {Detail}")]
+    private static partial void LogSignInRefused(ILogger logger, string email, string detail);
 }
 
 public sealed record LoginBody(string? Email, string? Password);

@@ -194,8 +194,7 @@ public static class HumanMaps
         int noteCount = 0,
         string? staleReason = null)
     {
-        var revision = article.Revisions().LastOrDefault(candidate => candidate.Status == status)
-            ?? article.Revisions().LastOrDefault();
+        var revision = LatestMatching(article.Revisions(), status);
         return new ReviewQueueItemDto(
             article.Id,
             article.Slug,
@@ -285,6 +284,21 @@ public static class HumanMaps
         changes is null
             ? null
             : new ReleaseChangesDto(changes.PreviousVersion, changes.CurrentVersion, changes.ChangedSections);
+
+    private static ArticleRevision? LatestMatching(
+        IReadOnlyList<ArticleRevision> revisions,
+        ArticleStatus status)
+    {
+        for (var index = revisions.Count - 1; index >= 0; index--)
+        {
+            if (revisions[index].Status == status)
+            {
+                return revisions[index];
+            }
+        }
+
+        return revisions.Count > 0 ? revisions[^1] : null;
+    }
 
     private static string? PublishedAt(Article article)
     {

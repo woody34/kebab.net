@@ -8,7 +8,6 @@ using Kebab.Infrastructure.Bus;
 using Kebab.Infrastructure.Memory;
 using Kebab.Infrastructure.MemoryAuth;
 using Microsoft.AspNetCore.StaticFiles;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -61,6 +60,11 @@ app.Run();
 
 public partial class Program
 {
+    private static readonly JsonSerializerOptions DemoJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
     /// <summary>
     /// Loads the nearest-ancestor .env into configuration. The walk stops at
     /// the first .env found and never crosses a repository boundary (a
@@ -90,7 +94,7 @@ public partial class Program
         }
     }
 
-    private static Dictionary<string, string?> ParseDotEnv(IConfiguration configured, IEnumerable<string> lines)
+    private static Dictionary<string, string?> ParseDotEnv(ConfigurationManager configured, IEnumerable<string> lines)
     {
         var values = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var line in lines)
@@ -332,9 +336,7 @@ public partial class Program
             ?? Configured(configuration, "KEBAB_ENTRA_DEMO");
         if (demo is not null)
         {
-            return JsonSerializer.Deserialize<List<DemoLogin>>(
-                       demo,
-                       new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            return JsonSerializer.Deserialize<List<DemoLogin>>(demo, DemoJsonOptions)
                    ?? [];
         }
 

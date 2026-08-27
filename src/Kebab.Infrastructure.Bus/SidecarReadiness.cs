@@ -10,7 +10,7 @@ namespace Kebab.Infrastructure.Bus;
 /// does not start until compose consumers are subscribed. SQL Server's
 /// healthcheck start_period is 40s, so giving up after a few seconds is wrong.
 /// </summary>
-public sealed class SidecarReadiness(IMessageBus bus, ILogger<SidecarReadiness> logger) : BackgroundService
+public sealed partial class SidecarReadiness(IMessageBus bus, ILogger<SidecarReadiness> logger) : BackgroundService
 {
     private static readonly TimeSpan Delay = TimeSpan.FromSeconds(1);
 
@@ -18,8 +18,7 @@ public sealed class SidecarReadiness(IMessageBus bus, ILogger<SidecarReadiness> 
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        logger.LogInformation(
-            "KEBAB_BUS=nats: waiting for docker compose sidecars on kebab.data.*, kebab.objects.*, and kebab.auth.*. SQL Server often takes ~40s before data-sidecar can subscribe. Run: docker compose up -d --build && docker compose ps");
+        LogWaitingForSidecars(logger);
         var client = new BusClient(bus);
         var attempt = 0;
         while (!stoppingToken.IsCancellationRequested)
@@ -40,20 +39,20 @@ public sealed class SidecarReadiness(IMessageBus bus, ILogger<SidecarReadiness> 
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                logger.LogWarning(error, "Sidecar probe failed (attempt {Attempt}).", attempt);
+                LogSidecarProbeFailed(logger, attempt, error);
             }
 
             if (data && objects && auth)
             {
                 Ready = true;
-                logger.LogInformation("Data, object, and auth sidecars replied.");
+                LogSidecarsReady(logger);
                 return;
             }
 
             if (attempt == 1 || attempt % 5 == 0)
             {
-                logger.LogWarning(
-                    "Still waiting for compose sidecars (attempt {Attempt}): data={Data} objects={Objects} auth={Auth}. docker compose logs -f data-sidecar object-sidecar auth-sidecar",
+                LogStillWaiting(
+                    logger,
                     attempt,
                     data ? "up" : "down",
                     objects ? "up" : "down",
@@ -101,4 +100,25 @@ public sealed class SidecarReadiness(IMessageBus bus, ILogger<SidecarReadiness> 
     private static bool Replied<TError>(bool ok, TError? error) =>
         ok || error is not PortError.Backend backend
         || !NatsMessageBus.IsMissingSidecar(new InvalidOperationException(backend.Message));
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "KEBAB_BUS=nats: waiting for docker compose sidecars on kebab.data.*, kebab.objects.*, and kebab.auth.*. SQL Server often takes ~40s before data-sidecar can subscribe. Run: docker compose up -d --build && docker compose ps")]
+    private static partial void LogWaitingForSidecars(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Sidecar probe failed (attempt {Attempt}).")]
+    private static partial void LogSidecarProbeFailed(ILogger logger, int attempt, Exception error);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Data, object, and auth sidecars replied.")]
+    private static partial void LogSidecarsReady(ILogger logger);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Still waiting for compose sidecars (attempt {Attempt}): data={Data} objects={Objects} auth={Auth}. docker compose logs -f data-sidecar object-sidecar auth-sidecar")]
+    private static partial void LogStillWaiting(
+        ILogger logger,
+        int attempt,
+        string data,
+        string objects,
+        string auth);
 }

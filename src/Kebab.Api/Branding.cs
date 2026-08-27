@@ -1,5 +1,4 @@
 using Kebab.Domain;
-using Kebab.Infrastructure.Bus;
 
 namespace Kebab.Api;
 

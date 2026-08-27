@@ -168,11 +168,8 @@ public sealed record Registries(NotificationCatalog Notifications, StandardsRegi
     {
         var assembly = typeof(Registries).Assembly;
         var name = assembly.GetManifestResourceNames()
-            .FirstOrDefault(candidate => candidate.EndsWith(fileName, StringComparison.Ordinal));
-        if (name is null)
-        {
-            throw new InvalidOperationException($"Embedded registry {fileName} is missing.");
-        }
+            .FirstOrDefault(candidate => candidate.EndsWith(fileName, StringComparison.Ordinal))
+            ?? throw new InvalidOperationException($"Embedded registry {fileName} is missing.");
 
         using var stream = assembly.GetManifestResourceStream(name)
             ?? throw new InvalidOperationException($"Embedded registry {fileName} could not be opened.");

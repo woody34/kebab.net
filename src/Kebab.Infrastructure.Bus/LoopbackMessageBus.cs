@@ -42,11 +42,8 @@ public sealed class LoopbackMessageBus : IMessageBus
     {
         if (!_replies.TryGetValue(subject, out var handler))
         {
-            handler = Wildcard(subject);
-            if (handler is null)
-            {
-                throw new InvalidOperationException($"No reply handler for \"{subject}\".");
-            }
+            handler = Wildcard(subject)
+                ?? throw new InvalidOperationException($"No reply handler for \"{subject}\".");
         }
 
         return await handler(payload, cancellationToken);

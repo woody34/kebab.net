@@ -67,7 +67,7 @@ public sealed class ControlEndpoints(
         }
 
         var form = await Request.ReadFormAsync();
-        var file = form.Files.FirstOrDefault();
+        var file = form.Files.Count > 0 ? form.Files[0] : null;
         if (file is null || file.Length == 0)
         {
             return this.Error(400, "Logo is required");

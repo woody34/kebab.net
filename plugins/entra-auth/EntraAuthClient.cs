@@ -9,7 +9,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Kebab.Infrastructure.EntraAuth;
 
-public sealed class EntraAuthClient : IAuthVerifier, ICredentialLogin
+public sealed class EntraAuthClient : IAuthVerifier, ICredentialLogin, IDisposable
 {
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -77,6 +77,13 @@ public sealed class EntraAuthClient : IAuthVerifier, ICredentialLogin
             : new HttpClient(handler, disposeHandler: false);
         _http.Timeout = TimeSpan.FromSeconds(15);
         _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+    }
+
+    public void Dispose()
+    {
+        _http.Dispose();
+        _gate.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     public async Task<Result<Session, AuthError>> Verify(string bearer)
@@ -230,7 +237,7 @@ public sealed class EntraAuthClient : IAuthVerifier, ICredentialLogin
         return values.Select(MapRole).OfType<Role>().Distinct().ToList();
     }
 
-    private static IEnumerable<string> SplitClaim(string value)
+    private static string[] SplitClaim(string value)
     {
         var trimmed = value.Trim();
         if (trimmed.StartsWith('[') && trimmed.EndsWith(']'))
@@ -318,7 +325,7 @@ public sealed class EntraAuthClient : IAuthVerifier, ICredentialLogin
         }
     }
 
-    private static HttpMessageHandler CreateHandler(bool allowHttp, bool insecureTls)
+    private static HttpClientHandler CreateHandler(bool allowHttp, bool insecureTls)
     {
         var handler = new HttpClientHandler();
         if (insecureTls)
@@ -330,7 +337,7 @@ public sealed class EntraAuthClient : IAuthVerifier, ICredentialLogin
         return handler;
     }
 
-    private static IReadOnlyList<DemoLogin> ParseDemo(string? json)
+    private static List<DemoLogin> ParseDemo(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {

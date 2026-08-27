@@ -174,7 +174,7 @@ public sealed class BusStartupTests
     public void An_unreachable_nats_broker_fails_at_startup()
     {
         using var factory = new NatsBusFactory();
-        var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        var error = Assert.ThrowsAny<Exception>(factory.CreateClient);
         Assert.Contains("KEBAB_BUS=nats", error.ToString(), StringComparison.Ordinal);
     }
 
@@ -182,7 +182,7 @@ public sealed class BusStartupTests
     public void An_unknown_bus_is_rejected()
     {
         using var factory = new UnknownBusFactory();
-        var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        var error = Assert.ThrowsAny<Exception>(factory.CreateClient);
         Assert.Contains("KEBAB_BUS", error.ToString(), StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Kebab.Infrastructure.Bus;
 
 namespace Kebab.Infrastructure.JwtAuth;
 

@@ -198,7 +198,7 @@ public sealed class NatsMessageBus : IMessageBus, IHostedService, IAsyncDisposab
             RequestReplyMode = NatsRequestReplyMode.SharedInbox,
         };
 
-    private IDisposable Bind(
+    private Binding Bind(
         string subject,
         string? queueGroup,
         Func<NatsMsg<byte[]>, CancellationToken, Task> consume)

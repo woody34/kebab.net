@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Kebab.Api;
 
 [ApiController]
-public sealed class HumanEndpoints(
+public sealed partial class HumanEndpoints(
     ReaderService reader,
     ReviewService reviewSurface,
     WorkflowService workflow,
@@ -33,9 +33,7 @@ public sealed class HumanEndpoints(
         var loaded = await appearance.Load();
         if (!loaded.IsOk)
         {
-            logger.LogWarning(
-                "Appearance overlay unavailable, using tenant defaults: {Detail}",
-                loaded.Error!.Message);
+            LogAppearanceUnavailable(logger, loaded.Error!.Message);
             return Ok(Branding.Resolve(tenant, SiteAppearance.Empty, assets));
         }
 
@@ -573,7 +571,7 @@ public sealed class HumanEndpoints(
         }
 
         var form = await Request.ReadFormAsync();
-        var file = form.Files.FirstOrDefault();
+        var file = form.Files.Count > 0 ? form.Files[0] : null;
         if (file is null || file.Length == 0)
         {
             return this.Error(400, "Photo is required");
@@ -920,6 +918,9 @@ public sealed class HumanEndpoints(
     }
 
     private IActionResult AuthFailure(AuthError error) => this.MapAuth(error, logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Appearance overlay unavailable, using tenant defaults: {Detail}")]
+    private static partial void LogAppearanceUnavailable(ILogger logger, string detail);
 }
 
 public static class HumanLimits

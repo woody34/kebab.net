@@ -128,7 +128,7 @@ public sealed class MachineEndpoints(
         {
             capture = StepsValidator.Validate(steps, registries);
         }
-        catch (StepsValidationError error)
+        catch (StepsValidationException error)
         {
             return this.Error(400, error.Message);
         }

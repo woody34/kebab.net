@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text;
-using Kebab.Domain;
 
 namespace Kebab.Infrastructure.Auth;
 

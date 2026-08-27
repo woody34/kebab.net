@@ -2,12 +2,14 @@ using System.Text.Json;
 
 namespace Kebab.Contract;
 
-public sealed class StepsValidationError(string message) : Exception(message);
+public sealed class StepsValidationException(string message) : Exception(message);
 
 public static class StepsValidator
 {
     private static readonly string[] RequiredProvenance =
         ["adapterVersion", "argoVersion", "ttsEngine", "ttsModel", "voice"];
+    private static readonly string[] NarratedMetadataKeys =
+        ["captionsFilename", "captionsLanguage", "captionsLabel", "provenance"];
 
     public static ArticleStepsJson Validate(JsonElement input) => Validate(input, Registries.Bundled());
 
@@ -15,7 +17,7 @@ public static class StepsValidator
     {
         if (input.ValueKind != JsonValueKind.Object)
         {
-            throw new StepsValidationError("steps.json must be an object");
+            throw new StepsValidationException("steps.json must be an object");
         }
 
         RequireArticleMetadata(input, registries);
@@ -54,7 +56,7 @@ public static class StepsValidator
             || steps.ValueKind != JsonValueKind.Array
             || steps.GetArrayLength() == 0)
         {
-            throw new StepsValidationError("Field \"steps\" must be a non-empty array");
+            throw new StepsValidationException("Field \"steps\" must be a non-empty array");
         }
 
         var seenPayloads = new HashSet<string>(StringComparer.Ordinal);
@@ -64,7 +66,7 @@ public static class StepsValidator
         {
             if (step.ValueKind != JsonValueKind.Object)
             {
-                throw new StepsValidationError($"Step {index} must be an object");
+                throw new StepsValidationException($"Step {index} must be an object");
             }
 
             RequireStepIdentity(step, index, seenIds);
@@ -91,7 +93,7 @@ public static class StepsValidator
 
         if (!seen.Add(stepId))
         {
-            throw new StepsValidationError($"Field \"steps[{index}].id\" duplicates \"{stepId}\"");
+            throw new StepsValidationException($"Field \"steps[{index}].id\" duplicates \"{stepId}\"");
         }
     }
 
@@ -113,7 +115,7 @@ public static class StepsValidator
             RequireNonEmptyString(step, $"steps[{index}].narration", "narration");
             if (!TryGet(step, "startMs", out var startMs) || startMs.ValueKind != JsonValueKind.Number)
             {
-                throw new StepsValidationError($"Field \"steps[{index}].startMs\" is required for narrated video");
+                throw new StepsValidationException($"Field \"steps[{index}].startMs\" is required for narrated video");
             }
 
             index++;
@@ -127,7 +129,7 @@ public static class StepsValidator
             return text;
         }
 
-        throw new StepsValidationError($"Field \"{field}\" must be a non-empty string");
+        throw new StepsValidationException($"Field \"{field}\" must be a non-empty string");
     }
 
     private static string RequireSafePathComponent(JsonElement parent, string field, string? key = null)
@@ -139,7 +141,7 @@ public static class StepsValidator
     private static string RequireSafePathValue(JsonElement value, string field)
     {
         var text = AsNonEmptyString(value)
-            ?? throw new StepsValidationError($"Field \"{field}\" must be a non-empty string");
+            ?? throw new StepsValidationException($"Field \"{field}\" must be a non-empty string");
         return RequireSafePathText(text, field);
     }
 
@@ -147,7 +149,7 @@ public static class StepsValidator
     {
         if (!IsSafePathComponent(text))
         {
-            throw new StepsValidationError(
+            throw new StepsValidationException(
                 $"Field \"{field}\" must contain only letters, digits, '.', '_', or '-'");
         }
 
@@ -173,7 +175,7 @@ public static class StepsValidator
 
         if (AsNonEmptyString(parent, key ?? field) is null)
         {
-            throw new StepsValidationError($"Field \"{field}\" must be a non-empty string when present");
+            throw new StepsValidationException($"Field \"{field}\" must be a non-empty string when present");
         }
     }
 
@@ -186,7 +188,7 @@ public static class StepsValidator
 
         if (value.ValueKind is not JsonValueKind.True and not JsonValueKind.False)
         {
-            throw new StepsValidationError($"Field \"{field}\" must be a boolean when present");
+            throw new StepsValidationException($"Field \"{field}\" must be a boolean when present");
         }
     }
 
@@ -203,7 +205,7 @@ public static class StepsValidator
             && number >= 0;
         if (!valid)
         {
-            throw new StepsValidationError($"Field \"{field}\" must be a finite number >= 0 when present");
+            throw new StepsValidationException($"Field \"{field}\" must be a finite number >= 0 when present");
         }
     }
 
@@ -218,7 +220,7 @@ public static class StepsValidator
             && value.EnumerateArray().All(item => AsNonEmptyString(item) is not null);
         if (!allNonEmpty)
         {
-            throw new StepsValidationError(
+            throw new StepsValidationException(
                 $"Field \"{field}\" must be an array of non-empty strings when present");
         }
     }
@@ -232,7 +234,7 @@ public static class StepsValidator
 
         if (value.ValueKind != JsonValueKind.Array)
         {
-            throw new StepsValidationError($"Field \"{field}\" must be an array when present");
+            throw new StepsValidationException($"Field \"{field}\" must be an array when present");
         }
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -243,7 +245,7 @@ public static class StepsValidator
             var tag = RequireSafePathValue(item, entryField);
             if (!seen.Add(tag))
             {
-                throw new StepsValidationError($"Field \"{entryField}\" duplicates tag \"{tag}\"");
+                throw new StepsValidationException($"Field \"{entryField}\" duplicates tag \"{tag}\"");
             }
 
             index++;
@@ -259,7 +261,7 @@ public static class StepsValidator
 
         if (value.ValueKind != JsonValueKind.Array)
         {
-            throw new StepsValidationError($"Field \"{field}\" must be an array of slugs when present");
+            throw new StepsValidationException($"Field \"{field}\" must be an array of slugs when present");
         }
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -270,13 +272,13 @@ public static class StepsValidator
             var slug = RequireSafePathValue(item, entryField);
             if (slug == ownSlug)
             {
-                throw new StepsValidationError(
+                throw new StepsValidationException(
                     $"Field \"{entryField}\" must not reference the article's own slug");
             }
 
             if (!seen.Add(slug))
             {
-                throw new StepsValidationError($"Field \"{entryField}\" duplicates slug \"{slug}\"");
+                throw new StepsValidationException($"Field \"{entryField}\" duplicates slug \"{slug}\"");
             }
 
             index++;
@@ -311,13 +313,13 @@ public static class StepsValidator
     {
         if (value.ValueKind != JsonValueKind.Object)
         {
-            throw new StepsValidationError($"Field \"{entryField}\" must be an object");
+            throw new StepsValidationException($"Field \"{entryField}\" must be an object");
         }
 
         var channel = RequireNonEmptyString(value, $"{entryField}.channel", "channel");
         if (!ChannelVocabulary.All.Contains(channel))
         {
-            throw new StepsValidationError(
+            throw new StepsValidationException(
                 $"Field \"{entryField}.channel\" must be one of: email, sms, slack");
         }
 
@@ -326,7 +328,7 @@ public static class StepsValidator
             var templateId = RequireNonEmptyString(value, $"{entryField}.templateId", "templateId");
             if (!catalog.IsKnownTemplate(templateId))
             {
-                throw new StepsValidationError(
+                throw new StepsValidationException(
                     $"Field \"{entryField}.templateId\" names \"{templateId}\", which is not in the notification catalog — add it (with reader-facing copy) before capturing");
             }
         }
@@ -339,14 +341,14 @@ public static class StepsValidator
         var recipient = RequireNonEmptyString(value, $"{entryField}.recipientRole", "recipientRole");
         if (recipient.Contains('@'))
         {
-            throw new StepsValidationError(
+            throw new StepsValidationException(
                 $"Field \"{entryField}.recipientRole\" must be a role description, not an email address");
         }
 
         var payload = RequireSafePathComponent(value, $"{entryField}.payloadFilename", "payloadFilename");
         if (!seenPayloads.Add(payload))
         {
-            throw new StepsValidationError(
+            throw new StepsValidationException(
                 $"Field \"{entryField}.payloadFilename\" duplicates \"{payload}\"");
         }
     }
@@ -380,31 +382,31 @@ public static class StepsValidator
     {
         if (value.ValueKind != JsonValueKind.Object)
         {
-            throw new StepsValidationError($"Field \"{entryField}\" must be an object");
+            throw new StepsValidationException($"Field \"{entryField}\" must be an object");
         }
 
         var reference = RequireNonEmptyString(value, $"{entryField}.ref", "ref");
         if (!IsProvisionReference(reference))
         {
-            throw new StepsValidationError(
+            throw new StepsValidationException(
                 $"Field \"{entryField}.ref\" must be \"<programId>:<provisionId>\" (kebab program id, compact provision id)");
         }
 
         if (!registry.IsKnownReference(reference))
         {
-            throw new StepsValidationError(
+            throw new StepsValidationException(
                 $"Field \"{entryField}.ref\" names \"{reference}\", which is not in the standards registry — register the provision (program + edition + paraphrased summary) before citing it");
         }
 
         if (!seen.Add(reference))
         {
-            throw new StepsValidationError($"Field \"{entryField}.ref\" duplicates \"{reference}\"");
+            throw new StepsValidationException($"Field \"{entryField}.ref\" duplicates \"{reference}\"");
         }
 
         var claim = RequireNonEmptyString(value, $"{entryField}.claim", "claim");
         if (!ClaimVocabulary.All.Contains(claim))
         {
-            throw new StepsValidationError(
+            throw new StepsValidationException(
                 $"Field \"{entryField}.claim\" must be one of: supports, enables, provides-evidence-for");
         }
 
@@ -420,7 +422,7 @@ public static class StepsValidator
 
         if (value.ValueKind != JsonValueKind.Object)
         {
-            throw new StepsValidationError($"Field \"{field}\" must be an object when present");
+            throw new StepsValidationException($"Field \"{field}\" must be an object when present");
         }
 
         RequireSafePathComponent(value, $"{field}.filename", "filename");
@@ -441,11 +443,10 @@ public static class StepsValidator
 
     private static void RequireNarratedFlagForMetadata(JsonElement video, string field)
     {
-        var hasMetadata = new[] { "captionsFilename", "captionsLanguage", "captionsLabel", "provenance" }
-            .Any(key => video.TryGetProperty(key, out _));
+        var hasMetadata = NarratedMetadataKeys.Any(key => video.TryGetProperty(key, out _));
         if (hasMetadata && !IsNarrated(video))
         {
-            throw new StepsValidationError(
+            throw new StepsValidationException(
                 $"Field \"{field}.narrated\" must be true when narrated metadata is present");
         }
     }
@@ -455,14 +456,14 @@ public static class StepsValidator
         var captions = RequireOptionalSafePathComponent(video, $"{field}.captionsFilename", "captionsFilename");
         if (captions is null || !captions.EndsWith(".vtt", StringComparison.OrdinalIgnoreCase))
         {
-            throw new StepsValidationError(
+            throw new StepsValidationException(
                 $"Field \"{field}.captionsFilename\" must name a .vtt file for narrated video");
         }
 
         var language = RequireNonEmptyString(video, $"{field}.captionsLanguage", "captionsLanguage");
         if (!IsLanguageTag(language))
         {
-            throw new StepsValidationError($"Field \"{field}.captionsLanguage\" must be a BCP-47 language tag");
+            throw new StepsValidationException($"Field \"{field}.captionsLanguage\" must be a BCP-47 language tag");
         }
 
         RequireNonEmptyString(video, $"{field}.captionsLabel", "captionsLabel");
@@ -472,7 +473,7 @@ public static class StepsValidator
     {
         if (!TryGet(video, "provenance", out var provenance) || provenance.ValueKind != JsonValueKind.Object)
         {
-            throw new StepsValidationError($"Field \"{field}.provenance\" must be an object for narrated video");
+            throw new StepsValidationException($"Field \"{field}.provenance\" must be an object for narrated video");
         }
 
         foreach (var key in RequiredProvenance)
@@ -488,7 +489,7 @@ public static class StepsValidator
                 "ttsModelRevision");
             if (!IsLowercaseHex(revision, 40))
             {
-                throw new StepsValidationError(
+                throw new StepsValidationException(
                     $"Field \"{field}.provenance.ttsModelRevision\" must be a lowercase 40-character commit digest");
             }
         }
@@ -497,7 +498,7 @@ public static class StepsValidator
         var sha = RequireNonEmptyString(provenance, $"{field}.provenance.sourceSha256", "sourceSha256");
         if (!IsLowercaseHex(sha, 64))
         {
-            throw new StepsValidationError(
+            throw new StepsValidationException(
                 $"Field \"{field}.provenance.sourceSha256\" must be a lowercase SHA-256 digest");
         }
     }
@@ -514,7 +515,7 @@ public static class StepsValidator
     {
         if (value.ValueKind != JsonValueKind.Array)
         {
-            throw new StepsValidationError($"Field \"{field}\" must be an array when present");
+            throw new StepsValidationException($"Field \"{field}\" must be an array when present");
         }
     }
 
@@ -580,7 +581,7 @@ public static class StepsValidator
         }
         catch (Exception error)
         {
-            throw new StepsValidationError($"steps.json does not match the contract: {error.Message}");
+            throw new StepsValidationException($"steps.json does not match the contract: {error.Message}");
         }
     }
 

@@ -1,8 +1,6 @@
 using Kebab.Application;
 using Kebab.Domain;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Kebab.Api;
 
@@ -10,7 +8,7 @@ namespace Kebab.Api;
 /// The one place transport turns errors into HTTP: both controllers share
 /// these maps, and storage details are logged rather than echoed to clients.
 /// </summary>
-internal static class Responses
+internal static partial class Responses
 {
     public static ObjectResult Error(this ControllerBase controller, int status, string error) =>
         controller.StatusCode(status, new ErrorBody(error));
@@ -39,7 +37,7 @@ internal static class Responses
     /// </summary>
     public static IActionResult StorageFailure(this ControllerBase controller, ILogger logger, string detail)
     {
-        logger.LogError("Storage failure: {Detail}", detail);
+        LogStorageFailure(logger, detail);
         var development = controller.HttpContext.RequestServices
             .GetService<IWebHostEnvironment>()
             ?.IsDevelopment() == true;
@@ -55,13 +53,22 @@ internal static class Responses
         switch (error)
         {
             case AuthError.Unavailable unavailable:
-                logger.LogError("Auth sidecar did not reply: {Detail}", unavailable.Message);
+                LogAuthSidecarSilent(logger, unavailable.Message);
                 return controller.Error(503, unavailable.Message);
             case AuthError.InvalidToken invalid:
-                logger.LogWarning("{Reason}: {Detail}", invalidMessage, invalid.Detail);
+                LogInvalidAuth(logger, invalidMessage, invalid.Detail);
                 return controller.Error(401, invalidMessage);
             default:
                 return controller.Error(401, error.Message);
         }
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Storage failure: {Detail}")]
+    private static partial void LogStorageFailure(ILogger logger, string detail);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Auth sidecar did not reply: {Detail}")]
+    private static partial void LogAuthSidecarSilent(ILogger logger, string detail);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Reason}: {Detail}")]
+    private static partial void LogInvalidAuth(ILogger logger, string reason, string detail);
 }
