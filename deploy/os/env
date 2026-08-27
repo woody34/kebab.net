@@ -28,3 +28,5 @@ BETTER_AUTH_DATA_DIR=/var/lib/kebab/better-auth
 BETTER_AUTH_SEED=[{"email":"rhea@kebab.local","password":"reader","name":"Rhea","role":"Reader"},{"email":"rae@kebab.local","password":"reviewer","name":"Rae","role":"Reviewer"},{"email":"ada@kebab.local","password":"admin","name":"Ada","role":"Admin"},{"email":"root@kebab.local","password":"root","name":"Root","role":"Root"}]
 KEBAB_BETTER_AUTH_DEMO=[{"email":"rhea@kebab.local","password":"reader","name":"Rhea","roles":["Reader"]},{"email":"rae@kebab.local","password":"reviewer","name":"Rae","roles":["Reviewer"]},{"email":"ada@kebab.local","password":"admin","name":"Ada","roles":["Admin"]},{"email":"root@kebab.local","password":"root","name":"Root","roles":["Root"]}]
 KEBAB_WATCHDOG_EXTRA_URL=http://127.0.0.1:3301/healthz
+KEBAB_HEALTH_POLL_SECONDS=2
+KEBAB_HEALTH_FAIL_LIMIT=2

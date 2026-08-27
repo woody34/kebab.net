@@ -24,3 +24,5 @@ KEBAB_ENTRA_ALLOW_HTTP=true
 KEBAB_ENTRA_SCOPE=openid profile email
 KEBAB_ENTRA_ROLE_MAP={"Reader":"Reader","Reviewer":"Reviewer","Admin":"Admin","Root":"Root","rhea@kebab.local":"Reader","rae@kebab.local":"Reviewer","ada@kebab.local":"Admin","root@kebab.local":"Root"}
 KEBAB_ENTRA_DEMO=[{"email":"rhea@kebab.local","password":"reader","name":"Rhea","roles":["Reader"]},{"email":"rae@kebab.local","password":"reviewer","name":"Rae","roles":["Reviewer"]},{"email":"ada@kebab.local","password":"admin","name":"Ada","roles":["Admin"]},{"email":"root@kebab.local","password":"root","name":"Root","roles":["Root"]}]
+KEBAB_HEALTH_POLL_SECONDS=2
+KEBAB_HEALTH_FAIL_LIMIT=2

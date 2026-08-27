@@ -1,9 +1,7 @@
 [Unit]
 Description=Kebab health watchdog
 After=kebab-api.service
-Requires=kebab-api.service
-BindsTo=kebab-api.service
-PartOf=kebab.target
+Wants=kebab-api.service
 
 [Service]
 Type=simple

@@ -34,6 +34,7 @@ while (( SECONDS < deadline )); do
   if (( SECONDS + 1 >= deadline )); then
     echo "kebab-watchdog: startup health timeout" >&2
     systemctl --no-pager --full status "${units[@]}" || true
+    systemctl exit 1
     exit 1
   fi
   sleep 1
@@ -49,6 +50,7 @@ while true; do
     if (( failures >= fail_limit )); then
       echo "kebab-watchdog: stack is unhealthy; stopping the container" >&2
       systemctl --no-pager --full status "${units[@]}" || true
+      systemctl exit 1
       exit 1
     fi
   fi

@@ -12,6 +12,7 @@ services:
       - apparmor:unconfined
     environment:
       container: docker
+    tty: true
     tmpfs:
       - /run
       - /run/lock

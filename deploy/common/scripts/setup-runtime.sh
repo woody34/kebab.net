@@ -18,6 +18,7 @@ cat >/etc/systemd/system.conf.d/console.conf <<'EOF'
 LogTarget=console
 DefaultStandardOutput=journal+console
 DefaultStandardError=journal+console
+DefaultFailureActionExitStatus=1
 EOF
 
 systemctl mask \

@@ -55,4 +55,4 @@ RUN chmod 755 /usr/local/lib/kebab/*.sh \
 
 EXPOSE 3000
 STOPSIGNAL SIGRTMIN+3
-CMD ["/usr/lib/systemd/systemd"]
+CMD ["/usr/lib/systemd/systemd", "--log-target=console", "--log-level=info"]
