@@ -1,3 +1,4 @@
+using Kebab.Application;
 using Kebab.Domain;
 using Kebab.Infrastructure.Auth;
 using Microsoft.AspNetCore.Mvc;
@@ -9,6 +10,7 @@ public sealed class AuthEndpoints(
     IAuthVerifier auth,
     SessionTickets tickets,
     IHostEnvironment environment,
+    IEventPublisher events,
     ILogger<AuthEndpoints> logger) : ControllerBase
 {
     [HttpPost("/api/auth/login")]
@@ -35,6 +37,7 @@ public sealed class AuthEndpoints(
         }
 
         IssueCookie(session);
+        await new EventAnnouncer(events).Announce(EventAnnouncer.SignedIn(session, Clock.Now()));
         return Ok(HumanMaps.Session(session));
     }
 

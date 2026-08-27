@@ -1,8 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Kebab.Domain;
 using Kebab.Infrastructure.Auth;
+using Kebab.Infrastructure.Bus;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,6 +44,43 @@ public sealed class LoginHttpTests : IClassFixture<KebabWebFactory>
     }
 
     [Fact]
+    public async Task Announces_a_session_signed_in_on_the_event_bus_after_sign_in()
+    {
+        var bus = _factory.Services.GetRequiredService<IMessageBus>();
+        string? subject = null;
+        string? json = null;
+        using var _ = bus.Subscribe("kebab.events.>", (seen, payload, _) =>
+        {
+            subject = seen;
+            json = Encoding.UTF8.GetString(payload.Span);
+            return Task.CompletedTask;
+        });
+
+        var client = _factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/auth/login", new
+        {
+            email = "rhea@kebab.local",
+            password = "reader",
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("kebab.events.session.u1", subject);
+        using var document = JsonDocument.Parse(json!);
+        Assert.Equal("session.signed-in", document.RootElement.GetProperty("type").GetString());
+        Assert.Equal("session", document.RootElement.GetProperty("aggregateType").GetString());
+        Assert.Equal("u1", document.RootElement.GetProperty("aggregateId").GetString());
+        Assert.Equal(
+            "rhea@kebab.local",
+            document.RootElement.GetProperty("payload").GetProperty("email").GetString());
+        Assert.Contains(
+            "Reader",
+            document.RootElement.GetProperty("payload").GetProperty("roles").EnumerateArray()
+                .Select(item => item.GetString()));
+        Assert.DoesNotContain("password", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("reader", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_wrong_password_does_not_issue_a_cookie()
     {
         var client = _factory.CreateClient();
@@ -53,6 +93,28 @@ public sealed class LoginHttpTests : IClassFixture<KebabWebFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.False(response.Headers.Contains("Set-Cookie"));
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_wrong_password_does_not_announce_a_signed_in_event()
+    {
+        var bus = _factory.Services.GetRequiredService<IMessageBus>();
+        string? subject = null;
+        using var _ = bus.Subscribe("kebab.events.>", (seen, _, _) =>
+        {
+            subject = seen;
+            return Task.CompletedTask;
+        });
+
+        var client = _factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/auth/login", new
+        {
+            email = "rhea@kebab.local",
+            password = "nope",
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(subject);
     }
 
     [Fact]

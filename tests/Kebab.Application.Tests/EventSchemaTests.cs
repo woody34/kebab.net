@@ -59,8 +59,11 @@ public sealed class EventSchemaTests
                 "u2",
                 "Rae",
                 []));
+        var signedIn = EventAnnouncer.SignedIn(
+            new Session("u1", "Rhea", [Role.Reader], "rhea@kebab.local"),
+            "2026-01-01T00:00:03.000Z");
 
-        foreach (var envelope in new[] { ingested, verified, approved })
+        foreach (var envelope in new[] { ingested, verified, approved, signedIn })
         {
             var json = JsonSerializer.Serialize(envelope, Json);
             var node = JsonNode.Parse(json);

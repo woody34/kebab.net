@@ -21,6 +21,7 @@ public sealed record DomainEvent(
     public const int ContractVersion = 1;
     public const string ArticleAggregate = "article";
     public const string VerificationAggregate = "verification";
+    public const string SessionAggregate = "session";
 
     public static DomainEvent Record(
         string type,
@@ -54,6 +55,7 @@ public static class DomainEventTypes
     public const string Superseded = "article.superseded";
     public const string VerdictRecorded = "review.verdict-recorded";
     public const string VerificationReported = "verification.reported";
+    public const string SessionSignedIn = "session.signed-in";
 }
 
 public sealed record AssetClaim(string Key, string Sha256, string ContentType);
@@ -108,6 +110,8 @@ public sealed record VerificationReportedPayload(
     string Outcome,
     string? RunId,
     string ReportedAt);
+
+public sealed record SessionSignedInPayload(string? Email, IReadOnlyList<string> Roles);
 
 public interface IEventPublisher
 {

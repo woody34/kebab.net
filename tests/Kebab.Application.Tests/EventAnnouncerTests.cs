@@ -40,4 +40,20 @@ public sealed class EventAnnouncerTests
         // all-zeros sentinel — never a fabricated hash of nothing.
         Assert.Equal("sha256:" + new string('0', 64), bySuffix["missing.png"]);
     }
+
+    [Fact]
+    public void Signed_in_payload_carries_email_and_roles_without_credentials()
+    {
+        var envelope = EventAnnouncer.SignedIn(
+            new Session("u1", "Rhea", [Role.Reader], "rhea@kebab.local"),
+            "2026-01-01T00:00:00.000Z");
+
+        Assert.Equal(DomainEventTypes.SessionSignedIn, envelope.Type);
+        Assert.Equal(DomainEvent.SessionAggregate, envelope.AggregateType);
+        Assert.Equal("u1", envelope.AggregateId);
+        Assert.Equal("u1", envelope.Actor!.Uid);
+        var payload = Assert.IsType<SessionSignedInPayload>(envelope.Payload);
+        Assert.Equal("rhea@kebab.local", payload.Email);
+        Assert.Equal(["Reader"], payload.Roles);
+    }
 }

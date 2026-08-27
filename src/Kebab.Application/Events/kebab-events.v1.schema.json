@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://kebab.invalid/schemas/kebab-events.v1.schema.json",
   "title": "Kebab domain event, contract version 1",
-  "description": "One durable fact kebab publishes. Consumers in any language project these into their own persistence. Events for one aggregate arrive on one subject (kebab.events.article.<articleId> or kebab.events.verification.<slug>, with any dot in the identifier escaped to ~) and carry a per-aggregate 0-based sequence.",
+  "description": "One durable fact kebab publishes. Consumers in any language project these into their own persistence. Events for one aggregate arrive on one subject (kebab.events.article.<articleId>, kebab.events.verification.<slug>, or kebab.events.session.<uid>, with any dot in the identifier escaped to ~) and carry a per-aggregate 0-based sequence.",
   "type": "object",
   "required": [
     "eventId",
@@ -18,7 +18,7 @@
   "properties": {
     "eventId": { "type": "string", "format": "uuid" },
     "version": { "type": "integer", "const": 1 },
-    "aggregateType": { "enum": ["article", "verification"] },
+    "aggregateType": { "enum": ["article", "verification", "session"] },
     "aggregateId": { "type": "string", "minLength": 1 },
     "sequence": { "type": "integer", "minimum": 0 },
     "occurredAt": { "type": "string" },
@@ -46,7 +46,8 @@
         "article.archived",
         "article.superseded",
         "review.verdict-recorded",
-        "verification.reported"
+        "verification.reported",
+        "session.signed-in"
       ]
     },
     "payload": { "type": "object" }
@@ -99,6 +100,15 @@
         "properties": {
           "aggregateType": { "const": "verification" },
           "payload": { "$ref": "#/$defs/verificationReported" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "session.signed-in" } } },
+      "then": {
+        "properties": {
+          "aggregateType": { "const": "session" },
+          "payload": { "$ref": "#/$defs/sessionSignedIn" }
         }
       }
     }
@@ -244,6 +254,16 @@
         "outcome": { "enum": ["passed", "failed", "skipped"] },
         "runId": { "type": ["string", "null"] },
         "reportedAt": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "sessionSignedIn": {
+      "description": "A verified caller opened a session. Credentials never ride this payload.",
+      "type": "object",
+      "required": ["email", "roles"],
+      "properties": {
+        "email": { "type": ["string", "null"] },
+        "roles": { "type": "array", "items": { "type": "string" } }
       },
       "additionalProperties": false
     }

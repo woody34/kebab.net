@@ -259,8 +259,9 @@ request timeout instead of returning no-responders. `GET /api/health` stays
 waits for 200. Recreate the stack if nats-log or a leftover sidecar from the
 other compose file is still subscribed: `docker compose down && docker compose up -d --build`.
 Watch request-reply on the sidecars: `docker compose logs -f data-sidecar auth-sidecar`. Event
-traffic: `docker compose logs -f nats-log`. Sign-in is `kebab.auth.signIn` request-reply, not an
-event, so it will not appear on nats-log.
+traffic: `docker compose logs -f nats-log`. Sign-in still uses `kebab.auth.signIn` request-reply
+for the credential check; a successful login then publishes `session.signed-in` on
+`kebab.events.session.<uid>`, which nats-log prints.
 
 **Mongo + GCS + Better Auth**:
 
@@ -429,7 +430,7 @@ The API is not a catalog of databases. To add Postgres, S3, or anything else:
 
 ## Events
 
-Every committed domain fact publishes one event — nine types, validated
+Every committed domain fact publishes one event — ten types, validated
 against `src/Kebab.Application/Events/kebab-events.v1.schema.json` — after
 the write lands, never before. `IEventPublisher` publishes JSON envelopes on
 `kebab.events.{aggregateType}.{id}` (dots in the id escaped to `~`). The

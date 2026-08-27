@@ -110,6 +110,17 @@ public sealed class EventAnnouncer(IEventPublisher publisher)
                 entry.RunId,
                 entry.ReportedAt));
 
+    public static DomainEvent SignedIn(Session session, string occurredAt) =>
+        DomainEvent.Record(
+            DomainEventTypes.SessionSignedIn,
+            DomainEvent.SessionAggregate,
+            session.Uid,
+            occurredAt,
+            new EventActor(session.Uid, session.Name),
+            new SessionSignedInPayload(
+                session.Email,
+                session.Roles.Select(role => role.Label()).ToList()));
+
     public static string TypeFor(ArticleStatus status) =>
         status switch
         {
