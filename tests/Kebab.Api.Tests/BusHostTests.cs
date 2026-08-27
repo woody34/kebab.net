@@ -256,6 +256,10 @@ public sealed class BusHostTests
         Assert.Contains("start-deps:", moon, StringComparison.Ordinal);
         Assert.Contains("start-deps-ms:", moon, StringComparison.Ordinal);
         Assert.Contains("start-deps-os:", moon, StringComparison.Ordinal);
+        Assert.Contains("deps-stop:", moon, StringComparison.Ordinal);
+        Assert.Contains("docker compose -p kebab down", moon, StringComparison.Ordinal);
+        Assert.Contains("docker compose -p kebab-ms down", moon, StringComparison.Ordinal);
+        Assert.Contains("docker compose -p kebab-os down", moon, StringComparison.Ordinal);
         Assert.Contains("docker-compose.yml", moon, StringComparison.Ordinal);
         Assert.Contains("docker-compose-ms.yml", moon, StringComparison.Ordinal);
         Assert.Contains("docker-compose.os.yml", moon, StringComparison.Ordinal);

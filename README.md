@@ -23,12 +23,13 @@ Kebab is a living knowledge base. Playwright specs and the recording toolchain c
 moon run kebab:start-deps      # in-memory NATS sidecars (default)
 # moon run kebab:start-deps-ms # SQL Server + Azurite + Entra
 # moon run kebab:start-deps-os # MongoDB + GCS + Better Auth
+# moon run kebab:deps-stop     # stop all three stacks
 
 moon run kebab:dev
 moon run kebab:seed
 ```
 
-`start-deps*` downs the other compose projects (they share NATS :4222), starts the stack, and copies the matching `.env.compose*` onto `.env`. Open **http://127.0.0.1:4200** (API is :3000). Memory sidecars reset when the container restarts; seed again after that.
+`start-deps*` downs the other compose projects (they share NATS :4222), starts the stack, and copies the matching `.env.compose*` onto `.env`. `deps-stop` downs all of them. Open **http://127.0.0.1:4200** (API is :3000). Memory sidecars reset when the container restarts; seed again after that.
 
 Without Docker: `cp .env.example .env` (`KEBAB_BUS=loopback`) then `moon run kebab:dev`.
 
@@ -63,6 +64,10 @@ moon run kebab:dev-api        # API on :3000
 moon run kebab:dev-ui         # Angular on :4200
 moon run kebab:dev            # API + UI
 moon run kebab:seed
+moon run kebab:start-deps
+moon run kebab:start-deps-ms
+moon run kebab:start-deps-os
+moon run kebab:deps-stop
 moon run kebab:docs-e2e
 moon run kebab:docs-capture
 ```

@@ -178,6 +178,20 @@ tasks:
       cp .env.compose.os .env
       echo "Open stack is up. Copied .env.compose.os to .env."
 
+  deps-stop:
+    description: "Stop every kebab compose stack (memory, Microsoft, open stack)"
+    toolchain: "system"
+    options:
+      cache: false
+      runInCI: false
+    script: |
+      set -euo pipefail
+      docker compose -p kebab down --remove-orphans || true
+      docker compose -p kebab-ms down --remove-orphans || true
+      docker compose -p kebab-os down --remove-orphans || true
+      docker compose -p kebab-mongodb down --remove-orphans || true
+      echo "Stopped kebab, kebab-ms, and kebab-os."
+
   docs-e2e:
     description: "Playwright living-docs locators (no ingest)"
     toolchain: "system"
