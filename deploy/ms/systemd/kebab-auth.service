@@ -12,7 +12,7 @@ Group=kebab
 WorkingDirectory=/opt/kebab/sidecars/entra
 EnvironmentFile=/etc/kebab/env
 ExecStart=/usr/share/dotnet/dotnet Kebab.Sidecar.EntraAuth.dll
-ExecStartPost=/usr/local/lib/kebab/wait-bus.sh kebab.auth.verify {"token":"sidecar-readiness"} 90
+ExecStartPost=/usr/local/lib/kebab/wait-auth.sh 90
 Restart=no
 FailureAction=exit
 FailureActionExitStatus=1
@@ -23,4 +23,4 @@ StandardError=journal+console
 SyslogIdentifier=kebab-auth
 
 [Install]
-WantedBy=kebab.target
+WantedBy=multi-user.target

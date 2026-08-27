@@ -66,25 +66,15 @@ services:
     restart: "no"
 
   kebab:
+    extends:
+      file: compose.systemd.yml
+      service: systemd-kebab
     image: kebab-prod-ms:latest
     build:
       context: ..
       dockerfile: deploy/ms/Dockerfile
-    hostname: kebab
-    privileged: true
-    cgroup: host
-    environment:
-      container: docker
-    tmpfs:
-      - /run
-      - /run/lock
-      - /tmp
-    volumes:
-      - /sys/fs/cgroup:/sys/fs/cgroup:rw
     ports:
       - "3000:3000"
-    stop_signal: SIGRTMIN+3
-    stop_grace_period: 30s
     depends_on:
       sqlserver:
         condition: service_healthy

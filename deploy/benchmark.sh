@@ -88,7 +88,18 @@ bench_stack() {
   printf '%s %s %s %s\n' "$name" "$healthy" "$kebab_mem" "$total_mem"
 }
 
+ensure_bridge_forward() {
+  # Nested Docker hosts sometimes keep an iptables-legacy FORWARD DROP that
+  # nftables Docker rules never see. Same-bridge traffic then black-holes.
+  if ! command -v iptables-legacy >/dev/null 2>&1; then
+    return 0
+  fi
+  iptables-legacy -P FORWARD ACCEPT >/dev/null 2>&1 || \
+    sudo iptables-legacy -P FORWARD ACCEPT >/dev/null 2>&1 || true
+}
+
 cd "$root"
+ensure_bridge_forward
 # Dev stacks share backend ports with the prod compose files.
 compose -p kebab down --remove-orphans >/dev/null 2>&1 || true
 compose -p kebab-ms down --remove-orphans >/dev/null 2>&1 || true

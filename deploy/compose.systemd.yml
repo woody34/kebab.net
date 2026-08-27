@@ -1,0 +1,22 @@
+# Shared systemd-in-Docker settings for kebab production containers.
+# Do not use privileged: systemd would then own host netfilter and break
+# Docker bridge networking. cgroup host + SYS_ADMIN is enough for PID 1.
+services:
+  systemd-kebab:
+    hostname: kebab
+    cgroup: host
+    cap_add:
+      - SYS_ADMIN
+    security_opt:
+      - seccomp:unconfined
+      - apparmor:unconfined
+    environment:
+      container: docker
+    tmpfs:
+      - /run
+      - /run/lock
+      - /tmp
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    stop_signal: SIGRTMIN+3
+    stop_grace_period: 30s

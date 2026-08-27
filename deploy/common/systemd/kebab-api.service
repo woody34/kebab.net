@@ -23,4 +23,4 @@ StandardError=journal+console
 SyslogIdentifier=kebab-api
 
 [Install]
-WantedBy=kebab.target
+WantedBy=multi-user.target

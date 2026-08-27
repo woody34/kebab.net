@@ -7,11 +7,17 @@ apt-get update
 apt-get install -y --no-install-recommends systemd systemd-sysv curl ca-certificates unzip tar
 rm -rf /var/lib/apt/lists/*
 
-mkdir -p /etc/systemd/journald.conf.d
+mkdir -p /etc/systemd/journald.conf.d /etc/systemd/system.conf.d
 cat >/etc/systemd/journald.conf.d/console.conf <<'EOF'
 [Journal]
 ForwardToConsole=yes
 MaxLevelConsole=info
+EOF
+cat >/etc/systemd/system.conf.d/console.conf <<'EOF'
+[Manager]
+LogTarget=console
+DefaultStandardOutput=journal+console
+DefaultStandardError=journal+console
 EOF
 
 systemctl mask \
@@ -20,12 +26,26 @@ systemctl mask \
   systemd-udevd-control.socket \
   systemd-ask-password-wall.path \
   systemd-ask-password-console.path \
+  getty@.service \
   getty@tty1.service \
   console-getty.service \
   systemd-logind.service \
   systemd-firstboot.service \
   systemd-machine-id-commit.service \
   systemd-hwdb-update.service \
+  systemd-networkd.service \
+  systemd-networkd.socket \
+  systemd-networkd-wait-online.service \
+  systemd-resolved.service \
+  systemd-sysctl.service \
+  systemd-timedated.service \
+  systemd-timesyncd.service \
+  systemd-modules-load.service \
+  iptables.service \
+  ip6tables.service \
+  nftables.service \
+  ufw.service \
+  firewalld.service \
   apt-daily.timer \
   apt-daily-upgrade.timer
 

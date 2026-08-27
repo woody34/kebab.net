@@ -12,7 +12,7 @@ Group=kebab
 WorkingDirectory=/opt/kebab/sidecars/mongo
 EnvironmentFile=/etc/kebab/env
 ExecStart=/usr/local/bin/node --import tsx src/sidecar.ts
-ExecStartPost=/usr/local/lib/kebab/wait-bus.sh kebab.data.appearance.load {} 90
+ExecStartPost=/usr/local/lib/kebab/wait-data.sh 90
 Restart=no
 FailureAction=exit
 FailureActionExitStatus=1
@@ -23,4 +23,4 @@ StandardError=journal+console
 SyslogIdentifier=kebab-data
 
 [Install]
-WantedBy=kebab.target
+WantedBy=multi-user.target

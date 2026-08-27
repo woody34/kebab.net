@@ -30,6 +30,7 @@ ENV container=docker \
     DEBIAN_FRONTEND=noninteractive \
     DOTNET_NOLOGO=1 \
     DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+    SYSTEMD_LOG_TARGET=console \
     TARGETARCH=${TARGETARCH}
 
 COPY deploy/common/scripts/setup-runtime.sh deploy/common/scripts/install-nats.sh /tmp/
@@ -40,7 +41,7 @@ RUN chmod +x /tmp/setup-runtime.sh /tmp/install-nats.sh \
 
 COPY nats.conf /etc/kebab/nats.conf
 COPY deploy/ms/env /etc/kebab/env
-COPY deploy/common/scripts/wait-http.sh deploy/common/scripts/wait-bus.sh deploy/common/scripts/watchdog.sh /usr/local/lib/kebab/
+COPY deploy/common/scripts/*.sh /usr/local/lib/kebab/
 COPY deploy/common/systemd/kebab-nats.service deploy/common/systemd/kebab-api.service deploy/common/systemd/kebab-watchdog.service deploy/common/systemd/kebab.target /etc/systemd/system/
 COPY deploy/ms/systemd/ /etc/systemd/system/
 COPY --from=build /out/api /opt/kebab/api
@@ -50,7 +51,7 @@ COPY --from=build /out/entra /opt/kebab/sidecars/entra
 
 RUN chmod 755 /usr/local/lib/kebab/*.sh \
  && chown -R kebab:kebab /opt/kebab /etc/kebab \
- && systemctl enable kebab.target
+ && systemctl enable kebab.target kebab-nats.service kebab-data.service kebab-objects.service kebab-auth.service kebab-api.service kebab-watchdog.service
 
 EXPOSE 3000
 STOPSIGNAL SIGRTMIN+3

@@ -84,7 +84,7 @@ moon run kebab:build-prod-ms   # systemd image: NATS + SQL/Azure/Entra sidecars 
 moon run kebab:build-prod-os   # systemd image: NATS + Mongo/GCS/Better Auth sidecars + API
 ```
 
-`build-prod-ms` and `build-prod-os` publish the Angular SPA into the API, then pack NATS, the three sidecars, and the API into one image. systemd starts NATS, waits until each sidecar answers on the bus, then starts the API. A watchdog process exits (and takes the container with it) if any unit dies or `/api/health` fails.
+`build-prod-ms` and `build-prod-os` publish the Angular SPA into the API, then pack NATS, the three sidecars, and the API into one image. systemd starts NATS, waits until each sidecar answers on the bus, then starts the API. A watchdog process exits (and takes the container with it) if any unit dies or `/api/health` fails. The container needs host cgroups and `SYS_ADMIN`, not `--privileged` — privileged systemd flushes host netfilter and takes down Docker networking.
 
 ```bash
 # After the image builds, backends stay in compose; kebab is the systemd container.

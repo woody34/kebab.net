@@ -12,7 +12,7 @@ Group=kebab
 WorkingDirectory=/opt/kebab/sidecars/gcs
 EnvironmentFile=/etc/kebab/env
 ExecStart=/usr/local/bin/node --import tsx src/sidecar.ts
-ExecStartPost=/usr/local/lib/kebab/wait-bus.sh kebab.objects.get {"key":"sidecar-readiness"} 90
+ExecStartPost=/usr/local/lib/kebab/wait-objects.sh 90
 Restart=no
 FailureAction=exit
 FailureActionExitStatus=1
@@ -23,4 +23,4 @@ StandardError=journal+console
 SyslogIdentifier=kebab-objects
 
 [Install]
-WantedBy=kebab.target
+WantedBy=multi-user.target
