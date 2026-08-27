@@ -1,11 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { apiUrl, uiUrl } from "./support/env.ts";
 
 const e2eRoot = dirname(fileURLToPath(import.meta.url));
 const kebabRoot = join(e2eRoot, "..");
-const apiUrl = process.env.KEBAB_API_URL ?? "http://127.0.0.1:3000";
-const uiUrl = process.env.KEBAB_UI_URL ?? "http://127.0.0.1:4200";
 const capturing = process.env.CAPTURE_DOCS === "1";
 
 /**

@@ -97,17 +97,7 @@ tasks:
       runInCI: false
 
   dev-ui:
-    script: |
-      set -euo pipefail
-      echo "Waiting for kebab API at http://127.0.0.1:3000/api/health"
-      for _ in $(seq 1 180); do
-        if curl -sf http://127.0.0.1:3000/api/health >/dev/null; then
-          exec npm --prefix web start
-        fi
-        sleep 1
-      done
-      echo "kebab API was not reachable; starting the UI anyway"
-      exec npm --prefix web start
+    command: "node scripts/dev-ui.mjs"
     toolchain: "system"
     preset: "server"
     options:
@@ -135,62 +125,35 @@ tasks:
 
   deps-start:
     description: "Start the in-memory NATS sidecar stack"
+    command: "node scripts/deps.mjs start"
     toolchain: "system"
     options:
       cache: false
       runInCI: false
-    script: |
-      set -euo pipefail
-      docker compose -p kebab-ms down --remove-orphans >/dev/null 2>&1 || true
-      docker compose -p kebab-os down --remove-orphans >/dev/null 2>&1 || true
-      docker compose -p kebab-mongodb down --remove-orphans >/dev/null 2>&1 || true
-      docker compose -f docker-compose.yml up -d --build --remove-orphans
-      cp .env.compose .env
-      echo "In-memory stack is up. Copied .env.compose to .env."
 
   deps-start-ms:
     description: "Start the Microsoft NATS sidecar stack (SQL, Azurite, Entra)"
+    command: "node scripts/deps.mjs start-ms"
     toolchain: "system"
     options:
       cache: false
       runInCI: false
-    script: |
-      set -euo pipefail
-      docker compose -p kebab down --remove-orphans >/dev/null 2>&1 || true
-      docker compose -p kebab-os down --remove-orphans >/dev/null 2>&1 || true
-      docker compose -p kebab-mongodb down --remove-orphans >/dev/null 2>&1 || true
-      docker compose -f docker-compose-ms.yml up -d --build --remove-orphans
-      cp .env.compose.ms .env
-      echo "Microsoft stack is up. Copied .env.compose.ms to .env."
 
   deps-start-os:
     description: "Start the open-stack NATS sidecars (Mongo, GCS, Better Auth)"
+    command: "node scripts/deps.mjs start-os"
     toolchain: "system"
     options:
       cache: false
       runInCI: false
-    script: |
-      set -euo pipefail
-      docker compose -p kebab down --remove-orphans >/dev/null 2>&1 || true
-      docker compose -p kebab-ms down --remove-orphans >/dev/null 2>&1 || true
-      docker compose -p kebab-mongodb down --remove-orphans >/dev/null 2>&1 || true
-      docker compose -f docker-compose.os.yml up -d --build --remove-orphans
-      cp .env.compose.os .env
-      echo "Open stack is up. Copied .env.compose.os to .env."
 
   deps-stop:
     description: "Stop every kebab compose stack (memory, Microsoft, open stack)"
+    command: "node scripts/deps.mjs stop"
     toolchain: "system"
     options:
       cache: false
       runInCI: false
-    script: |
-      set -euo pipefail
-      docker compose -p kebab down --remove-orphans || true
-      docker compose -p kebab-ms down --remove-orphans || true
-      docker compose -p kebab-os down --remove-orphans || true
-      docker compose -p kebab-mongodb down --remove-orphans || true
-      echo "Stopped kebab, kebab-ms, and kebab-os."
 
   docs-e2e:
     description: "Playwright living-docs locators (no ingest)"
@@ -209,6 +172,7 @@ tasks:
 
   docs-capture:
     description: "Capture how-tos from the UI, Argo-polish media, ingest zip"
+    command: "node scripts/docs-capture.mjs"
     toolchain: "system"
     env:
       CAPTURE_DOCS: "1"
@@ -217,44 +181,3 @@ tasks:
       cache: false
       runInCI: false
       timeout: 1800
-    script: |
-      set -euo pipefail
-      export PATH="/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}"
-      API_URL="${KEBAB_API_URL:-http://127.0.0.1:3000}"
-      HEALTH="${API_URL%/}/api/health"
-      API_PID=""
-      cleanup() {
-        if [[ -n "${API_PID}" ]]; then
-          kill "${API_PID}" 2>/dev/null || true
-        fi
-      }
-      trap cleanup EXIT
-      if ! curl -sf "${HEALTH}" >/dev/null; then
-        echo "Starting kebab API for capture + polish at ${API_URL}"
-        ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="${API_URL}" \
-          dotnet run --project src/Kebab.Api --framework net10.0 --no-launch-profile \
-          >/tmp/kebab-docs-api.log 2>&1 &
-        API_PID=$!
-        for _ in $(seq 1 90); do
-          if curl -sf "${HEALTH}" >/dev/null; then
-            break
-          fi
-          if ! kill -0 "${API_PID}" 2>/dev/null; then
-            echo "kebab API exited before becoming healthy:"
-            tail -n 40 /tmp/kebab-docs-api.log || true
-            exit 1
-          fi
-          sleep 1
-        done
-        if ! curl -sf "${HEALTH}" >/dev/null; then
-          echo "kebab API did not become healthy at ${API_URL}"
-          tail -n 40 /tmp/kebab-docs-api.log || true
-          exit 1
-        fi
-      fi
-      npm --prefix web install
-      npm --prefix e2e install
-      npm --prefix e2e exec -- playwright install chromium
-      npm --prefix e2e test
-      npm --prefix e2e run capture
-      npm --prefix e2e run polish

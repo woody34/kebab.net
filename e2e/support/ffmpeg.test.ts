@@ -6,8 +6,19 @@ import {
   FFMPEG_INSTALL_HINT,
   ensureFfmpegOnPath,
   ffmpegDir,
+  ffmpegFileName,
   hasFfmpeg,
 } from "./ffmpeg.ts";
+
+test("ffmpegFileName uses .exe only on Windows", () => {
+  if (process.platform === "win32") {
+    assert.equal(ffmpegFileName("ffmpeg"), "ffmpeg.exe");
+    assert.equal(ffmpegFileName("ffprobe"), "ffprobe.exe");
+  } else {
+    assert.equal(ffmpegFileName("ffmpeg"), "ffmpeg");
+    assert.equal(ffmpegFileName("ffprobe"), "ffprobe");
+  }
+});
 
 test("ensureFfmpegOnPath puts ffprobe on PATH when the binaries exist", (t) => {
   if (!hasFfmpeg()) {

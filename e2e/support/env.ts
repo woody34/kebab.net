@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 const kebabRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const exampleEnv = loadDotEnvFile(join(kebabRoot, ".env.example"));
 const localEnv = loadDotEnvFile(join(kebabRoot, ".env"));
+hydrateProcessEnv({ ...exampleEnv, ...localEnv });
 
 export const kebabRootDir = kebabRoot;
 
@@ -161,13 +162,16 @@ export function setting(name: string, fallback: string): string {
   if (present(process.env[name])) {
     return process.env[name]!;
   }
-  if (present(localEnv[name])) {
-    return localEnv[name];
-  }
-  if (present(exampleEnv[name])) {
-    return exampleEnv[name];
-  }
   return fallback;
+}
+
+/** Fill missing process.env keys so Playwright, polish, and ingest see .env. */
+function hydrateProcessEnv(values: Record<string, string>): void {
+  for (const [key, value] of Object.entries(values)) {
+    if (!present(process.env[key])) {
+      process.env[key] = value;
+    }
+  }
 }
 
 function present(value: string | undefined): boolean {

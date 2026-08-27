@@ -4,7 +4,11 @@ import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
 export const FFMPEG_INSTALL_HINT =
-  "Argo polish needs ffmpeg and ffprobe on PATH. Install ffmpeg (macOS: brew install ffmpeg; Debian/Ubuntu: sudo apt install ffmpeg) and re-run. Moon tasks often omit Homebrew from PATH; this adapter also looks in /opt/homebrew/bin and /usr/local/bin.";
+  "Argo polish needs ffmpeg and ffprobe on PATH. Install ffmpeg (macOS: brew install ffmpeg; Debian/Ubuntu: sudo apt install ffmpeg; Windows: winget install Gyan.FFmpeg) and re-run. Moon tasks often omit package-manager bins from PATH; this adapter also looks in Homebrew, Chocolatey, Scoop, and WinGet link folders.";
+
+export function ffmpegFileName(name: "ffmpeg" | "ffprobe"): string {
+  return process.platform === "win32" ? `${name}.exe` : name;
+}
 
 function searchDirs(): string[] {
   const hinted = [
@@ -15,6 +19,17 @@ function searchDirs(): string[] {
     join(homedir(), ".homebrew", "bin"),
     "/usr/bin",
     "/bin",
+    process.env.LOCALAPPDATA
+      ? join(process.env.LOCALAPPDATA, "Microsoft", "WinGet", "Links")
+      : "",
+    process.env.LOCALAPPDATA
+      ? join(process.env.LOCALAPPDATA, "Programs", "ffmpeg", "bin")
+      : "",
+    join(process.env.ProgramFiles ?? "C:\\Program Files", "ffmpeg", "bin"),
+    join(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "ffmpeg", "bin"),
+    "C:\\ffmpeg\\bin",
+    join(process.env.ChocolateyInstall ?? "C:\\ProgramData\\chocolatey", "bin"),
+    join(homedir(), "scoop", "shims"),
   ].filter((dir) => dir.length > 0);
   const fromPath = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
   return [...fromPath, ...hinted];
@@ -35,7 +50,10 @@ function canRun(bin: string): boolean {
 /** Directory that contains both ffmpeg and ffprobe, or null. */
 export function ffmpegDir(): string | null {
   for (const dir of searchDirs()) {
-    if (canRun(join(dir, "ffmpeg")) && canRun(join(dir, "ffprobe"))) {
+    if (
+      canRun(join(dir, ffmpegFileName("ffmpeg"))) &&
+      canRun(join(dir, ffmpegFileName("ffprobe")))
+    ) {
       return dir;
     }
   }

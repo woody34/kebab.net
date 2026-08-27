@@ -2,7 +2,7 @@
 #   data-sidecar    plugins/memory data     kebab.data.*
 #   object-sidecar  plugins/memory objects  kebab.objects.*
 #   auth-sidecar    plugins/memory auth     kebab.auth.*
-# Start: moon run kebab:start-deps
+# Start: moon run kebab:deps-start
 # Then: moon run kebab:dev
 # Alternate stacks: docker-compose-ms.yml, docker-compose.os.yml
 # Do not run two compose files at once — they share NATS :4222.

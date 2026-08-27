@@ -14,8 +14,15 @@ Kebab is a living knowledge base. Playwright specs and the recording toolchain c
 - **.NET 10 SDK**
 - **Proto** (universal package manager)
 - **Moon**
-- **Docker** (demo sidecar stacks)
-- **Node 20+** (Node **22 LTS** for `kebab:docs-capture` / Kokoro)
+- **Docker Compose v2** (`docker compose`) for demo sidecar stacks
+- **Node 20+** (Node **22 LTS** for `kebab:docs-capture` / Kokoro — Node 25 can crash native ONNX)
+- **ffmpeg and ffprobe** on PATH for `kebab:docs-capture` polish
+  - macOS: `brew install ffmpeg`
+  - Debian/Ubuntu: `sudo apt install ffmpeg`
+  - Windows: `winget install Gyan.FFmpeg` (or Chocolatey / Scoop)
+- **Chromium** for Playwright (the capture task runs `playwright install chromium`)
+
+`kebab:docs-capture` also needs npm install scripts enabled so `onnxruntime-node` can build.
 
 ## Run
 
@@ -26,9 +33,12 @@ moon run kebab:deps-start      # in-memory NATS sidecars (default)
 # moon run kebab:deps-stop     # stop all three stacks
 
 moon run kebab:dev
+moon run kebab:docs-capture    # polished Getting Started articles (needs ffmpeg)
 ```
 
-`deps-start*` downs the other compose projects (they share NATS :4222), starts the stack, and copies the matching `.env.compose*` onto `.env`. `deps-stop` downs all of them. Open **http://127.0.0.1:4200** (API is :3000). Memory sidecars reset when the container restarts; seed again after that.
+`deps-start*` downs the other compose projects (they share NATS :4222), starts the stack, and copies the matching `.env.compose*` onto `.env`. `docs-capture` reads that `.env` for ingest/publish tokens. Open **http://127.0.0.1:4200** and sign in — Getting Started how-tos include polished video and captions. Memory sidecars reset when the container restarts; capture again after that.
+
+JSON-only fixtures (no media): `moon run kebab:seed`.
 
 Without Docker: `cp .env.example .env` (`KEBAB_BUS=loopback`) then `moon run kebab:dev`.
 

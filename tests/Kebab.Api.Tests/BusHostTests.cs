@@ -244,28 +244,54 @@ public sealed class BusHostTests
     public void Dev_ui_waits_for_the_api_health_endpoint_before_ng_serve()
     {
         var moon = File.ReadAllText(Path.Combine(KebabRoot(), "moon.yml"));
-        Assert.Contains("/api/health", moon, StringComparison.Ordinal);
-        Assert.Contains("seq 1 180", moon, StringComparison.Ordinal);
-        Assert.Contains("npm --prefix web start", moon, StringComparison.Ordinal);
+        Assert.Contains("scripts/dev-ui.mjs", moon, StringComparison.Ordinal);
+        var script = File.ReadAllText(Path.Combine(KebabRoot(), "scripts", "dev-ui.mjs"));
+        Assert.Contains("/api/health", script, StringComparison.Ordinal);
+        Assert.Contains("npm", script, StringComparison.Ordinal);
+        Assert.Contains("--prefix", script, StringComparison.Ordinal);
+        Assert.Contains("web", script, StringComparison.Ordinal);
+        Assert.Contains("start", script, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Start_deps_tasks_cover_each_compose_stack()
     {
         var moon = File.ReadAllText(Path.Combine(KebabRoot(), "moon.yml"));
-        Assert.Contains("start-deps:", moon, StringComparison.Ordinal);
-        Assert.Contains("start-deps-ms:", moon, StringComparison.Ordinal);
-        Assert.Contains("start-deps-os:", moon, StringComparison.Ordinal);
+        Assert.Contains("deps-start:", moon, StringComparison.Ordinal);
+        Assert.Contains("deps-start-ms:", moon, StringComparison.Ordinal);
+        Assert.Contains("deps-start-os:", moon, StringComparison.Ordinal);
         Assert.Contains("deps-stop:", moon, StringComparison.Ordinal);
-        Assert.Contains("docker compose -p kebab down", moon, StringComparison.Ordinal);
-        Assert.Contains("docker compose -p kebab-ms down", moon, StringComparison.Ordinal);
-        Assert.Contains("docker compose -p kebab-os down", moon, StringComparison.Ordinal);
-        Assert.Contains("docker-compose.yml", moon, StringComparison.Ordinal);
-        Assert.Contains("docker-compose-ms.yml", moon, StringComparison.Ordinal);
-        Assert.Contains("docker-compose.os.yml", moon, StringComparison.Ordinal);
-        Assert.Contains("cp .env.compose .env", moon, StringComparison.Ordinal);
-        Assert.Contains("cp .env.compose.ms .env", moon, StringComparison.Ordinal);
-        Assert.Contains("cp .env.compose.os .env", moon, StringComparison.Ordinal);
+        Assert.Contains("scripts/deps.mjs start", moon, StringComparison.Ordinal);
+        Assert.Contains("scripts/deps.mjs start-ms", moon, StringComparison.Ordinal);
+        Assert.Contains("scripts/deps.mjs start-os", moon, StringComparison.Ordinal);
+        Assert.Contains("scripts/deps.mjs stop", moon, StringComparison.Ordinal);
+
+        var script = File.ReadAllText(Path.Combine(KebabRoot(), "scripts", "deps.mjs"));
+        Assert.Contains("docker-compose.yml", script, StringComparison.Ordinal);
+        Assert.Contains("docker-compose-ms.yml", script, StringComparison.Ordinal);
+        Assert.Contains("docker-compose.os.yml", script, StringComparison.Ordinal);
+        Assert.Contains(".env.compose", script, StringComparison.Ordinal);
+        Assert.Contains(".env.compose.ms", script, StringComparison.Ordinal);
+        Assert.Contains(".env.compose.os", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Docs_capture_is_a_windows_safe_node_script_that_loads_dotenv()
+    {
+        var moon = File.ReadAllText(Path.Combine(KebabRoot(), "moon.yml"));
+        Assert.Contains("scripts/docs-capture.mjs", moon, StringComparison.Ordinal);
+
+        var script = File.ReadAllText(Path.Combine(KebabRoot(), "scripts", "docs-capture.mjs"));
+        Assert.Contains("hydrateProcessEnv", script, StringComparison.Ordinal);
+        Assert.Contains("CAPTURE_DOCS", script, StringComparison.Ordinal);
+        Assert.Contains("KEBAB_DOCS_PUBLISH", script, StringComparison.Ordinal);
+        Assert.Contains("playwright", script, StringComparison.Ordinal);
+        Assert.Contains("polish", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("/tmp/", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("set -euo pipefail", script, StringComparison.Ordinal);
+
+        var capture = File.ReadAllText(Path.Combine(KebabRoot(), "e2e", "package.json"));
+        Assert.DoesNotContain("CAPTURE_DOCS=1", capture, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -354,6 +380,7 @@ public sealed class BusHostTests
             var env = File.ReadAllText(Path.Combine(root, file));
             Assert.Contains("KEBAB_INGEST_TOKEN=dev-ingest-token", env, StringComparison.Ordinal);
             Assert.Contains("KEBAB_PUBLISH_TOKEN=dev-publish-token", env, StringComparison.Ordinal);
+            Assert.Contains("KEBAB_REVIEWER_TOKEN=dev-reviewer", env, StringComparison.Ordinal);
         }
     }
 
