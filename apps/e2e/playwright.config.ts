@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { apiUrl, uiUrl } from "./support/env.ts";
 
 const e2eRoot = dirname(fileURLToPath(import.meta.url));
-const kebabRoot = join(e2eRoot, "..");
+const kebabRoot = join(e2eRoot, "..", "..");
 const capturing = process.env.CAPTURE_DOCS === "1";
 
 /**
@@ -75,7 +75,7 @@ export default defineConfig({
     },
     {
       command: "npm start -- --host 127.0.0.1 --port 4200",
-      cwd: join(kebabRoot, "web"),
+      cwd: join(kebabRoot, "apps/web"),
       url: uiUrl,
       reuseExistingServer: true,
       timeout: 180_000,

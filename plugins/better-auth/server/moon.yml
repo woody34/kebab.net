@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+language: "javascript"
+layer: "application"
+stack: "backend"
+tags: ["node", "sidecar"]
+
+project:
+  description: "Better Auth NATS auth sidecar"
+  owner: "infra.platform"

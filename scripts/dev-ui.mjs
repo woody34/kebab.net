@@ -22,7 +22,7 @@ for (let attempt = 0; attempt < 180; attempt += 1) {
   await delay(1000);
 }
 
-const child = spawn(win ? "npm.cmd" : "npm", ["--prefix", "web", "start"], {
+const child = spawn(win ? "npm.cmd" : "npm", ["--prefix", "apps/web", "start"], {
   cwd: kebabRoot,
   stdio: "inherit",
   env: process.env,

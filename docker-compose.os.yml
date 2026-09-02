@@ -2,9 +2,9 @@
 #   data-sidecar    plugins/mongodb-ts           kebab.data.*
 #   object-sidecar  plugins/gcs-ts               kebab.objects.*
 #   auth-sidecar    plugins/better-auth/server   kebab.auth.*
-# Start: moon run kebab:deps-start-os
-# Then: moon run kebab:dev
-# Mongo and GCS start empty; moon run kebab:seed loads sample articles.
+# Start: moon run deps-start-os
+# Then: moon run dev
+# Mongo and GCS start empty; moon run seed loads sample articles.
 # Alternate stacks: docker-compose.yml (memory), docker-compose-ms.yml
 # Do not run two compose files at once — they share NATS :4222.
 name: kebab-os

@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/tasks.json
+# Inherited by Angular, Playwright, and Node sidecars.
+
+inheritedBy:
+  tags: ["node"]
+
+fileGroups:
+  sources:
+    - "src/**/*"
+    - "test/**/*"
+    - "tests/**/*"
+    - "support/**/*"
+    - "specs/**/*"
+
+implicitInputs:
+  - "package.json"
+
+tasks:
+  test:
+    command: "npm test"
+    toolchain: "node"
+    inputs:
+      - "@group(sources)"
+      - "package.json"

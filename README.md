@@ -2,6 +2,8 @@
 
 Kebab is a living knowledge base. Playwright specs and the recording toolchain capture walkthrough artifacts; post-processing turns them into articles. When the product changes, update the specs and regenerate.
 
+This repository is a **polyglot monorepo**: proto pins tool versions, moon owns the project graph and tasks. It was extracted from [`woody34/iron`](https://github.com/woody34/iron) `apps/kebab`.
+
 ## Features
 
 - Capture how-tos from the real UI (screenshots, video, captions)
@@ -11,36 +13,46 @@ Kebab is a living knowledge base. Playwright specs and the recording toolchain c
 
 ## Prerequisites
 
-- **.NET 10 SDK**
-- **Proto** (universal package manager)
-- **Moon**
+- **[Proto](https://moonrepo.dev/docs/proto)** — installs Node, npm, and moon from `.prototools`
+- **[.NET 10 SDK](https://dotnet.microsoft.com/download)** — pinned in `global.json` (Visual Studio and CI use this)
 - **Docker Compose v2** (`docker compose`) for demo sidecar stacks
-- **Node 20+** (Node **22 LTS** for `kebab:docs-capture` / Kokoro — Node 25 can crash native ONNX)
-- **ffmpeg and ffprobe** on PATH for `kebab:docs-capture` polish
+- **ffmpeg and ffprobe** on PATH for `moon run docs-capture` polish
   - macOS: `brew install ffmpeg`
   - Debian/Ubuntu: `sudo apt install ffmpeg`
   - Windows: `winget install Gyan.FFmpeg` (or Chocolatey / Scoop)
 - **Chromium** for Playwright (the capture task runs `playwright install chromium`)
 
-`kebab:docs-capture` also needs npm install scripts enabled so `onnxruntime-node` can build.
+Node **22 LTS** is required for `docs-capture` / Kokoro — Node 25 can crash native ONNX. Proto pins that version. `docs-capture` also needs npm install scripts enabled so `onnxruntime-node` can build.
+
+## Setup
+
+```sh
+bash <(curl -fsSL https://moonrepo.dev/install/proto.sh)
+source ~/.bashrc   # or ~/.zshrc
+cd kebab.net
+proto install
+moon setup
+```
+
+`moon setup` installs per-project npm dependencies using the Node/npm versions proto installed.
 
 ## Run
 
 ```bash
-moon run kebab:deps-start      # in-memory NATS sidecars (default)
-# moon run kebab:deps-start-ms # SQL Server + Azurite + Entra
-# moon run kebab:deps-start-os # MongoDB + GCS + Better Auth
-# moon run kebab:deps-stop     # stop all three stacks
+moon run deps-start      # in-memory NATS sidecars (default)
+# moon run deps-start-ms # SQL Server + Azurite + Entra
+# moon run deps-start-os # MongoDB + GCS + Better Auth
+# moon run deps-stop     # stop all three stacks
 
-moon run kebab:dev
-moon run kebab:docs-capture    # polished Getting Started articles (needs ffmpeg)
+moon run dev
+moon run docs-capture    # polished Getting Started articles (needs ffmpeg)
 ```
 
 `deps-start*` downs the other compose projects (they share NATS :4222), starts the stack, and copies the matching `.env.compose*` onto `.env`. `docs-capture` reads that `.env` for ingest/publish tokens. Open **http://127.0.0.1:4200** and sign in — Getting Started how-tos include polished video and captions. Memory sidecars reset when the container restarts; capture again after that.
 
-JSON-only fixtures (no media): `moon run kebab:seed`.
+JSON-only fixtures (no media): `moon run seed`.
 
-Without Docker: `cp .env.example .env` (`KEBAB_BUS=loopback`) then `moon run kebab:dev`.
+Without Docker: `cp .env.example .env` (`KEBAB_BUS=loopback`) then `moon run dev`.
 
 | email | password | role |
 |---|---|---|
@@ -51,6 +63,8 @@ Without Docker: `cp .env.example .env` (`KEBAB_BUS=loopback`) then `moon run keb
 
 Root opens `/control`. Login issues an HttpOnly `kebab.sid` cookie.
 
+The API is the default moon project, so `moon run dev` is the same as `moon run api:dev`.
+
 ## Configuration
 
 Every setting is an environment variable. `deps-start*` writes `.env`; otherwise copy `.env.example`. JSON values (`KEBAB_DEV_TOKENS`, `KEBAB_JWT_ROLE_MAP`, `KEBAB_TENANT_THEME`) must be single-quoted. An exported variable always wins over `.env`.
@@ -60,28 +74,33 @@ Every setting is an environment variable. `deps-start*` writes `.env`; otherwise
 ## Tasks
 
 ```bash
-moon run kebab:build
-moon run kebab:test
-moon run kebab:format
-moon run kebab:analyze
-moon run kebab:lint
-moon run kebab:web-test
-moon run kebab:web-format
-moon run kebab:web-build
-moon run kebab:plugin-test
-moon run kebab:run            # API only
-moon run kebab:dev-api        # API on :3000
-moon run kebab:dev-ui         # Angular on :4200
-moon run kebab:dev            # API + UI
-moon run kebab:seed
-moon run kebab:deps-start
-moon run kebab:deps-start-ms
-moon run kebab:deps-start-os
-moon run kebab:deps-stop
-moon run kebab:docs-e2e
-moon run kebab:docs-capture
-moon run kebab:build-prod-ms   # systemd image: NATS + SQL/Azure/Entra sidecars + API
-moon run kebab:build-prod-os   # systemd image: NATS + Mongo/GCS/Better Auth sidecars + API
+moon check --all          # every project's CI checks
+moon ci                   # affected graph (used in GitHub Actions)
+
+moon run build            # .NET solution
+moon run test             # .NET tests
+moon run format           # `dotnet format --verify-no-changes`
+moon run analyze          # Roslyn analyzers + style
+moon run web:lint
+moon run web:test
+moon run web:format
+moon run web:build
+moon run :test            # every project with a test task (API, web, e2e units, Node sidecars)
+moon run plugin-test      # Node sidecars only
+moon run run              # API only
+moon run dev-api          # API on :3000
+moon run dev-ui           # Angular on :4200 (waits for API health)
+moon run web:dev          # Angular only
+moon run dev              # API + UI
+moon run seed
+moon run deps-start
+moon run deps-start-ms
+moon run deps-start-os
+moon run deps-stop
+moon run docs-e2e
+moon run docs-capture
+moon run build-prod-ms    # systemd image: NATS + SQL/Azure/Entra sidecars + API
+moon run build-prod-os    # systemd image: NATS + Mongo/GCS/Better Auth sidecars + API
 ```
 
 `build-prod-ms` and `build-prod-os` publish the Angular SPA into the API, then pack NATS, the three sidecars, and the API into one image. systemd starts NATS, waits until each sidecar answers on the bus, then starts the API. A watchdog process exits (and takes the container with it) if any unit dies or `/api/health` fails. The container needs host cgroups and `SYS_ADMIN`, not `--privileged` — privileged systemd flushes host netfilter and takes down Docker networking.
@@ -97,10 +116,19 @@ docker compose -f deploy/docker-compose.prod-os.yml up
 ## Layout
 
 ```
-src/        domain, contract, application, bus, API
-plugins/    NATS sidecars (memory, sqlserver, azure, mongodb-ts, gcs-ts, entra-auth, better-auth, …)
-web/        Angular reader, review, and account surfaces
-e2e/        Playwright living-docs captures
-tests/      domain, contract, application, and HTTP suites
-deploy/     systemd production images (Microsoft and open stack)
+.moon/          workspace, toolchains, inherited tasks
+.prototools     Node, npm, and moon pins
+apps/web        Angular reader, review, and account surfaces
+apps/e2e        Playwright living-docs captures
+src/            domain, contract, application, bus, API
+tests/          domain, contract, application, and HTTP suites
+plugins/        NATS sidecars (memory, sqlserver, azure, mongodb-ts, gcs-ts, entra-auth, better-auth, …)
+deploy/         systemd production images (Microsoft and open stack)
+scripts/        deps, seed, capture, prod image wrappers
 ```
+
+Each deployable has its own `moon.yml`. Shared .NET settings live in `Directory.Build.props` and `.editorconfig` at the repo root so every csproj inherits them. Angular stays per-project (`apps/web`) — moon's Angular guide, and `ng`, expect config next to the app.
+
+## CI
+
+`.github/workflows/ci.yml` installs proto + moon via `moonrepo/setup-toolchain`, restores the .NET SDK from `global.json`, and runs `moon ci`.

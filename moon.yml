@@ -1,106 +1,17 @@
 # yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+id: "api"
+language: "csharp"
 layer: "application"
-language: "typescript"
+stack: "backend"
+tags: ["dotnet", "dotnet-app", "api"]
 
 project:
-  name: "kebab"
-  description: "Kebab: a white-label living-documentation knowledge base (.NET backend, Angular frontend)"
+  name: "api"
+  description: "Kebab HTTP API, domain libraries, and in-process test host"
   owner: "infra.platform"
   maintainers: ["woody34"]
 
 tasks:
-  build:
-    command: "dotnet build kebab.sln --nologo"
-    toolchain: "system"
-    inputs:
-      - "src/**/*"
-      - "plugins/**/*"
-      - "tests/**/*"
-      - "kebab.sln"
-      - "Directory.Build.props"
-
-  test:
-    command: "dotnet test kebab.sln --nologo --no-restore"
-    toolchain: "system"
-    deps:
-      - "~:build"
-    inputs:
-      - "src/**/*"
-      - "plugins/**/*"
-      - "tests/**/*"
-      - "kebab.sln"
-
-  plugin-test:
-    script: "npm --prefix plugins/mongodb-ts test && npm --prefix plugins/gcs-ts test && npm --prefix plugins/better-auth/server test"
-    toolchain: "system"
-    inputs:
-      - "plugins/**/*"
-
-  format:
-    command: "dotnet format kebab.sln --verify-no-changes"
-    toolchain: "system"
-    inputs:
-      - "src/**/*"
-      - "plugins/**/*"
-      - "tests/**/*"
-      - "kebab.sln"
-      - ".editorconfig"
-
-  analyze:
-    description: "Run .NET Roslyn analyzers and code-style analysis"
-    toolchain: "system"
-    inputs:
-      - "src/**/*"
-      - "plugins/**/*"
-      - "tests/**/*"
-      - "kebab.sln"
-      - ".editorconfig"
-      - "Directory.Build.props"
-    script: |
-      set -euo pipefail
-      dotnet format kebab.sln analyzers --verify-no-changes --severity warn
-      dotnet format kebab.sln style --verify-no-changes --severity warn
-
-  lint:
-    command: "npm --prefix web run lint"
-    toolchain: "system"
-    inputs:
-      - "web/src/**/*"
-      - "web/eslint.config.mjs"
-      - "web/package.json"
-
-  web-test:
-    command: "npm --prefix web test"
-    toolchain: "system"
-    inputs:
-      - "web/src/app/markdown/**/*"
-      - "web/src/app/review/review-comparison.ts"
-      - "web/src/app/review/review-comparison.test.ts"
-      - "web/src/app/shared/download.ts"
-      - "web/src/app/shared/download.test.ts"
-      - "web/src/app/auth/return-path.ts"
-      - "web/src/app/auth/return-path.test.ts"
-      - "web/package.json"
-
-  web-format:
-    command: "npm --prefix web run format"
-    toolchain: "system"
-    inputs:
-      - "web/src/**/*"
-      - "web/package.json"
-
-  web-build:
-    command: "npm --prefix web run build"
-    toolchain: "system"
-    env:
-      CI: "true"
-    inputs:
-      - "web/src/**/*"
-      - "web/angular.json"
-      - "web/package.json"
-    outputs:
-      - "web/dist"
-
   run:
     command: "dotnet run --project src/Kebab.Api --framework net10.0"
     toolchain: "system"
@@ -174,6 +85,17 @@ tasks:
       cache: false
       runInCI: false
 
+  plugin-test:
+    description: "Run Node sidecar unit tests"
+    command: "echo node sidecar tests"
+    toolchain: "system"
+    deps:
+      - "sidecar-mongodb:test"
+      - "sidecar-gcs:test"
+      - "sidecar-better-auth:test"
+    options:
+      cache: false
+
   build-prod-ms:
     description: "Build the Microsoft production image (systemd + NATS + SQL/Azure/Entra sidecars + API)"
     toolchain: "system"
@@ -203,11 +125,11 @@ tasks:
     script: |
       set -euo pipefail
       export PATH="/opt/homebrew/bin:/usr/local/bin:${PATH:-/usr/bin:/bin}"
-      npm --prefix web install
-      npm --prefix e2e install
-      npm --prefix e2e exec -- playwright install chromium
-      npm --prefix e2e test
-      npm --prefix e2e run test:e2e
+      npm --prefix apps/web install
+      npm --prefix apps/e2e install
+      npm --prefix apps/e2e exec -- playwright install chromium
+      npm --prefix apps/e2e test
+      npm --prefix apps/e2e run test:e2e
 
   docs-capture:
     description: "Capture how-tos from the UI, Argo-polish media, ingest zip"

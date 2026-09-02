@@ -1,9 +1,11 @@
 **/bin/
 **/obj/
 **/node_modules/
-web/node_modules/
-web/dist/
-web/.angular/
-e2e/
+apps/web/node_modules/
+apps/web/dist/
+apps/web/.angular/
+apps/e2e/
 tests/
 **/.kebab-assets/
+.moon/cache
+.proto

@@ -3,12 +3,12 @@
  * Seeds a running kebab API with helper fixtures: one sample published
  * article and one in-review article so the reader listing and Review queue
  * are not empty. Getting Started how-tos are not JSON — they are captured
- * by `moon run kebab:docs-capture`. Default storage is in-memory, so re-run
- * this after restarting the API. Requires moon run kebab:dev-api (or
- * kebab:dev) first.
+ * by `moon run docs-capture`. Default storage is in-memory, so re-run
+ * this after restarting the API. Requires moon run dev-api (or
+ * dev) first.
  *
  * Tokens follow the API: a non-empty process environment variable wins,
- * then apps/kebab/.env, then .env.example, then the built-in defaults.
+ * then .env, then .env.example, then the built-in defaults.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -55,7 +55,7 @@ async function main() {
   console.log("Seeded. Sign in at http://localhost:4200/login");
   console.log("  published sample →  Knowledge Base / Credentialing");
   console.log("  in review        →  rae@kebab.local / reviewer → Review");
-  console.log("  Getting Started  →  moon run kebab:docs-capture");
+  console.log("  Getting Started  →  moon run docs-capture");
 }
 
 async function requireApi() {
@@ -64,7 +64,7 @@ async function requireApi() {
     response = await fetch(`${API}/api/health`);
   } catch (error) {
     fail(
-      `Cannot reach ${API} (${error.cause?.message ?? error.message}). Start the API first:\n  moon run kebab:dev-api`,
+      `Cannot reach ${API} (${error.cause?.message ?? error.message}). Start the API first:\n  moon run dev-api`,
     );
   }
   if (!response.ok) {
@@ -165,11 +165,11 @@ function tokenMismatchHint(path, status, tokenSource) {
   ];
   if (status === 503) {
     lines.push(
-      "503 means that machine token is unset on the API. Copy .env.example to .env and restart kebab:dev-api.",
+      "503 means that machine token is unset on the API. Copy .env.example to .env and restart moon run dev-api.",
     );
   } else {
     lines.push(
-      "401 means the presented token does not match the running API. Restart kebab:dev-api after editing .env so it reloads the file.",
+      "401 means the presented token does not match the running API. Restart moon run dev-api after editing .env so it reloads the file.",
       "A non-empty exported KEBAB_INGEST_TOKEN in the shell wins over .env; unset a stale one.",
     );
   }

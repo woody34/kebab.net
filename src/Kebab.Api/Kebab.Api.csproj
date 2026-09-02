@@ -22,7 +22,7 @@
 
   <Target Name="CopyAngularSpa" AfterTargets="Build">
     <PropertyGroup>
-      <AngularBrowser>$(MSBuildProjectDirectory)\..\..\web\dist\kebab-web\browser</AngularBrowser>
+      <AngularBrowser>$(MSBuildProjectDirectory)\..\..\apps\web\dist\kebab-web\browser</AngularBrowser>
     </PropertyGroup>
     <ItemGroup>
       <AngularFiles Include="$(AngularBrowser)\**\*" Condition="Exists('$(AngularBrowser)\index.html')" />

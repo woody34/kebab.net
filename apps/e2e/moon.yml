@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+language: "typescript"
+layer: "tool"
+stack: "frontend"
+tags: ["node", "e2e"]
+
+project:
+  name: "e2e"
+  description: "Playwright living-docs captures and capture-toolchain unit tests"
+  owner: "infra.platform"
+  maintainers: ["woody34"]
+
+tasks:
+  e2e:
+    description: "Run Playwright living-docs specs (starts API + UI)"
+    command: "npm run test:e2e"
+    toolchain: "node"
+    inputs:
+      - "specs/**/*"
+      - "support/**/*"
+      - "playwright.config.ts"
+      - "package.json"
+    options:
+      cache: false
+      runInCI: false

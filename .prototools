@@ -1,0 +1,15 @@
+# Tool versions for every developer and CI runner.
+# Install with: proto install
+# https://moonrepo.dev/docs/proto/config
+#
+# The .NET SDK is pinned in global.json (Visual Studio, `dotnet` on PATH,
+# and actions/setup-dotnet). Proto does not ship a first-party dotnet plugin.
+
+node = "22"
+npm = "11"
+moon = "2"
+
+[settings]
+auto-install = true
+pin-latest = "local"
+telemetry = false

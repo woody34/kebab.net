@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const kebabRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const kebabRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const exampleEnv = loadDotEnvFile(join(kebabRoot, ".env.example"));
 const localEnv = loadDotEnvFile(join(kebabRoot, ".env"));
 hydrateProcessEnv({ ...exampleEnv, ...localEnv });
@@ -149,7 +149,7 @@ export function polishChildCrashHint(
   const lines = [
     `Kokoro TTS crashed (${signal}) under Node ${process.version}.`,
     "Native onnxruntime-node SIGSEGVs on Node 25 and when npm skipped that package's install scripts.",
-    "Prefer Node 22 LTS. Re-run npm --prefix e2e install with scripts enabled so the ONNX binding is built.",
+    "Prefer Node 22 LTS. Re-run npm --prefix apps/e2e install with scripts enabled so the ONNX binding is built.",
   ];
   const major = Number.parseInt(process.versions.node, 10);
   if (Number.isFinite(major) && major >= 25) {

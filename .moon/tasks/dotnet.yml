@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/tasks.json
+# Inherited by every project tagged `dotnet` (API + C# sidecars).
+
+inheritedBy:
+  tags: ["dotnet"]
+
+fileGroups:
+  csharp:
+    - "**/*.cs"
+    - "**/*.csproj"
+
+implicitInputs:
+  - "/Directory.Build.props"
+  - "/.editorconfig"
+  - "/global.json"
+  - "/src/**/*"
+
+tasks:
+  build:
+    command: "dotnet build --nologo"
+    toolchain: "system"
+    inputs:
+      - "@group(csharp)"

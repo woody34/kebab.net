@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Windows-safe kebab:docs-capture. Loads .env (then .env.example) into
+ * Windows-safe docs-capture. Loads .env (then .env.example) into
  * process.env, keeps a running API alive through Argo polish, captures
  * Playwright how-tos, and ingests the polished zips.
  */
@@ -28,16 +28,16 @@ let startedApi = false;
 async function main() {
   startedApi = await ensureApi();
   try {
-    run(npmBin(), ["--prefix", "web", "install"]);
-    run(npmBin(), ["--prefix", "e2e", "install"]);
-    run(npmBin(), ["--prefix", "e2e", "exec", "--", "playwright", "install", "chromium"]);
-    run(npmBin(), ["--prefix", "e2e", "test"]);
-    // `npm run capture` sets cwd to e2e (loads playwright.config.ts). `npm exec
-    // playwright test` keeps cwd at apps/kebab and discovers plugin tests.
-    run(npmBin(), ["--prefix", "e2e", "run", "capture"], {
+    run(npmBin(), ["--prefix", "apps/web", "install"]);
+    run(npmBin(), ["--prefix", "apps/e2e", "install"]);
+    run(npmBin(), ["--prefix", "apps/e2e", "exec", "--", "playwright", "install", "chromium"]);
+    run(npmBin(), ["--prefix", "apps/e2e", "test"]);
+    // `npm run capture` sets cwd to apps/e2e (loads playwright.config.ts). `npm exec
+    // playwright test` from the repo root would also discover plugin tests.
+    run(npmBin(), ["--prefix", "apps/e2e", "run", "capture"], {
       CAPTURE_DOCS: "1",
     });
-    run(npmBin(), ["--prefix", "e2e", "run", "polish"]);
+    run(npmBin(), ["--prefix", "apps/e2e", "run", "polish"]);
   } finally {
     stopApi();
   }

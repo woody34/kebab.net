@@ -40,7 +40,7 @@ export function apiUnreachableMessage(url: string, last: string): string {
   return (
     `kebab API not reachable at ${url} (${last}). ` +
     `Playwright stops the API it started when capture ends. ` +
-    `Leave \`moon run kebab:dev\` running, or use \`moon run kebab:docs-capture\`, which holds the API through polish.`
+    `Leave \`moon run dev\` running, or use \`moon run docs-capture\`, which holds the API through polish.`
   );
 }
 

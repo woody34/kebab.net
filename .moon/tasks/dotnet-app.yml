@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/tasks.json
+# Solution-wide checks. Only the API project is tagged `dotnet-app`.
+
+inheritedBy:
+  tags: ["dotnet-app"]
+
+tasks:
+  test:
+    command: "dotnet test kebab.sln --nologo --no-restore"
+    toolchain: "system"
+    deps:
+      - "~:build"
+    inputs:
+      - "src/**/*"
+      - "plugins/**/*"
+      - "tests/**/*"
+      - "kebab.sln"
+      - "Directory.Build.props"
+
+  format:
+    command: "dotnet format kebab.sln --verify-no-changes"
+    toolchain: "system"
+    inputs:
+      - "src/**/*"
+      - "plugins/**/*"
+      - "tests/**/*"
+      - "kebab.sln"
+      - ".editorconfig"
+
+  analyze:
+    description: "Run .NET Roslyn analyzers and code-style analysis"
+    toolchain: "system"
+    inputs:
+      - "src/**/*"
+      - "plugins/**/*"
+      - "tests/**/*"
+      - "kebab.sln"
+      - ".editorconfig"
+      - "Directory.Build.props"
+    script: |
+      set -euo pipefail
+      dotnet format kebab.sln analyzers --verify-no-changes --severity warn
+      dotnet format kebab.sln style --verify-no-changes --severity warn

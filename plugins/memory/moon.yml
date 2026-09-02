@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+language: "csharp"
+layer: "application"
+stack: "backend"
+tags: ["dotnet", "sidecar"]
+
+project:
+  description: "In-memory NATS sidecar (data, objects, auth)"
+  owner: "infra.platform"

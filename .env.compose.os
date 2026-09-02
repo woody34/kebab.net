@@ -1,10 +1,10 @@
 # Docker env for docker-compose.os.yml (MongoDB, GCS, Better Auth sidecars).
-# moon run kebab:deps-start-os copies this to .env.
+# moon run deps-start-os copies this to .env.
 # Alternate stacks: .env.compose, .env.compose.ms
 # The API only produces on NATS. Sidecars consume kebab.data.*, kebab.objects.*,
 # kebab.auth.*. Do not set KEBAB_*_PLUGIN, KEBAB_REPOSITORY, or KEBAB_AUTH.
 # KEBAB_INGEST_TOKEN / KEBAB_PUBLISH_TOKEN / KEBAB_REVIEWER_TOKEN are required
-# for kebab:seed and kebab:docs-capture (ingest, approve, publish).
+# for seed and docs-capture (ingest, approve, publish).
 # Watch events: docker compose -f docker-compose.os.yml logs -f nats-log
 # Watch request-reply: docker compose -f docker-compose.os.yml logs -f data-sidecar auth-sidecar
 

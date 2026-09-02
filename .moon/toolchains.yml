@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/toolchains.json
+# Versions come from the root .prototools (versionFromPrototools defaults to true).
+# https://moonrepo.dev/docs/config/toolchain
+
+javascript:
+  packageManager: "npm"
+
+node: {}
+
+npm: {}
+
+typescript: {}

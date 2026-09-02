@@ -1,0 +1,15 @@
+{
+  "name": "kebab.net",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Kebab living knowledge base — .NET API, Angular SPA, and NATS sidecars",
+  "scripts": {
+    "setup": "proto install && moon setup",
+    "check": "moon check --all",
+    "ci": "moon ci",
+    "dev": "moon run dev"
+  },
+  "engines": {
+    "node": ">=22 <25"
+  }
+}

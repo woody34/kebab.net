@@ -290,7 +290,7 @@ public sealed class BusHostTests
         Assert.DoesNotContain("/tmp/", script, StringComparison.Ordinal);
         Assert.DoesNotContain("set -euo pipefail", script, StringComparison.Ordinal);
 
-        var capture = File.ReadAllText(Path.Combine(KebabRoot(), "e2e", "package.json"));
+        var capture = File.ReadAllText(Path.Combine(KebabRoot(), "apps", "e2e", "package.json"));
         Assert.DoesNotContain("CAPTURE_DOCS=1", capture, StringComparison.Ordinal);
     }
 
@@ -397,6 +397,6 @@ public sealed class BusHostTests
             }
         }
 
-        throw new DirectoryNotFoundException("Could not locate apps/kebab from the test output directory.");
+        throw new DirectoryNotFoundException("Could not locate the kebab.net repository root from the test output directory.");
     }
 }

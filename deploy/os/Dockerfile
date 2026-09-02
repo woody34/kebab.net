@@ -3,9 +3,9 @@
 
 FROM node:22-bookworm-slim AS web
 WORKDIR /web
-COPY web/package.json web/package-lock.json ./
+COPY apps/web/package.json apps/web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
-COPY web/ ./
+COPY apps/web/ ./
 RUN mkdir -p public
 ENV CI=true
 RUN npm run build

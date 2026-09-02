@@ -1,14 +1,49 @@
+# moon
+.moon/cache
+.moon/docker
+
+# proto
+.proto
+
+# node
+node_modules
+dist
+*.log
+
+# Test artifacts. `coverage` matches any path of that name, so un-ignore
+# source modules that happen to be called coverage.
+coverage
+!**/src/**/coverage/
+!**/src/**/coverage/**
+test-results
+
+# .NET
 bin/
 obj/
-.kebab-assets/
-web/node_modules/
-e2e/node_modules/
-e2e/output/
-e2e/.argo-work/
-e2e/test-results/
-e2e/playwright-report/
+.vs/
+*.user
+*.suo
+
+# Angular / Playwright
+apps/web/dist/
+apps/web/.angular/
+apps/e2e/output/
+apps/e2e/.argo-work/
+apps/e2e/test-results/
+apps/e2e/playwright-report/
 plugins/**/node_modules/
-web/dist/
-web/.angular/
+.kebab-assets/
 src/Kebab.Api/wwwroot/*
 !src/Kebab.Api/wwwroot/.gitkeep
+
+# Editor scratch
+.zed/
+.idea/
+
+# Secrets — never commit. `.env` carries per-developer creds.
+.env
+.env.*
+!.env.example
+!.env.compose
+!.env.compose.ms
+!.env.compose.os

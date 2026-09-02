@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/workspace.json
+# https://moonrepo.dev/docs/config/workspace
+
+projects:
+  api: "."
+  web: "apps/web"
+  e2e: "apps/e2e"
+  sidecar-memory: "plugins/memory"
+  sidecar-sqlserver: "plugins/sqlserver"
+  sidecar-azure: "plugins/azure"
+  sidecar-filesystem: "plugins/filesystem"
+  sidecar-jwt-auth: "plugins/jwt-auth"
+  sidecar-entra-auth: "plugins/entra-auth"
+  sidecar-mongodb: "plugins/mongodb-ts"
+  sidecar-gcs: "plugins/gcs-ts"
+  sidecar-better-auth: "plugins/better-auth/server"
+
+# `moon run dev` / `moon run test` target the API without a project prefix.
+defaultProject: "api"
+
+vcs:
+  provider: "github"
+  defaultBranch: "main"

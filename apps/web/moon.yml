@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+language: "typescript"
+layer: "application"
+stack: "frontend"
+tags: ["node", "angular"]
+
+project:
+  name: "web"
+  description: "Angular reader, review, and account surfaces"
+  owner: "infra.platform"
+  maintainers: ["woody34"]
+
+fileGroups:
+  app:
+    - "src/**/*"
+    - "angular.json"
+    - "tsconfig*.json"
+    - "proxy.conf.json"
+
+tasks:
+  dev:
+    command: "npm start"
+    toolchain: "node"
+    preset: "server"
+    options:
+      cache: false
+      runInCI: false
+
+  lint:
+    command: "npm run lint"
+    toolchain: "node"
+    inputs:
+      - "@group(app)"
+      - "eslint.config.mjs"
+      - "package.json"
+
+  format:
+    command: "npm run format"
+    toolchain: "node"
+    inputs:
+      - "src/**/*"
+      - "package.json"
+
+  build:
+    command: "npm run build"
+    toolchain: "node"
+    env:
+      CI: "true"
+    inputs:
+      - "@group(app)"
+      - "package.json"
+    outputs:
+      - "dist"
