@@ -2719,6 +2719,21 @@ article.is-loading > :not(kb-status) {
   transition: opacity 220ms ease;
 }
 
+/*
+ * No intrinsic size known — an article ingested before sizes were measured, or
+ * served by an API that does not send them yet. Hold open a screenshot-shaped
+ * box anyway.
+ *
+ * This is not cosmetic. A lazily loaded image inside a zero-height container
+ * has no geometry to intersect the viewport with, so the load may never be
+ * triggered and the picture never appears at all. Reserving a box is what makes
+ * `loading="lazy"` safe here.
+ */
+.markdown .img-zoom img:not([width]):not(.is-loaded) {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+}
+
 .markdown .img-zoom img.is-loaded {
   opacity: 1;
 }
@@ -2734,17 +2749,29 @@ article.is-loading > :not(kb-status) {
 
 /* ---------- Full-size image preview ---------- */
 
-.preview-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
+/*
+ * A top-layer dialog, so no ancestor's stacking context can bury it. The UA
+ * stylesheet centres and boxes dialogs for its own purposes; all of that is
+ * cleared here.
+ */
+.preview-dialog {
+  max-width: 100vw;
+  max-height: 100vh;
+  width: 100vw;
+  height: 100vh;
+  padding: 32px;
+  border: 0;
+  background: none;
+  overflow: hidden;
   display: grid;
   place-items: center;
-  padding: 32px;
+  animation: kb-fade 160ms ease;
+}
+
+.preview-dialog::backdrop {
   background: var(--over);
   backdrop-filter: blur(var(--popblur));
   -webkit-backdrop-filter: blur(var(--popblur));
-  animation: kb-fade 160ms ease;
 }
 
 .preview-frame {
@@ -2770,7 +2797,8 @@ article.is-loading > :not(kb-status) {
 .preview-stage img {
   display: block;
   max-width: 100%;
-  max-height: calc(100vh - 190px);
+  /* Leaves room for the dialog's padding, the caption and the frame's own. */
+  max-height: calc(100vh - 200px);
   height: auto;
   border-radius: 12px;
 }
@@ -2820,8 +2848,14 @@ article.is-loading > :not(kb-status) {
   font-size: 14px;
 }
 
+/*
+ * Pinned to the frame rather than stacked after the caption: at the end of a
+ * scrolling column it ended up below the fold, next to the assistant dock.
+ */
 .preview-close {
-  align-self: flex-end;
+  position: absolute;
+  top: 24px;
+  right: 24px;
   padding: 8px 18px;
   border: 1px solid var(--stroke);
   border-radius: 999px;
@@ -4411,11 +4445,11 @@ kb-side-nav {
 }
 
 :root[data-vt^="swap-"]::view-transition-old(article-crumb) {
-  animation: 0.18s ease-out both vt-fade-out;
+  animation: 0.12s ease-in both vt-fade-out;
 }
 
 :root[data-vt^="swap-"]::view-transition-new(article-crumb) {
-  animation: 0.18s ease-out both vt-fade-in;
+  animation: 0.2s ease-out 0.12s both vt-fade-in;
 }
 
 :root[data-vt^="swap-"]::view-transition-old(article-actions) {

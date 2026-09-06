@@ -1,8 +1,9 @@
 import {
   Component,
+  DestroyRef,
   ElementRef,
-  HostListener,
   afterNextRender,
+  inject,
   input,
   output,
   signal,
@@ -11,21 +12,25 @@ import {
 
 /**
  * Full-size view of an article screenshot. The page itself only ever loads a
- * derivative sized for the column; the original — often several megabytes —
- * is fetched here, and only because a reader asked to see it.
+ * derivative sized for the column; the original — often several megabytes — is
+ * fetched here, and only because a reader asked to see it.
  *
- * The small copy stays underneath, scaled up and blurred, so the frame is
- * filled from the first paint rather than flashing empty.
+ * A native <dialog> opened with showModal(), not a fixed-position scrim. The
+ * component renders deep inside the article body, and a positioned ancestor
+ * anywhere above it forms a stacking context that a z-index cannot escape —
+ * which is how this ended up painting underneath the toolbar. The top layer is
+ * outside that hierarchy entirely, and brings Escape, the inert background and
+ * focus containment with it.
  */
 @Component({
   selector: "kb-image-preview",
   template: `
-    <div
-      class="preview-scrim"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      #dialog
+      class="preview-dialog"
       [attr.aria-label]="alt() || 'Full size image'"
-      (click)="onScrim($event)"
+      (click)="onBackdrop($event)"
+      (close)="closed.emit()"
     >
       <figure class="preview-frame glass">
         <div class="preview-stage" [class.ready]="loaded()">
@@ -59,12 +64,12 @@ import {
           #close
           type="button"
           class="preview-close glass2"
-          (click)="closed.emit()"
+          (click)="dismiss()"
         >
           Close
         </button>
       </figure>
-    </div>
+    </dialog>
   `,
 })
 export class ImagePreviewComponent {
@@ -78,32 +83,34 @@ export class ImagePreviewComponent {
   readonly loaded = signal(false);
   readonly failed = signal(false);
 
+  private readonly dialog =
+    viewChild.required<ElementRef<HTMLDialogElement>>("dialog");
   private readonly close = viewChild<ElementRef<HTMLButtonElement>>("close");
 
   constructor() {
-    // The dialog opens with nothing focusable under the pointer, so focus has
-    // to move here or a keyboard user is left behind on the article.
-    afterNextRender(() => this.close()?.nativeElement.focus());
-  }
-
-  onScrim(event: MouseEvent): void {
-    if (event.target === event.currentTarget) {
-      this.closed.emit();
-    }
-  }
-
-  @HostListener("document:keydown", ["$event"])
-  onKeydown(event: KeyboardEvent): void {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      this.closed.emit();
-      return;
-    }
-
-    // Close is the only control in here, so the trap is simply "stay on it".
-    if (event.key === "Tab") {
-      event.preventDefault();
+    afterNextRender(() => {
+      this.dialog().nativeElement.showModal();
+      // Nothing under the pointer is focusable, so focus has to be placed or a
+      // keyboard user is left behind on the article.
       this.close()?.nativeElement.focus();
+    });
+
+    // Navigating away while the dialog is open would otherwise leave the top
+    // layer occupied by a detached element.
+    inject(DestroyRef).onDestroy(() => this.dialog().nativeElement.close());
+  }
+
+  dismiss(): void {
+    this.dialog().nativeElement.close();
+  }
+
+  /**
+   * With showModal(), a click on the backdrop lands on the dialog itself —
+   * the frame inside it is what catches clicks on the content.
+   */
+  onBackdrop(event: MouseEvent): void {
+    if (event.target === this.dialog().nativeElement) {
+      this.dismiss();
     }
   }
 }
