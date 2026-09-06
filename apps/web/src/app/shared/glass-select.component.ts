@@ -77,21 +77,23 @@ let nextId = 0;
             (click)="choose(option.value)"
           >
             <span class="grow">{{ option.label }}</span>
-            @if (option.value === value()) {
-              <svg
-                aria-hidden="true"
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M5 12l4.5 4.5L19 7" />
-              </svg>
-            }
+            <span class="select-check" aria-hidden="true">
+              @if (option.value === value()) {
+                <svg
+                  aria-hidden="true"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M5 12l4.5 4.5L19 7" />
+                </svg>
+              }
+            </span>
           </button>
         }
       </div>

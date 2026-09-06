@@ -59,6 +59,16 @@ public sealed record BrandingConfig(
 
 public static class Branding
 {
+    // Copy that shipped as the default before the redesign. Tenants that
+    // saved the appearance form back then have these persisted verbatim;
+    // they meant "the default", so the current default replaces them.
+    private const string LegacyKnowledgeBaseTitle = "Knowledge Base";
+    private const string LegacyKnowledgeBaseLede = "How-to guides generated from verified product walks.";
+
+    /// <summary>An overlay value, unless it is unset or a retired default.</summary>
+    private static string Current(string? overlay, string legacy, string fallback) =>
+        overlay is null || string.Equals(overlay.Trim(), legacy, StringComparison.Ordinal) ? fallback : overlay;
+
     public static BrandingConfig Resolve(TenantConfig tenant, SiteAppearance overlay, IAssetStore assets)
     {
         overlay ??= SiteAppearance.Empty;
@@ -82,8 +92,8 @@ public static class Branding
             overlay.NotificationsEmpty ?? BrandingDefaults.NotificationsEmpty,
             overlay.NotificationsMarkAll ?? BrandingDefaults.NotificationsMarkAll,
             overlay.NotificationsViewAll ?? BrandingDefaults.NotificationsViewAll,
-            overlay.KnowledgeBaseTitle ?? BrandingDefaults.KnowledgeBaseTitle,
-            overlay.KnowledgeBaseLede ?? BrandingDefaults.KnowledgeBaseLede,
+            Current(overlay.KnowledgeBaseTitle, LegacyKnowledgeBaseTitle, BrandingDefaults.KnowledgeBaseTitle),
+            Current(overlay.KnowledgeBaseLede, LegacyKnowledgeBaseLede, BrandingDefaults.KnowledgeBaseLede),
             overlay.ReviewTitle ?? BrandingDefaults.ReviewTitle,
             overlay.ReviewLede ?? BrandingDefaults.ReviewLede,
             overlay.FeedbackTitle ?? BrandingDefaults.FeedbackTitle,

@@ -123,7 +123,7 @@ interface ArticleRequest {
             <article class="list-row triage-row">
               <div>
                 <p class="quote">{{ item.title }}</p>
-                <p class="page-lede">“{{ item.reason }}” — {{ item.status }}</p>
+                <p class="page-lede">“{{ item.reason }}” · {{ item.status }}</p>
               </div>
               @if (!item.redactedAt) {
                 <div class="feedback-actions">

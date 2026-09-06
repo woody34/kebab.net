@@ -6,11 +6,19 @@ import {
   inject,
   output,
 } from "@angular/core";
+import { PREVIEW_WIDTH, derivativeUrl } from "./safe-markdown";
 
 /** What the reader asked to see full size. */
 export interface ImagePreviewRequest {
+  /** The wide derivative to fetch. */
   src: string;
   alt: string;
+  /**
+   * The candidate the column is already showing. It is in cache by definition —
+   * the reader just clicked it — so the preview frame is never empty while the
+   * wide one arrives.
+   */
+  placeholder: string;
 }
 
 /**
@@ -115,7 +123,13 @@ export class MarkdownMediaDirective {
       return;
     }
 
-    const full = source.split("?")[0] ?? source;
+    // The preview wants more pixels than the column shows, not the untouched
+    // upload: a 2880px screenshot is a 185 KB PNG at source and a 35 KB WebP at
+    // the widest derivative, and no dialog on any display shows the difference.
+    // Anything already narrower than that comes back as the original bytes,
+    // because the endpoint refuses to upscale.
+    const original = source.split("?")[0] ?? source;
+    const full = derivativeUrl(original, PREVIEW_WIDTH);
     const alt = image.getAttribute("alt") ?? "";
     const button = document.createElement("button");
     button.type = "button";
@@ -143,9 +157,18 @@ export class MarkdownMediaDirective {
       return;
     }
 
+    // Read the placeholder now rather than at wrap time: srcset means the
+    // browser, not this code, chose which candidate it actually downloaded.
+    const image = button.querySelector("img");
+    const placeholder = image?.currentSrc || image?.src || "";
+
     event.preventDefault();
     this.zone.run(() =>
-      this.preview.emit({ src, alt: button.dataset["alt"] ?? "" }),
+      this.preview.emit({
+        src,
+        alt: button.dataset["alt"] ?? "",
+        placeholder,
+      }),
     );
   };
 }

@@ -2,11 +2,13 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
   input,
   signal,
   untracked,
 } from "@angular/core";
+import { Router } from "@angular/router";
 import { parseMarkdown } from "./safe-markdown";
 import type { ImageSize } from "./safe-markdown";
 import { ArticleImageSize } from "../models";
@@ -138,7 +140,7 @@ import { ImagePreviewComponent } from "./image-preview.component";
               <p>{{ block.scope }} citations</p>
               <ul>
                 @for (citation of block.citations; track citation.ref) {
-                  <li>{{ citation.ref }} — {{ citation.claim }}</li>
+                  <li>{{ citation.ref }}: {{ citation.claim }}</li>
                 }
               </ul>
             </aside>
@@ -158,7 +160,17 @@ import { ImagePreviewComponent } from "./image-preview.component";
 })
 export class ArticleBodyComponent {
   readonly tenant = inject(TenantStore);
+  private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly markdown = input<string | null | undefined>("");
+  /**
+   * The screenshot open at full size, as the `?view=` query param carries
+   * it. Living in the URL makes the open state shareable and lets the back
+   * button close it, and each change is a router navigation, so the small
+   * image and the full-size one morph into each other as a view transition.
+   */
+  readonly view = input<string | null | undefined>(null);
+  private lastView: string | null = null;
 
   /**
    * Intrinsic image sizes that came down with the record. Without them the
@@ -181,9 +193,7 @@ export class ArticleBodyComponent {
   );
   readonly mediaFailed = signal(false);
   /** The screenshot a reader asked to see at full resolution, if any. */
-  readonly preview = signal<
-    (ImagePreviewRequest & { placeholder: string }) | null
-  >(null);
+  readonly preview = signal<ImagePreviewRequest | null>(null);
   /** Block indexes whose video has been started; the glass cover is gone. */
   readonly started = signal<ReadonlySet<number>>(new Set());
 
@@ -193,8 +203,81 @@ export class ArticleBodyComponent {
       untracked(() => {
         this.mediaFailed.set(false);
         this.started.set(new Set());
-        this.preview.set(null);
       });
+    });
+    effect(() => {
+      const src = this.view() || null;
+      untracked(() => this.syncPreview(src));
+    });
+  }
+
+  /**
+   * Mirror the URL into the dialog. The transition name may sit on exactly
+   * one element per state: the thumbnail while the dialog is closed, the
+   * dialog's stage while it is open. So the thumbnail is unnamed as the
+   * dialog mounts, and named again as it leaves so the picture flies back.
+   */
+  private syncPreview(src: string | null): void {
+    if (src) {
+      const image = this.thumbnail(src);
+      this.clearThumbnailNames();
+      this.preview.set({
+        src,
+        alt: image?.alt ?? "",
+        placeholder: image?.currentSrc || image?.src || src,
+      });
+      this.lastView = src;
+      return;
+    }
+    this.preview.set(null);
+    const image = this.lastView ? this.thumbnail(this.lastView) : null;
+    this.lastView = null;
+    if (image) {
+      image.style.viewTransitionName = "preview-image";
+      setTimeout(() => {
+        image.style.viewTransitionName = "";
+      }, 600);
+    }
+  }
+
+  private thumbnail(src: string): HTMLImageElement | null {
+    const buttons =
+      this.host.nativeElement.querySelectorAll<HTMLElement>("button.img-zoom");
+    for (const button of buttons) {
+      if (button.dataset["full"] === src) {
+        return button.querySelector("img");
+      }
+    }
+    return null;
+  }
+
+  private clearThumbnailNames(): void {
+    for (const image of this.host.nativeElement.querySelectorAll<HTMLElement>(
+      "button.img-zoom img",
+    )) {
+      image.style.viewTransitionName = "";
+    }
+  }
+
+  /**
+   * Change only `?view=` on the current URL. The router treats any
+   * navigation as a new page and scrolls to the top; the reader has not
+   * moved, so the scroll position is put back once the router is done.
+   */
+  private async navigateView(
+    view: string | null,
+    replaceUrl: boolean,
+  ): Promise<void> {
+    const tree = this.router.parseUrl(this.router.url);
+    const { view: _drop, ...rest } = tree.queryParams;
+    tree.queryParams = view ? { ...rest, view } : rest;
+    const top = window.scrollY;
+    const restore = (): void => window.scrollTo({ top, behavior: "instant" });
+    await this.router.navigateByUrl(tree, { replaceUrl });
+    restore();
+    requestAnimationFrame(() => {
+      restore();
+      requestAnimationFrame(restore);
     });
   }
 
@@ -222,19 +305,20 @@ export class ArticleBodyComponent {
     return text ? `Walkthrough: ${text}` : "Walkthrough";
   }
 
-  /**
-   * The derivative already on screen doubles as the preview's placeholder, so
-   * the frame is never empty while several megabytes of original arrive.
-   */
+  /** Name the clicked thumbnail so the old snapshot carries it, then open. */
   openPreview(request: ImagePreviewRequest): void {
-    this.preview.set({
-      ...request,
-      placeholder: `${request.src}?w=720&f=auto`,
-    });
+    this.clearThumbnailNames();
+    const image = this.thumbnail(request.src);
+    if (image) {
+      image.style.viewTransitionName = "preview-image";
+    }
+    void this.navigateView(request.src, false);
   }
 
   closePreview(): void {
-    this.preview.set(null);
+    if (this.view()) {
+      void this.navigateView(null, true);
+    }
     // Focus is returned by the browser to the button that opened the dialog,
     // because the dialog is removed rather than the button being replaced.
   }

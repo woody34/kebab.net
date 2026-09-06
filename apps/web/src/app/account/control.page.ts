@@ -6,6 +6,7 @@ import { RequestScope } from "../shared/request-scope";
 import { ToastStore } from "../shared/toast";
 import { isAllowedImage } from "../shared/image-file";
 import { DataCache } from "../data-cache";
+import { AutoGrowDirective } from "../shared/auto-grow.directive";
 
 interface AppearanceOverlay {
   companyName?: string | null;
@@ -45,7 +46,7 @@ type ControlSurface =
 
 @Component({
   selector: "kb-control",
-  imports: [StatusBlockComponent],
+  imports: [AutoGrowDirective, StatusBlockComponent],
   template: `
     <main id="kb-main" class="wide">
       <div class="page-head">
@@ -260,6 +261,7 @@ type ControlSurface =
               aria-label="Knowledge base title"
             />
             <textarea
+              kbAutoGrow
               class="ghost-lede"
               name="knowledgeBaseLede"
               rows="2"
@@ -394,6 +396,7 @@ type ControlSurface =
                   aria-label="Review title"
                 />
                 <textarea
+                  kbAutoGrow
                   class="ghost-lede"
                   name="reviewLede"
                   rows="2"
@@ -424,6 +427,7 @@ type ControlSurface =
               aria-label="Feedback title"
             />
             <textarea
+              kbAutoGrow
               class="ghost-lede"
               name="feedbackLede"
               rows="2"
@@ -448,6 +452,7 @@ type ControlSurface =
               aria-label="Settings title"
             />
             <textarea
+              kbAutoGrow
               class="ghost-lede"
               name="settingsLede"
               rows="2"
@@ -545,6 +550,13 @@ export class ControlPage {
     this.busy.set("save");
     this.saved.set(false);
     try {
+      // Text left at the shown default is stored as unset, so a tenant that
+      // never customised it keeps following the product copy when it changes.
+      const text = (form: FormData, name: string): string | null => {
+        const value = fieldText(form, name);
+        const copy = this.tenant.copy() as Record<string, unknown>;
+        return value !== null && copy[name] === value ? null : value;
+      };
       const editor = await this.api.put<AppearanceEditor>(
         "/api/control/appearance",
         {
@@ -653,7 +665,7 @@ export class ControlPage {
   }
 }
 
-function text(form: FormData, name: string): string | null {
+function fieldText(form: FormData, name: string): string | null {
   const value = String(form.get(name) ?? "").trim();
   return value.length ? value : null;
 }

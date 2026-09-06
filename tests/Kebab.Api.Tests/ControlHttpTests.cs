@@ -15,7 +15,7 @@ public sealed class ControlHttpTests : IClassFixture<KebabWebFactory>
     {
         var anonymous = _factory.CreateClient();
         var before = await anonymous.GetFromJsonAsync<JsonElement>("/config.json");
-        Assert.Equal("Knowledge Base", before.GetProperty("knowledgeBaseTitle").GetString());
+        Assert.Equal(BrandingDefaults.KnowledgeBaseTitle, before.GetProperty("knowledgeBaseTitle").GetString());
         Assert.True(before.GetProperty("showSaved").GetBoolean());
 
         var reader = _factory.CreateClient("dev-reader");
@@ -55,7 +55,7 @@ public sealed class ControlHttpTests : IClassFixture<KebabWebFactory>
         });
         Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
         var config = await root.GetFromJsonAsync<JsonElement>("/config.json");
-        Assert.Equal("Knowledge Base", config.GetProperty("knowledgeBaseTitle").GetString());
+        Assert.Equal(BrandingDefaults.KnowledgeBaseTitle, config.GetProperty("knowledgeBaseTitle").GetString());
     }
 
     [Fact]

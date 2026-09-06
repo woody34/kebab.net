@@ -1,12 +1,14 @@
 import { Component, HostListener, effect, inject, signal } from "@angular/core";
 import {
+  NavigationCancel,
   NavigationEnd,
+  NavigationError,
   Router,
   RouterLink,
   RouterLinkActive,
   RouterOutlet,
 } from "@angular/router";
-import { toSignal } from "@angular/core/rxjs-interop";
+import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop";
 import { filter, map, startWith } from "rxjs";
 import { AssistantWidgetComponent } from "./assistant/assistant-widget.component";
 import { SearchModalComponent } from "./search/search-modal.component";
@@ -21,6 +23,7 @@ import { AvatarComponent } from "./shared/avatar.component";
 import { SlideIndicatorDirective } from "./shared/slide-indicator.directive";
 import { StatusBlockComponent } from "./shared/status-block.component";
 import { ToastsComponent } from "./shared/toasts.component";
+import { KeyHintDirective } from "./shared/key-hint.directive";
 
 /**
  * App shell: the orb field, one floating glass toolbar (brand, role-aware
@@ -30,6 +33,7 @@ import { ToastsComponent } from "./shared/toasts.component";
 @Component({
   selector: "kb-root",
   imports: [
+    KeyHintDirective,
     RouterOutlet,
     RouterLink,
     RouterLinkActive,
@@ -59,6 +63,16 @@ import { ToastsComponent } from "./shared/toasts.component";
         </div>
       </div>
     } @else {
+      @if (session.signingIn()) {
+        <div class="login-wait glass2" role="status" aria-live="polite">
+          <span class="login-wait-mark" aria-hidden="true">
+            <kb-avatar [name]="session.signInName()" />
+          </span>
+          <p class="login-wait-title">Signing you in</p>
+          <p class="login-wait-step">{{ session.signInStage() }}</p>
+          <span class="login-wait-bar" aria-hidden="true"><i></i></span>
+        </div>
+      }
       @if (session.identity(); as identity) {
         <div class="toolbar-wrap">
           <header class="toolbar glass2">
@@ -129,7 +143,7 @@ import { ToastsComponent } from "./shared/toasts.component";
                   <path d="M20 20l-3.5-3.5" />
                 </svg>
                 <span>Search</span>
-                <kbd>⌘K</kbd>
+                <kbd kbKey="k">⌘K</kbd>
               </button>
             }
             <button
@@ -262,6 +276,7 @@ import { ToastsComponent } from "./shared/toasts.component";
                   <button
                     type="button"
                     class="linkish"
+                    [disabled]="inbox.unread() === 0 || inbox.loading()"
                     (click)="inbox.markAllRead()"
                   >
                     {{ copy().notificationsMarkAll }}
@@ -446,6 +461,34 @@ export class AppComponent {
 
   /** Set on the first toggle so the icon morph does not play on page load. */
   readonly themeToggled = signal(false);
+
+  /**
+   * The sign-in overlay comes down once the router has landed somewhere
+   * other than the login page, after that page has had a frame to paint;
+   * or when sign-in failed and the router is idle back on login.
+   */
+  private readonly signInRelease = this.router.events
+    .pipe(
+      filter(
+        (event) =>
+          event instanceof NavigationEnd ||
+          event instanceof NavigationCancel ||
+          event instanceof NavigationError,
+      ),
+      takeUntilDestroyed(),
+    )
+    .subscribe(() => {
+      if (!this.session.signingIn()) {
+        return;
+      }
+      setTimeout(() => {
+        const onLogin = this.router.url.startsWith("/login");
+        const idle = !this.router.getCurrentNavigation();
+        if (!onLogin || (idle && !this.session.identity())) {
+          this.session.signingIn.set(false);
+        }
+      }, 150);
+    });
 
   toggleTheme(): void {
     this.themeToggled.set(true);

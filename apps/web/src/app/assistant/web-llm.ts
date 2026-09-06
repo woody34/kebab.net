@@ -6,14 +6,16 @@ import type {
 
 /**
  * The fallback model, for every browser that has no model of its own. WebLLM
- * downloads Qwen 2.5 0.5B once (~400MB, cached by the browser) and runs it on
+ * downloads Llama 3.2 1B once (~800MB, cached by the browser) and runs it on
  * WebGPU, so the assistant is not Chrome-only and needs no browser flags.
+ * Twice the weights of a 0.5B model buys answers that follow the grounding
+ * instructions instead of drifting off the articles.
  *
  * The library is a megabyte of JavaScript and most visits never load a model,
  * so every entry point here imports it dynamically. Nothing from this module
  * reaches the initial bundle.
  */
-export const WEB_LLM_MODEL = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+export const WEB_LLM_MODEL = "Llama-3.2-1B-Instruct-q4f16_1-MLC";
 
 /** Where WebLLM keeps downloaded weights. */
 const WEIGHT_CACHE = "webllm/model";
@@ -23,6 +25,12 @@ const CACHED_KEY = "kb.assistant.webllm";
 /** Answers are short and grounded; a low temperature keeps them close. */
 const TEMPERATURE = 0.3;
 const MAX_TOKENS = 220;
+/**
+ * A 1B model asked for steps will happily invent a fifth one that repeats
+ * the fourth. Penalising repeated tokens is what stops the list looping.
+ */
+const FREQUENCY_PENALTY = 0.4;
+const PRESENCE_PENALTY = 0.1;
 /** Room for the article passages inside a 4k context window. */
 const HISTORY_TURNS = 1;
 
@@ -62,13 +70,22 @@ export async function webLlmAvailability(
  */
 async function isCached(): Promise<boolean> {
   try {
-    if (localStorage.getItem(CACHED_KEY) !== WEB_LLM_MODEL) {
+    if (loadedModel() !== WEB_LLM_MODEL) {
       return false;
     }
     return (await caches.keys()).includes(WEIGHT_CACHE);
   } catch {
     // No storage, or an insecure context: treat it as a fresh download.
     return false;
+  }
+}
+
+/** Which model this browser last finished downloading, if any. */
+function loadedModel(): string | null {
+  try {
+    return localStorage.getItem(CACHED_KEY);
+  } catch {
+    return null;
   }
 }
 
@@ -84,11 +101,19 @@ function markCached(): void {
 export async function createWebLlmSession(
   options: CreateSessionOptions,
 ): Promise<AssistantSession> {
-  const { CreateMLCEngine } = await import("@mlc-ai/web-llm");
+  const { CreateMLCEngine, deleteModelAllInfoInCache } =
+    await import("@mlc-ai/web-llm");
+  const previous = loadedModel();
   const engine = await CreateMLCEngine(WEB_LLM_MODEL, {
     initProgressCallback: (report) => options.onProgress?.(report.progress),
   });
   markCached();
+  if (previous && previous !== WEB_LLM_MODEL) {
+    // Changing models would otherwise leave the old weights in every
+    // browser that had loaded them, costing hundreds of megabytes for
+    // nothing.
+    void deleteModelAllInfoInCache(previous).catch(() => undefined);
+  }
 
   const system: Turn = { role: "system", content: options.systemPrompt };
   // WebLLM is stateless per request, so the transcript is kept here. Only the
@@ -104,6 +129,8 @@ export async function createWebLlmSession(
         messages: [system, ...messages],
         temperature: TEMPERATURE,
         max_tokens: MAX_TOKENS,
+        frequency_penalty: FREQUENCY_PENALTY,
+        presence_penalty: PRESENCE_PENALTY,
       });
       const stop = () => void engine.interruptGenerate();
       ask?.signal?.addEventListener("abort", stop, { once: true });

@@ -108,7 +108,7 @@ interface ReviewQueue {
         <section class="queue-section">
           <div class="section-head">
             <div>
-              <h2 class="group-label">Approved — awaiting publish</h2>
+              <h2 class="group-label">Approved, awaiting publish</h2>
               <p class="page-lede">
                 Reviewed and cleared. Not live until an admin publishes them.
               </p>

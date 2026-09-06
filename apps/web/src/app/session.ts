@@ -16,6 +16,14 @@ export class SessionStore {
   readonly identity = signal<SessionIdentity | null>(null);
   readonly checked = signal(false);
   readonly loading = signal(false);
+  /**
+   * A sign-in is under way: from the click until the destination page has
+   * rendered. Lives here rather than on the login page because the shell
+   * swaps outlets when the identity arrives, recreating that page.
+   */
+  readonly signingIn = signal(false);
+  readonly signInStage = signal("");
+  readonly signInName = signal("");
   readonly error = signal<string | null>(null);
 
   readonly signedOut = computed(
@@ -95,7 +103,9 @@ export class SessionStore {
     const gen = ++this.generation;
     this.loading.set(true);
     try {
-      const identity = await this.api.get<SessionIdentity>("/api/me");
+      // /api/me answers 200 with a null body for a signed-out caller, so an
+      // ordinary guest arriving at the login page is not an exception.
+      const identity = await this.api.get<SessionIdentity | null>("/api/me");
       if (gen === this.generation) {
         this.identity.set(identity);
       }

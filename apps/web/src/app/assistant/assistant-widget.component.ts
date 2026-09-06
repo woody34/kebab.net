@@ -18,6 +18,11 @@ import { normalizeSteps, tidyTranscript } from "./answer-format";
 import { relativeWhen } from "../models";
 import { Presence } from "../shared/presence";
 import { AssistantStore } from "./assistant.store";
+import {
+  KeyHintDirective,
+  Shortcuts,
+  isEditable,
+} from "../shared/key-hint.directive";
 
 /**
  * The assistant dock, bottom right. It is absent in every browser without an
@@ -28,7 +33,7 @@ import { AssistantStore } from "./assistant.store";
  */
 @Component({
   selector: "kb-assistant",
-  imports: [RouterLink],
+  imports: [RouterLink, KeyHintDirective],
   template: `
     @if (assistant.phase() !== "unsupported") {
       <div class="assistant-dock">
@@ -405,44 +410,58 @@ import { AssistantStore } from "./assistant.store";
               (click)="assistant.enable()"
               [title]="assistant.error() ?? ''"
             >
-              Assistant failed — retry
+              Assistant failed. Retry
             </button>
           }
           @case ("ready") {
-            <button
-              type="button"
-              class="assistant-bubble"
-              [class.open]="panel.active()"
-              [class.thinking]="assistant.busy() && !panel.active()"
-              [attr.aria-expanded]="panel.active()"
-              [attr.aria-label]="
-                unread() > 0
-                  ? 'Knowledge base assistant, ' + unread() + ' unread'
-                  : 'Knowledge base assistant'
-              "
-              (click)="toggle()"
-            >
-              @if (unread() > 0) {
-                <span class="assistant-unread" aria-hidden="true">
-                  {{ unread() }}
-                </span>
-              }
-              <svg
-                aria-hidden="true"
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linejoin="round"
-                stroke-linecap="round"
+            <div class="assistant-launch">
+              <span class="assistant-hint glass2" aria-hidden="true">
+                Assistant <kbd kbKey="slash">/</kbd>
+              </span>
+              <button
+                type="button"
+                class="assistant-bubble"
+                [class.open]="panel.active()"
+                [class.thinking]="assistant.busy() && !panel.active()"
+                [class.popping]="popping()"
+                [class.quiet]="quiet()"
+                (animationend)="onBubbleAnimationEnd($event)"
+                [attr.aria-expanded]="panel.active()"
+                [attr.aria-label]="
+                  unread() > 0
+                    ? 'Knowledge base assistant, ' + unread() + ' unread'
+                    : 'Knowledge base assistant'
+                "
+                (click)="toggle()"
               >
-                <path
-                  d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5.2A8 8 0 1 1 21 12z"
-                />
-              </svg>
-            </button>
+                @if (unread() > 0) {
+                  <span class="assistant-unread" aria-hidden="true">
+                    {{ unread() }}
+                  </span>
+                }
+                <svg
+                  aria-hidden="true"
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                >
+                  <path
+                    class="bubble-shell"
+                    d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5.2A8 8 0 1 1 21 12z"
+                  />
+                  <g class="bubble-dots" fill="currentColor" stroke="none">
+                    <circle class="bubble-dot" cx="9" cy="12" r="1.4" />
+                    <circle class="bubble-dot" cx="13" cy="12" r="1.4" />
+                    <circle class="bubble-dot" cx="17" cy="12" r="1.4" />
+                  </g>
+                </svg>
+              </button>
+            </div>
           }
         }
       </div>
@@ -481,7 +500,7 @@ export class AssistantWidgetComponent {
    */
   readonly offerHint = computed(() =>
     this.assistant.engine() === "webllm"
-      ? "Downloads a small language model to this browser, about 400MB, once."
+      ? "Downloads a language model to this browser, about 800MB, once."
       : "Uses the language model built into your browser.",
   );
 
@@ -559,11 +578,28 @@ export class AssistantWidgetComponent {
     });
   }
 
+  /** One-shot bubble animation when the chat is opened. */
+  readonly popping = signal(false);
+  /** Closing pops without the typing dots. */
+  readonly quiet = signal(false);
+  private readonly shortcuts = inject(Shortcuts);
+
+  onBubbleAnimationEnd(event: AnimationEvent): void {
+    if (event.animationName === "kb-bubble-wiggle") {
+      this.popping.set(false);
+    }
+  }
+
   toggle(): void {
     if (this.panel.active()) {
+      // A quieter wag on the way out: no typing dots.
+      this.quiet.set(true);
+      this.popping.set(true);
       this.close();
       return;
     }
+    this.quiet.set(false);
+    this.popping.set(true);
     this.panel.show();
     afterNextRender(() => this.ask()?.nativeElement.focus(), {
       injector: this.injector,
@@ -699,6 +735,36 @@ export class AssistantWidgetComponent {
     if (!event.composedPath().includes(this.host.nativeElement)) {
       this.close();
     }
+  }
+
+  /**
+   * "/" toggles the assistant from anywhere the user is not typing. In the
+   * assistant's own field it also closes the panel while the field is
+   * empty, so open and close are the same key; once a question is being
+   * typed a slash is just a slash.
+   */
+  @HostListener("document:keydown", ["$event"])
+  onDocumentKeydown(event: KeyboardEvent): void {
+    if (
+      event.key !== "/" ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      this.assistant.phase() !== "ready"
+    ) {
+      return;
+    }
+    const inOwnField = event.target === this.ask()?.nativeElement;
+    if (isEditable(event.target) && !(inOwnField && !this.draft().trim())) {
+      return;
+    }
+    event.preventDefault();
+    if (inOwnField) {
+      // The document listener ignores keys typed into fields; this one is
+      // the shortcut, so the hints should flash for it too.
+      this.shortcuts.announce("slash");
+    }
+    this.toggle();
   }
 
   @HostListener("document:keydown.escape")

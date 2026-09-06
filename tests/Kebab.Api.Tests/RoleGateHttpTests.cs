@@ -24,8 +24,9 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
     [InlineData("dev-reader", "GET", "/config.json", 200)]
     [InlineData(null, "GET", "/api/health", 200)]
     [InlineData("dev-admin", "GET", "/api/health", 200)]
-    // Session surface.
-    [InlineData(null, "GET", "/api/me", 401)]
+    // Session surface. Anonymous is an answer here, not a refusal: the login
+    // page asks who you are before it decides whether to redirect you.
+    [InlineData(null, "GET", "/api/me", 200)]
     [InlineData("dev-reader", "GET", "/api/me", 200)]
     [InlineData("dev-reviewer", "GET", "/api/me", 200)]
     [InlineData("dev-admin", "GET", "/api/me", 200)]

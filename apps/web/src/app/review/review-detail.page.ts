@@ -23,6 +23,7 @@ import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
 import { ToastStore } from "../shared/toast";
 import { KebabTitleStrategy } from "../shared/title-strategy";
 import { ViewTransitions } from "../shared/view-transitions";
+import { AutoGrowDirective } from "../shared/auto-grow.directive";
 
 interface ReviewDetail {
   article: { id: string; slug: string; title: string; category: string };
@@ -65,6 +66,7 @@ interface ReviewDetail {
 @Component({
   selector: "kb-review-detail",
   imports: [
+    AutoGrowDirective,
     RouterLink,
     AvatarComponent,
     ReviewDiffComponent,
@@ -138,8 +140,9 @@ interface ReviewDetail {
                 <label class="field">
                   <span>Comment</span>
                   <textarea
+                    kbAutoGrow
                     rows="2"
-                    placeholder="Add a comment — required when requesting changes or denying."
+                    placeholder="Add a comment. Required when requesting changes or denying."
                     [value]="comment()"
                     (input)="onComment($event)"
                   ></textarea>
@@ -335,7 +338,7 @@ interface ReviewDetail {
                     <span>
                       {{ versionLabel(entry.version) }}
                       @if (entry.current) {
-                        — live
+                        (live)
                       }
                     </span>
                     <span class="chip ok">Published</span>

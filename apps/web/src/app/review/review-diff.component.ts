@@ -139,7 +139,7 @@ export class ReviewDiffComponent {
     const noun = count === 1 ? "section" : "sections";
     const published = this.publishedVersion();
     const vs = published ? ` compared with published v${published}` : "";
-    return `${count} changed ${noun} — proposed update${vs}.`;
+    return `${count} changed ${noun} in the proposed update${vs}.`;
   });
 
   publishedEyebrow(): string {

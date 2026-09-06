@@ -139,7 +139,10 @@ function normalize(error: unknown, signal?: AbortSignal): ApiError {
   }
   if (error instanceof HttpErrorResponse) {
     if (error.status === 0) {
-      return new ApiError(null, "Network error — could not reach the server.");
+      return new ApiError(
+        null,
+        "Network error. The server could not be reached.",
+      );
     }
     return new ApiError(
       error.status,

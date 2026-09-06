@@ -636,6 +636,7 @@ code {
 }
 
 kbd {
+  display: inline-block;
   font-family: inherit;
   font-size: 11px;
   font-weight: 600;
@@ -643,6 +644,27 @@ kbd {
   border-radius: 7px;
   background: var(--pill);
   color: var(--kb-ink2);
+}
+
+/* Every hint for a shortcut presses in when that key is used anywhere:
+   a quick dip with an accent flash, so the user sees the key registered. */
+kbd.pressed {
+  animation: kb-key-press 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes kb-key-press {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(0.84);
+    background: var(--kb-accent);
+    color: var(--kb-accent-ink);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .icon-btn {
@@ -1348,12 +1370,20 @@ kbd {
   flex: 1;
 }
 
-.select-option svg {
+/* The check's column is always reserved, so choosing an option never
+   widens the menu. */
+.select-check {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
   color: var(--kb-accent);
 }
 
+/* Colour, not weight: a bolder label would widen the menu on selection. */
 .select-option[aria-selected="true"] {
-  font-weight: 600;
+  color: var(--kb-accent);
 }
 
 .select-option.highlight {
@@ -1578,6 +1608,259 @@ kb-side-nav {
 }
 
 /* Follow · Save pill (not segmented) still paints its own on-state. */
+/* ---------- Article action icons ---------- */
+
+.quiet .act-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  overflow: visible;
+}
+
+.quiet .act-icon * {
+  transform-box: fill-box;
+}
+
+/* Follow: a bell with a badge. The badge holds a plus; once following it
+   becomes a check, and the bell rings once as it does. While the request
+   is in flight the bell keeps swinging. */
+.act-follow .fbell-body,
+.act-follow .fbell-clapper {
+  transform-origin: 50% 0%;
+}
+
+.act-follow .badge-dot {
+  fill: var(--kb-muted);
+  transition: fill 0.25s ease;
+}
+
+.act-follow.on .badge-dot {
+  fill: var(--kb-accent);
+}
+
+.act-follow .badge-plus,
+.act-follow .badge-check {
+  stroke: var(--kb-bg);
+  stroke-width: 1.9;
+  transform-origin: 50% 50%;
+  transition:
+    transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.2s ease,
+    stroke-dashoffset 0.3s ease 0.1s;
+}
+
+.act-follow .badge-check {
+  stroke-dasharray: 7;
+  stroke-dashoffset: 7;
+  opacity: 0;
+}
+
+.act-follow.on .badge-plus {
+  transform: rotate(90deg) scale(0.2);
+  opacity: 0;
+}
+
+.act-follow.on .badge-check {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+
+.act-follow.busy .fbell-body {
+  animation: bell-ring 0.9s ease-in-out infinite;
+}
+
+.act-follow.busy .fbell-clapper {
+  animation: bell-clapper 0.9s ease-in-out infinite;
+}
+
+.act-follow.animate.on .fbell-body {
+  animation: bell-ring 0.9s ease-in-out 1;
+}
+
+.act-follow.animate.on .fbell-clapper {
+  animation: bell-clapper 0.9s ease-in-out 1;
+}
+
+/* Save: the star is always drawn. It fills when saved and three sparkles
+   pop in around it and stay; while saving it breathes. */
+.act-save .star {
+  transform-origin: 50% 50%;
+  fill: transparent;
+  transition:
+    fill 0.3s ease,
+    transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Accent like the bell's badge, not the near-black text colour, so the
+   filled star sits at the same weight as the other icons. */
+.act-save.on .star {
+  fill: var(--kb-accent);
+  stroke: var(--kb-accent);
+}
+
+.act-save.on .sparkle {
+  fill: var(--kb-accent);
+}
+
+.act-save.busy .star {
+  animation: kb-star-breathe 0.9s ease-in-out infinite;
+}
+
+.act-save .sparkle {
+  opacity: 0;
+  transform: scale(0.2);
+  transform-origin: 50% 50%;
+  transition:
+    opacity 0.2s ease,
+    transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.act-save.on .sparkle {
+  opacity: 0.9;
+  transform: scale(1);
+}
+
+.act-save.animate.on .star {
+  animation: kb-star-pop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 1;
+}
+
+.act-save.animate.on .sparkle {
+  animation: kb-sparkle-stay 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.act-save.animate.on .sparkle:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.act-save.animate.on .sparkle:nth-child(3) {
+  animation-delay: 0.22s;
+}
+
+@keyframes kb-star-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    fill: transparent;
+  }
+  50% {
+    transform: scale(1.12);
+    fill: color-mix(in srgb, var(--kb-accent) 45%, transparent);
+  }
+}
+
+@keyframes kb-star-pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.35) rotate(-8deg);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes kb-sparkle-stay {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-30deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.35) rotate(8deg);
+  }
+  100% {
+    opacity: 0.9;
+    transform: scale(1) rotate(0);
+  }
+}
+
+/* Print: a printer with a sheet on top and one coming out below. While
+   preparing, the top sheet feeds in and the bottom one slides out, over
+   and over; on success one page comes out and settles. */
+.act-print .print-sheet,
+.act-print .print-out {
+  transform-origin: 50% 50%;
+}
+
+.act-print .sheet-paper {
+  fill: var(--glass2);
+}
+
+.act-print .print-out {
+  transform: translateY(-3px);
+  opacity: 0.35;
+  transition:
+    transform 0.3s ease,
+    opacity 0.3s ease;
+}
+
+.act-print.busy .print-sheet {
+  animation: kb-print-feed 1.1s ease-in-out infinite;
+}
+
+.act-print.busy .print-out {
+  animation: kb-print-out 1.1s ease-in-out infinite;
+}
+
+.act-print.animate:not(.busy) .print-out {
+  animation: kb-print-done 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* The two phases overlap so the printer is never empty: the top sheet is
+   still feeding while the bottom one starts to emerge. */
+@keyframes kb-print-feed {
+  0%,
+  10% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  55% {
+    transform: translateY(5px);
+    opacity: 0;
+  }
+  80% {
+    transform: translateY(-3px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes kb-print-out {
+  0%,
+  35% {
+    transform: translateY(-4px);
+    opacity: 0;
+  }
+  75%,
+  90% {
+    transform: translateY(1px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(2px);
+    opacity: 0;
+  }
+}
+
+@keyframes kb-print-done {
+  0% {
+    transform: translateY(-4px);
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(1.5px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-3px);
+    opacity: 0.35;
+  }
+}
+
 .quiet-actions .quiet.on {
   background: var(--glass2);
   box-shadow:
@@ -2717,6 +3000,12 @@ article.is-loading > :not(kb-status) {
   margin: 0;
   opacity: 0;
   transition: opacity 220ms ease;
+  /* A very tall screenshot is capped and cropped from the top in the
+     article, so it never dominates the column and stays smaller than the
+     preview frame: opening it then zooms out, closing zooms back in. */
+  max-height: 70vh;
+  object-fit: cover;
+  object-position: top;
 }
 
 /*
@@ -2736,6 +3025,50 @@ article.is-loading > :not(kb-status) {
 
 .markdown .img-zoom img.is-loaded {
   opacity: 1;
+}
+
+/* While the bytes are still on their way, hide the alt text the browser
+   would otherwise paint into the reserved box, and float a soft picture
+   glyph over the shimmer instead. */
+.markdown .img-zoom img:not(.is-loaded):not(.is-failed) {
+  color: transparent;
+  font-size: 0;
+}
+
+.img-zoom {
+  position: relative;
+}
+
+.img-zoom:not(:has(img.is-loaded)):not(:has(img.is-failed))::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background:
+    linear-gradient(var(--kb-muted), var(--kb-muted)) center / 20px 2px
+      no-repeat,
+    var(--glass);
+  box-shadow:
+    inset 0 1px 0 var(--hi),
+    0 0 0 1px var(--edge);
+  transform: translate(-50%, -50%);
+  animation: kb-image-wait 1.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes kb-image-wait {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translate(-50%, -50%) scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.04);
+  }
 }
 
 /* A broken image still shows its alt text; frame it so it reads as a state. */
@@ -2765,7 +3098,6 @@ article.is-loading > :not(kb-status) {
   overflow: hidden;
   display: grid;
   place-items: center;
-  animation: kb-fade 160ms ease;
 }
 
 .preview-dialog::backdrop {
@@ -2775,6 +3107,7 @@ article.is-loading > :not(kb-status) {
 }
 
 .preview-frame {
+  outline: none;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -2848,25 +3181,94 @@ article.is-loading > :not(kb-status) {
   font-size: 14px;
 }
 
-/*
- * Pinned to the frame rather than stacked after the caption: at the end of a
- * scrolling column it ended up below the fold, next to the assistant dock.
- */
+/* A bar above the picture holds the close control, so nothing covers the
+   screenshot. */
+.preview-bar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+}
+
 .preview-close {
-  position: absolute;
-  top: 24px;
-  right: 24px;
-  padding: 8px 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 7px 0 14px;
   border: 1px solid var(--stroke);
   border-radius: 999px;
   color: var(--kb-ink);
   font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
 }
 
+.preview-close kbd {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+/* Click or Escape: the whole control presses in like the key hints. The
+   border and glass rim take the accent too, so the pill reads as one solid
+   shape rather than a dark pill inside a pale ring. */
+.preview-close.pressed {
+  animation: kb-button-press 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.preview-close.pressed::before {
+  opacity: 0;
+}
+
+.preview-close.pressed kbd {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: transparent;
+  color: inherit;
+}
+
+@keyframes kb-button-press {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(0.9);
+    background-color: var(--kb-accent);
+    border-color: var(--kb-accent);
+    color: var(--kb-accent-ink);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 .preview-close:focus-visible {
-  outline: 2px solid var(--kb-accent);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow:
+    0 0 0 1px var(--kb-accent),
+    0 0 0 4px var(--accent-soft);
+}
+
+/* Opening zooms the thumbnail out into the whole glass frame, and closing
+   zooms the frame back into the thumbnail. The frame, not just the image,
+   carries the name so the dialog itself is what grows and shrinks. */
+::view-transition-group(preview-image) {
+  animation-duration: 0.38s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+::view-transition-old(preview-image),
+::view-transition-new(preview-image) {
+  animation-duration: 0.38s;
+}
+
+.img-zoom img {
+  border-radius: 12px;
 }
 
 /*
@@ -3583,6 +3985,77 @@ article.is-loading > :not(kb-status) {
   color: var(--kb-ink2);
 }
 
+/* Signing in: a glass card over the form with the account's initials, the
+   current step, and a sweeping bar. It holds until the app has rendered. */
+.login-card.is-waiting {
+  filter: blur(6px) saturate(0.8);
+  opacity: 0.55;
+  pointer-events: none;
+  transition:
+    filter 0.3s ease,
+    opacity 0.3s ease;
+}
+
+.login-wait {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  margin: auto;
+  width: min(360px, calc(100vw - 48px));
+  height: fit-content;
+  padding: 28px 24px 22px;
+  border-radius: 24px;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  animation: kb-fade 0.24s ease-out both;
+}
+
+.login-wait-mark {
+  margin-bottom: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 6px var(--accent-soft);
+  animation: kb-bubble-breathe 1.6s ease-in-out infinite;
+}
+
+.login-wait-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--kb-ink);
+}
+
+.login-wait-step {
+  margin: 0;
+  font-size: 13px;
+  color: var(--kb-muted);
+}
+
+.login-wait-bar {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  margin-top: 16px;
+  border-radius: 999px;
+  background: var(--pill);
+  overflow: hidden;
+}
+
+.login-wait-bar i {
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--kb-accent),
+    transparent
+  );
+  animation: kb-fill-sweep 1.3s ease-in-out infinite;
+}
+
 .login-card {
   justify-self: center;
   width: 100%;
@@ -3824,6 +4297,33 @@ article.is-loading > :not(kb-status) {
   margin-top: 12px;
 }
 
+.request-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--kb-amber) 55%, transparent);
+  border-radius: 12px;
+  background: var(--amber-soft);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--kb-ink);
+}
+
+.request-confirm-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.request-confirm button {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
 .request-actions {
   display: flex;
   justify-content: flex-end;
@@ -3874,8 +4374,9 @@ article.is-loading > :not(kb-status) {
   animation: kb-toast 0.25s ease-out;
 }
 
-.toast::before {
-  content: "";
+/* Status dot as a real element: the glass rim already owns ::before, and
+   restyling it left a stray 8px ring at the toast's corner. */
+.toast-dot {
   flex: none;
   width: 8px;
   height: 8px;
@@ -3883,7 +4384,7 @@ article.is-loading > :not(kb-status) {
   background: var(--kb-ok);
 }
 
-.toast-error::before {
+.toast-error .toast-dot {
   background: var(--kb-magenta);
 }
 
@@ -5258,6 +5759,113 @@ main:focus {
   }
 }
 
+/* Opening the chat: the bubble wags from its tail while three typing dots
+   pop in one after another, then clear. Runs once per click. */
+.assistant-bubble svg {
+  overflow: visible;
+}
+
+.bubble-shell {
+  transform-box: fill-box;
+  transform-origin: 0% 100%;
+}
+
+.bubble-dot {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.assistant-bubble.popping .bubble-shell {
+  animation: kb-bubble-wiggle 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) 1;
+}
+
+.assistant-bubble.popping:not(.quiet) .bubble-dot {
+  animation: kb-dot-pop 0.6s ease-out both;
+}
+
+.assistant-bubble.popping .bubble-dot:nth-child(2) {
+  animation-delay: 0.09s;
+}
+
+.assistant-bubble.popping .bubble-dot:nth-child(3) {
+  animation-delay: 0.18s;
+}
+
+@keyframes kb-bubble-wiggle {
+  0% {
+    transform: rotate(0) scale(1);
+  }
+  18% {
+    transform: rotate(-12deg) scale(1.08);
+  }
+  42% {
+    transform: rotate(9deg) scale(1.04);
+  }
+  66% {
+    transform: rotate(-4deg) scale(1.01);
+  }
+  100% {
+    transform: rotate(0) scale(1);
+  }
+}
+
+@keyframes kb-dot-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(1.3);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+/* Launcher: a quiet glass tag above the bubble names the shortcut. It is
+   always present, so opening the panel never moves the bubble. */
+.assistant-launch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.assistant-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 5px 0 11px;
+  border-radius: 999px;
+  color: var(--kb-ink2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+}
+
+.assistant-hint kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--pill);
+  color: var(--kb-ink);
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: inset 0 -1px 0 var(--edge);
+}
+
 /* Unread count: answers that finished while the panel was closed. */
 .assistant-unread {
   position: absolute;
@@ -5814,4 +6422,10 @@ main:focus {
   .assistant-panel {
     height: min(75dvh, calc(100dvh - 120px));
   }
+}
+
+/* Auto-growing textareas keep their minimum from `rows` and never scroll. */
+textarea[kbautogrow] {
+  resize: none;
+  overflow: hidden;
 }

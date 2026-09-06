@@ -19,12 +19,14 @@ import { TenantStore } from "../tenant";
 import { ToastStore } from "../shared/toast";
 import { StatusBlockComponent } from "../shared/status-block.component";
 import { runExclusive } from "../shared/busy";
+import { KeyHintDirective } from "../shared/key-hint.directive";
+import { AutoGrowDirective } from "../shared/auto-grow.directive";
 
 type SearchMode = "results" | "request" | "sent";
 
 @Component({
   selector: "kb-search-modal",
-  imports: [StatusBlockComponent],
+  imports: [AutoGrowDirective, StatusBlockComponent, KeyHintDirective],
   template: `
     @if (overlay.open()) {
       <div
@@ -68,7 +70,7 @@ type SearchMode = "results" | "request" | "sent";
               aria-label="Search articles"
               autocomplete="off"
             />
-            <kbd>esc</kbd>
+            <kbd kbKey="esc">esc</kbd>
           </div>
           <div
             id="search-results"
@@ -92,6 +94,31 @@ type SearchMode = "results" | "request" | "sent";
             } @else if (mode() === "request") {
               <form class="request-box" (submit)="submitRequest($event)">
                 <p>Request a new article</p>
+                @if (confirmDiscard()) {
+                  <div
+                    class="request-confirm"
+                    role="alertdialog"
+                    aria-live="assertive"
+                  >
+                    <span>Discard this request?</span>
+                    <span class="request-confirm-actions">
+                      <button
+                        type="button"
+                        class="secondary"
+                        (click)="keepEditing()"
+                      >
+                        Keep editing
+                      </button>
+                      <button
+                        type="button"
+                        class="deny"
+                        (click)="discardRequest()"
+                      >
+                        Discard
+                      </button>
+                    </span>
+                  </div>
+                }
                 <label class="field">
                   <span>What should it cover?</span>
                   <input
@@ -106,6 +133,7 @@ type SearchMode = "results" | "request" | "sent";
                     <em>(optional)</em>
                   </span>
                   <textarea
+                    kbAutoGrow
                     rows="3"
                     placeholder="What were you trying to do when you searched?"
                     [value]="requestDetails()"
@@ -167,9 +195,9 @@ type SearchMode = "results" | "request" | "sent";
             }
           </div>
           <div class="search-foot">
-            <span><kbd>↑↓</kbd> navigate</span>
-            <span><kbd>↵</kbd> open</span>
-            <span><kbd>esc</kbd> close</span>
+            <span><kbd kbKey="up down">↑↓</kbd> navigate</span>
+            <span><kbd kbKey="enter">↵</kbd> open</span>
+            <span><kbd kbKey="esc">esc</kbd> close</span>
           </div>
         </div>
       </div>
@@ -188,6 +216,7 @@ export class SearchModalComponent {
   readonly error = signal<string | null>(null);
   readonly active = signal(0);
   readonly mode = signal<SearchMode>("results");
+  readonly confirmDiscard = signal(false);
   readonly requestTopic = signal("");
   readonly requestDetails = signal("");
   readonly busy = signal<string | null>(null);
@@ -286,7 +315,34 @@ export class SearchModalComponent {
    * background filter cleared with a view transition, so the snapshot never
    * contains the half-faded overlay and the rows float back on a clean page.
    */
+  /**
+   * Closing while a request is being written asks first: a stray click on
+   * the backdrop or an Escape should not throw the text away.
+   */
   dismiss(): void {
+    if (this.mode() === "request" && this.busy() === null) {
+      this.confirmDiscard.set(true);
+      return;
+    }
+    this.forceDismiss();
+  }
+
+  keepEditing(): void {
+    this.confirmDiscard.set(false);
+    this.panel()
+      ?.nativeElement.querySelector<HTMLInputElement>(".request-box input")
+      ?.focus();
+  }
+
+  discardRequest(): void {
+    this.confirmDiscard.set(false);
+    this.requestTopic.set("");
+    this.requestDetails.set("");
+    this.mode.set("results");
+    this.forceDismiss();
+  }
+
+  private forceDismiss(): void {
     if (this.mirrorTimer !== null) {
       clearTimeout(this.mirrorTimer);
       this.mirrorTimer = null;
@@ -312,6 +368,7 @@ export class SearchModalComponent {
   openRequest(): void {
     this.requestTopic.set(this.term().trim());
     this.requestDetails.set("");
+    this.confirmDiscard.set(false);
     this.mode.set("request");
   }
 
@@ -326,7 +383,12 @@ export class SearchModalComponent {
         return;
       }
       event.preventDefault();
-      this.overlay.show();
+      // Toggle: the same chord that opens the palette closes it again.
+      if (this.overlay.active()) {
+        this.dismiss();
+      } else {
+        this.overlay.show();
+      }
       return;
     }
     if (!this.overlay.active()) {

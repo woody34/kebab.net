@@ -9,11 +9,15 @@ import {
   signal,
   viewChild,
 } from "@angular/core";
+import { KeyHintDirective } from "../shared/key-hint.directive";
+
+/** How long the close control shows its press before the dialog goes. */
+const PRESS_MS = 180;
 
 /**
  * Full-size view of an article screenshot. The page itself only ever loads a
- * derivative sized for the column; the original — often several megabytes — is
- * fetched here, and only because a reader asked to see it.
+ * derivative sized for the column; the far larger one — several megabytes at
+ * source — is fetched here, and only because a reader asked to see it.
  *
  * A native <dialog> opened with showModal(), not a fixed-position scrim. The
  * component renders deep inside the article body, and a positioned ancestor
@@ -24,15 +28,32 @@ import {
  */
 @Component({
   selector: "kb-image-preview",
+  imports: [KeyHintDirective],
   template: `
     <dialog
       #dialog
       class="preview-dialog"
       [attr.aria-label]="alt() || 'Full size image'"
       (click)="onBackdrop($event)"
+      (cancel)="onCancel($event)"
       (close)="closed.emit()"
     >
-      <figure class="preview-frame glass">
+      <figure
+        #frame
+        class="preview-frame glass"
+        tabindex="-1"
+        style="view-transition-name: preview-image"
+      >
+        <div class="preview-bar">
+          <button
+            type="button"
+            class="preview-close glass2"
+            [class.pressed]="pressed()"
+            (click)="dismiss()"
+          >
+            Close <kbd kbKey="esc">esc</kbd>
+          </button>
+        </div>
         <div class="preview-stage" [class.ready]="loaded()">
           <img
             class="preview-blur"
@@ -60,20 +81,12 @@ import {
         @if (alt()) {
           <figcaption>{{ alt() }}</figcaption>
         }
-        <button
-          #close
-          type="button"
-          class="preview-close glass2"
-          (click)="dismiss()"
-        >
-          Close
-        </button>
       </figure>
     </dialog>
   `,
 })
 export class ImagePreviewComponent {
-  /** Original, full-resolution URL. */
+  /** The widest derivative, fetched only because a reader asked to look. */
   readonly src = input.required<string>();
   readonly alt = input("");
   /** The already-downloaded derivative, shown blurred while the original loads. */
@@ -82,17 +95,21 @@ export class ImagePreviewComponent {
 
   readonly loaded = signal(false);
   readonly failed = signal(false);
+  /** The close control lights up for a beat before the dialog leaves. */
+  readonly pressed = signal(false);
+  private closing = false;
 
   private readonly dialog =
     viewChild.required<ElementRef<HTMLDialogElement>>("dialog");
-  private readonly close = viewChild<ElementRef<HTMLButtonElement>>("close");
+  private readonly frame = viewChild.required<ElementRef<HTMLElement>>("frame");
 
   constructor() {
     afterNextRender(() => {
       this.dialog().nativeElement.showModal();
-      // Nothing under the pointer is focusable, so focus has to be placed or a
-      // keyboard user is left behind on the article.
-      this.close()?.nativeElement.focus();
+      // Focus has to land somewhere or a keyboard user is left behind on the
+      // article. The frame takes it silently; a Tab reaches Close, and the
+      // button only shows its ring when reached that way.
+      this.frame().nativeElement.focus({ preventScroll: true });
     });
 
     // Navigating away while the dialog is open would otherwise leave the top
@@ -100,8 +117,23 @@ export class ImagePreviewComponent {
     inject(DestroyRef).onDestroy(() => this.dialog().nativeElement.close());
   }
 
+  /** Show the press on the close control, then close. */
   dismiss(): void {
-    this.dialog().nativeElement.close();
+    if (this.closing) {
+      return;
+    }
+    this.closing = true;
+    this.pressed.set(true);
+    setTimeout(() => this.dialog().nativeElement.close(), PRESS_MS);
+  }
+
+  /**
+   * Escape: the browser would close the dialog at once. Hold it for the same
+   * press flash the button shows, so the two ways out look the same.
+   */
+  onCancel(event: Event): void {
+    event.preventDefault();
+    this.dismiss();
   }
 
   /**

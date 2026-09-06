@@ -1,5 +1,12 @@
 import { Component, booleanAttribute, computed, input } from "@angular/core";
-import { safeUrl } from "../markdown/safe-markdown";
+import { derivativeUrl, safeUrl } from "../markdown/safe-markdown";
+
+/**
+ * Avatars render at 40px, 80px at most on a retina display. The smallest
+ * derivative the assets endpoint offers is plenty and a fraction of the
+ * upload, which is the same right-sizing article screenshots get.
+ */
+const AVATAR_WIDTH = 360;
 
 /**
  * Round avatar: shows the profile photo when a safe URL is available,
@@ -28,7 +35,13 @@ export class AvatarComponent {
 
   readonly backgroundImage = computed(() => {
     const url = safeUrl(this.photoUrl());
-    return url ? `url("${url}")` : null;
+    if (!url) {
+      return null;
+    }
+    const sized = url.startsWith("/assets/")
+      ? derivativeUrl(url.split("?")[0] ?? url, AVATAR_WIDTH)
+      : url;
+    return `url("${sized}")`;
   });
 
   readonly shownInitials = computed(

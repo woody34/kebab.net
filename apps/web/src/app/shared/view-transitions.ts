@@ -90,6 +90,12 @@ export class ViewTransitions {
     } else {
       root.dataset["vt"] = dir;
     }
+    if (dir === "same") {
+      // Only the query changed (a filter, a sort, ?focus=, ?view=). The
+      // router still treats it as a new page and scrolls to the top; the
+      // reader has not moved, so the position is put back once it is done.
+      keepScroll(transition);
+    }
     void transition.finished.finally(() => {
       delete root.dataset["vt"];
     });
@@ -126,4 +132,16 @@ export function direction(from: string[], to: string[]): TransitionDirection {
     return "sibling";
   }
   return "peer";
+}
+
+function keepScroll(transition: ViewTransition): void {
+  const top = window.scrollY;
+  const restore = (): void => window.scrollTo({ top, behavior: "instant" });
+  void transition.updateCallbackDone.then(() => {
+    restore();
+    requestAnimationFrame(() => {
+      restore();
+      requestAnimationFrame(restore);
+    });
+  });
 }

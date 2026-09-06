@@ -12,6 +12,7 @@ import { ToastStore } from "./toast";
           [class.toast-error]="toast.kind === 'error'"
           [attr.role]="toast.kind === 'error' ? 'alert' : 'status'"
         >
+          <span class="toast-dot" aria-hidden="true"></span>
           <p>{{ toast.message }}</p>
           <button
             type="button"

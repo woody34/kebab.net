@@ -92,7 +92,7 @@ public sealed class LoginHttpTests : IClassFixture<KebabWebFactory>
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.False(response.Headers.Contains("Set-Cookie"));
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/me")).StatusCode);
+        Assert.Equal("null", await Identity(client));
     }
 
     [Fact]
@@ -129,7 +129,38 @@ public sealed class LoginHttpTests : IClassFixture<KebabWebFactory>
 
         var signedOut = await client.PostAsync("/api/auth/logout", null);
         Assert.Equal(HttpStatusCode.OK, signedOut.StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/me")).StatusCode);
+        Assert.Equal("null", await Identity(client));
+    }
+
+    /// <summary>
+    /// A reader who has never signed in is the login page's normal visitor, and
+    /// the page probes this endpoint on every visit. Refusing that probe would
+    /// put an error in the console of an ordinary, working page.
+    /// </summary>
+    [Fact]
+    public async Task An_anonymous_caller_is_told_they_are_nobody()
+    {
+        var response = await _factory.CreateClient().GetAsync("/api/me");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("null", (await response.Content.ReadAsStringAsync()).Trim());
+    }
+
+    [Fact]
+    public async Task A_forged_session_cookie_is_nobody_rather_than_an_error()
+    {
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Add("Cookie", "kebab.sid=not-a-real-ticket");
+
+        Assert.Equal("null", await Identity(client));
+    }
+
+    /// <summary>The body of /api/me, as raw JSON.</summary>
+    private static async Task<string> Identity(HttpClient client)
+    {
+        var response = await client.GetAsync("/api/me");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadAsStringAsync()).Trim();
     }
 
     [Fact]

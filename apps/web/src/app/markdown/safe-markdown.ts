@@ -62,8 +62,22 @@ function isResizable(url: string): boolean {
   return url.startsWith("/assets/");
 }
 
+/**
+ * The widest derivative the endpoint will make, and what the full-size preview
+ * asks for. It is the top of DERIVATIVE_WIDTHS on purpose: a source narrower
+ * than this is never upscaled, the endpoint answers with the original bytes
+ * instead, so requesting it is safe whatever the image measures.
+ */
+export const PREVIEW_WIDTH = 2160;
+
+/** A derivative URL, for code that assigns it to a DOM property. */
+export function derivativeUrl(url: string, width: number): string {
+  return `${url}?w=${width}&f=auto`;
+}
+
+/** The same URL, escaped for an attribute in the HTML this module generates. */
 function derivative(url: string, width: number): string {
-  return `${url}?w=${width}&amp;f=auto`;
+  return derivativeUrl(url, width).replaceAll("&", "&amp;");
 }
 
 /**

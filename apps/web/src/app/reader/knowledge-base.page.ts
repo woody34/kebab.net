@@ -23,6 +23,7 @@ import {
   GlassSelectComponent,
   SelectOption,
 } from "../shared/glass-select.component";
+import { KeyHintDirective } from "../shared/key-hint.directive";
 
 export type KbFilter = "all" | "saved";
 export type KbSort = "category" | "title" | "newest";
@@ -48,6 +49,7 @@ const SORTS: SelectOption<KbSort>[] = [
     HeroNameDirective,
     SlideIndicatorDirective,
     GlassSelectComponent,
+    KeyHintDirective,
   ],
   template: `
     <main id="kb-main">
@@ -73,7 +75,7 @@ const SORTS: SelectOption<KbSort>[] = [
               <path d="M20 20l-3.5-3.5" />
             </svg>
             <span class="grow">Search the knowledge base</span>
-            <kbd>⌘K</kbd>
+            <kbd kbKey="k">⌘K</kbd>
           </button>
         </section>
       }

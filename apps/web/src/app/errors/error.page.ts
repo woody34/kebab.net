@@ -11,6 +11,7 @@ import { Router } from "@angular/router";
 import { SearchOverlay } from "../search/search-overlay";
 import { SessionStore } from "../session";
 import { ProfileStore } from "../profile";
+import { KeyHintDirective } from "../shared/key-hint.directive";
 
 export type ErrorKind = "not-found" | "forbidden";
 
@@ -29,6 +30,7 @@ const AUDIENCE: Record<string, string> = {
  */
 @Component({
   selector: "kb-error-page",
+  imports: [KeyHintDirective],
   template: `
     <main class="error-page glass" role="alert">
       <button
@@ -135,7 +137,7 @@ const AUDIENCE: Record<string, string> = {
               <circle cx="11" cy="11" r="7" />
               <path d="M20 20l-3.5-3.5" />
             </svg>
-            Search <kbd>⌘K</kbd>
+            Search <kbd kbKey="k">⌘K</kbd>
           </button>
         </div>
       }

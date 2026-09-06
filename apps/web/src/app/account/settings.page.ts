@@ -22,10 +22,12 @@ import { TenantStore } from "../tenant";
 import { Router, RouterLink } from "@angular/router";
 import { SKIP_VIEW_TRANSITION } from "../shared/view-transitions";
 import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
+import { AutoGrowDirective } from "../shared/auto-grow.directive";
 
 @Component({
   selector: "kb-settings",
   imports: [
+    AutoGrowDirective,
     AvatarComponent,
     RouterLink,
     StatusBlockComponent,
@@ -50,8 +52,8 @@ import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
           <kb-status kind="loading" title="Loading your profile" />
         } @else {
           <p class="page-lede">
-            The identity credited on articles you review &amp; approve — shown
-            to readers only with your consent below.
+            The identity credited on articles you review &amp; approve. Shown to
+            readers only with your consent below.
           </p>
           <form
             (submit)="saveProfile($event)"
@@ -106,6 +108,7 @@ import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
             <label class="field" style="margin-top: 14px">
               <span>Short bio <em>(optional)</em></span>
               <textarea
+                kbAutoGrow
                 name="bio"
                 rows="3"
                 placeholder="A sentence or two readers will see on your byline"

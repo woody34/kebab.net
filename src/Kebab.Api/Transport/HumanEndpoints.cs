@@ -41,17 +41,40 @@ public sealed partial class HumanEndpoints(
         return Ok(Branding.Resolve(tenant, loaded.Value ?? SiteAppearance.Empty, assets));
     }
 
+    /// <summary>
+    /// Answers "who is this?", including the answer "nobody". An anonymous
+    /// caller gets 200 with a null body rather than 401: the login page probes
+    /// this on every visit to decide whether an already-signed-in reader should
+    /// be sent onward, and being signed out there is the expected case, not an
+    /// error worth logging in the reader's console.
+    ///
+    /// Only the two not-signed-in outcomes collapse to null. A storage failure
+    /// still surfaces as one, so an outage cannot masquerade as a sign-out and
+    /// silently turn every reader into a guest.
+    /// </summary>
     [HttpGet("/api/me")]
     public async Task<IActionResult> Me()
     {
-        var (session, failure) = await Require(Access.AnyRole);
-        if (failure is not null)
+        var verified = await VerifyPresented();
+        if (!verified.IsOk)
         {
-            return failure;
+            return verified.Error is AuthError.Unavailable
+                ? AuthFailure(verified.Error)
+                : Anonymous();
         }
 
-        return Ok(HumanMaps.Session(session!));
+        var session = verified.Value!;
+        return session.HasKbAccess()
+            ? Ok(HumanMaps.Session(session))
+            : this.Error(403, "Forbidden");
     }
+
+    /// <summary>
+    /// A literal <c>null</c> body with a 200. Written as a JsonResult because
+    /// <c>Ok(null)</c> is intercepted by the no-content formatter and would
+    /// answer 204 with an empty body, which is not JSON a client can parse.
+    /// </summary>
+    private static JsonResult Anonymous() => new(value: null);
 
     [HttpGet("/api/kb/articles")]
     public async Task<IActionResult> ListArticles()

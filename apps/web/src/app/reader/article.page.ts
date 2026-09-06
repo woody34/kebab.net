@@ -26,6 +26,7 @@ import { ViewTransitions } from "../shared/view-transitions";
 import { HeroNameDirective } from "../shared/hero-name.directive";
 import { ArticleSkeletonComponent } from "../shared/article-skeleton.component";
 import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
+import { AutoGrowDirective } from "../shared/auto-grow.directive";
 
 interface Byline {
   name: string;
@@ -56,6 +57,7 @@ interface PublishedArticle {
 @Component({
   selector: "kb-article",
   imports: [
+    AutoGrowDirective,
     RouterLink,
     ArticleBodyComponent,
     AvatarComponent,
@@ -101,45 +103,133 @@ interface PublishedArticle {
             <div class="quiet-actions pill-group glass2 flat">
               <button
                 type="button"
-                class="quiet"
+                class="quiet act-follow"
                 [class.on]="subscribed()"
+                [class.busy]="busy() === 'subscribe'"
+                [class.animate]="pulse() === 'subscribe'"
                 [disabled]="busy() !== null || !detail()"
                 (click)="toggleSubscription()"
               >
-                {{
+                <svg
+                  class="act-icon"
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <g class="fbell-body">
+                    <path
+                      d="M6.5 9a5.5 5.5 0 0 1 11 0c0 6 2.5 7.5 2.5 7.5H4S6.5 15 6.5 9"
+                    />
+                  </g>
+                  <path
+                    class="fbell-clapper"
+                    d="M10.4 20.5a1.7 1.7 0 0 0 3.2 0"
+                  />
+                  <g class="fbell-badge">
+                    <circle
+                      class="badge-dot"
+                      cx="18"
+                      cy="6"
+                      r="4.6"
+                      stroke="none"
+                    />
+                    <path class="badge-plus" d="M18 3.9v4.2M15.9 6h4.2" />
+                    <path class="badge-check" d="M15.9 6.2l1.4 1.4 2.6-2.8" />
+                  </g>
+                </svg>
+                <span>{{
                   busy() === "subscribe"
                     ? subscribed()
                       ? "Updating…"
                       : "Following…"
                     : subscribed()
                       ? "Following"
-                      : "Follow updates"
-                }}
+                      : "Follow"
+                }}</span>
               </button>
               <button
                 type="button"
-                class="quiet"
+                class="quiet act-save"
                 [class.on]="bookmarked()"
+                [class.busy]="busy() === 'bookmark'"
+                [class.animate]="pulse() === 'bookmark'"
                 [disabled]="busy() !== null || !detail()"
                 (click)="toggleBookmark()"
               >
-                {{
+                <svg
+                  class="act-icon"
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linejoin="round"
+                >
+                  <path
+                    class="star"
+                    d="M12 3.4l2.6 5.4 5.9.9-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.9z"
+                  />
+                  <g class="star-sparkles" fill="currentColor" stroke="none">
+                    <path
+                      class="sparkle"
+                      d="M20.2 1.6Q20.2 3.4 22 3.4Q20.2 3.4 20.2 5.2Q20.2 3.4 18.4 3.4Q20.2 3.4 20.2 1.6z"
+                    />
+                    <path
+                      class="sparkle"
+                      d="M3.4 2.4Q3.4 3.7 4.7 3.7Q3.4 3.7 3.4 5Q3.4 3.7 2.1 3.7Q3.4 3.7 3.4 2.4z"
+                    />
+                    <path
+                      class="sparkle"
+                      d="M22 11.6Q22 12.7 23.1 12.7Q22 12.7 22 13.8Q22 12.7 20.9 12.7Q22 12.7 22 11.6z"
+                    />
+                  </g>
+                </svg>
+                <span>{{
                   busy() === "bookmark"
                     ? bookmarked()
                       ? "Removing…"
                       : "Saving…"
                     : bookmarked()
                       ? "Saved"
-                      : "☆ Save"
-                }}
+                      : "Save"
+                }}</span>
               </button>
               <button
                 type="button"
-                class="quiet"
+                class="quiet act-print"
+                [class.busy]="busy() === 'print'"
+                [class.animate]="pulse() === 'print'"
                 [disabled]="busy() !== null || !detail()"
                 (click)="recordPrint()"
               >
-                {{ busy() === "print" ? "Preparing…" : "Print" }}
+                <svg
+                  class="act-icon"
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <g class="print-sheet">
+                    <path class="sheet-paper" d="M7.5 2.5h9v7h-9z" />
+                    <path d="M10 5.2h4M10 7.4h2.5" />
+                  </g>
+                  <path
+                    class="print-body"
+                    d="M6.5 9.5h11a3 3 0 0 1 3 3v4H3.5v-4a3 3 0 0 1 3-3z"
+                  />
+                  <g class="print-out">
+                    <path class="sheet-paper" d="M7.5 14.5h9v6h-9z" />
+                    <path d="M10 17.5h4" />
+                  </g>
+                </svg>
+                <span>{{ busy() === "print" ? "Preparing…" : "Print" }}</span>
               </button>
             </div>
           </div>
@@ -229,8 +319,8 @@ interface PublishedArticle {
                       </svg>
                       <span>What changed in this release</span>
                       <small>
-                        {{ changes.previousVersion || "—" }} →
-                        {{ changes.currentVersion || "—" }}
+                        {{ changes.previousVersion || "unversioned" }} →
+                        {{ changes.currentVersion || "unversioned" }}
                       </small>
                     </button>
                     @if (changedOpen()) {
@@ -259,6 +349,7 @@ interface PublishedArticle {
               <kb-article-body
                 [markdown]="detail()!.body"
                 [images]="detail()!.images"
+                [view]="view()"
               />
               <section class="helpful">
                 <span>Was this article helpful?</span>
@@ -300,6 +391,7 @@ interface PublishedArticle {
                   <label class="field">
                     <span>What should change?</span>
                     <textarea
+                      kbAutoGrow
                       name="message"
                       rows="3"
                       required
@@ -328,6 +420,8 @@ interface PublishedArticle {
 })
 export class ArticlePage {
   readonly slug = input.required<string>();
+  /** Screenshot open at full size (`?view=`), handed to the body. */
+  readonly view = input<string>();
 
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
@@ -404,6 +498,18 @@ export class ArticlePage {
     });
   }
 
+  /**
+   * Which action just changed state, so its icon runs its one-shot flourish
+   * (bell ring, sparkles, printed page). Dropped for a frame first so the
+   * same flourish can replay on the next toggle.
+   */
+  readonly pulse = signal<"subscribe" | "bookmark" | "print" | null>(null);
+
+  private celebrate(kind: "subscribe" | "bookmark" | "print"): void {
+    this.pulse.set(null);
+    requestAnimationFrame(() => this.pulse.set(kind));
+  }
+
   async toggleBookmark(): Promise<void> {
     const slug = this.detail()?.slug;
     if (!slug) return;
@@ -417,6 +523,7 @@ export class ArticlePage {
           await this.api.post(`/api/me/bookmarks/${encodeURIComponent(slug)}`);
         }
         this.bookmarked.set(!this.bookmarked());
+        this.celebrate("bookmark");
         this.reader.invalidate();
         this.toasts.success(
           this.bookmarked() ? "Article saved." : "Removed from saved.",
@@ -442,6 +549,7 @@ export class ArticlePage {
           );
         }
         this.subscribed.set(!this.subscribed());
+        this.celebrate("subscribe");
         this.reader.invalidate();
         this.toasts.success(
           this.subscribed()
@@ -462,6 +570,7 @@ export class ArticlePage {
         await this.api.post(
           `/api/kb/articles/${encodeURIComponent(slug)}/print`,
         );
+        this.celebrate("print");
         window.print();
       } catch (cause) {
         toastFailure(this.toasts, cause);
@@ -502,7 +611,7 @@ export class ArticlePage {
             { helpful },
           );
           this.voted.set(helpful ? "yes" : "no");
-          this.voteMessage.set("Thanks — recorded.");
+          this.voteMessage.set("Thanks, recorded.");
         } catch (cause) {
           this.voteMessage.set("Could not record that vote.");
           toastFailure(this.toasts, cause);
