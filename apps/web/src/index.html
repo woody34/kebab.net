@@ -6,14 +6,26 @@
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' http://127.0.0.1:3000 http://localhost:3000 ws: wss:; worker-src 'self' blob:"
+      name="description"
+      content="Verified, reviewed product documentation. Search the knowledge base for step-by-step guides, walkthroughs, and release notes."
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
-      rel="stylesheet"
+    <!--
+      An explicit icon link stops the browser guessing at /favicon.ico, which
+      404s on any route the SPA router owns. The .ico stays as the fallback for
+      clients that ignore SVG icons.
+    -->
+    <link rel="icon" type="image/svg+xml" href="icon.svg" />
+    <link rel="icon" sizes="32x32" href="favicon.ico" />
+    <!--
+      Dev-time cover only: `ng serve` renders this file from Vite, so the
+      API's own Content-Security-Policy header never reaches the page there.
+      `frame-ancestors` is deliberately absent — it is header-only by spec,
+      and a meta copy is ignored with a console error. Framing is denied in
+      production by the header in SecurityHeaders.cs plus X-Frame-Options.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' http://127.0.0.1:3000 http://localhost:3000 ws: wss: https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; worker-src 'self' blob:"
     />
   </head>
   <body>

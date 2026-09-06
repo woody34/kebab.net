@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kebab.Domain\Kebab.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      SkiaSharp over ImageSharp: MIT, so there is no revenue threshold to track,
+      and WebP alone covers the whole browser matrix we serve. AVIF would need a
+      different codec and costs materially more CPU per encode.
+    -->
+    <PackageReference Include="SkiaSharp" Version="3.119.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="3.119.0" />
+    <!-- Containers run Linux; developers and CI on this repo run macOS. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.macOS" Version="3.119.0" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

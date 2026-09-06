@@ -11,14 +11,18 @@ import {
 import { RouterLink } from "@angular/router";
 import { ApiService, describeError, toastFailure } from "../api";
 import { downloadTextFile } from "../shared/download";
-import { VersionEntry } from "../models";
+import { ArticleImageSize, VersionEntry } from "../models";
 import { AvatarComponent } from "../shared/avatar.component";
 import { ArticlesStore } from "../articles";
+import { DataCache } from "../data-cache";
 import { runExclusive } from "../shared/busy";
 import { StatusBlockComponent } from "../shared/status-block.component";
 import { SessionStore } from "../session";
 import { ReviewDiffComponent } from "./review-diff.component";
+import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
 import { ToastStore } from "../shared/toast";
+import { KebabTitleStrategy } from "../shared/title-strategy";
+import { ViewTransitions } from "../shared/view-transitions";
 
 interface ReviewDetail {
   article: { id: string; slug: string; title: string; category: string };
@@ -27,6 +31,7 @@ interface ReviewDetail {
   proposedVersion?: string | null;
   proposedSourceRunId?: string | null;
   publishedVersion?: string | null;
+  images?: ArticleImageSize[];
   review?: {
     state: string;
     headRevisionId: string;
@@ -64,22 +69,31 @@ interface ReviewDetail {
     AvatarComponent,
     ReviewDiffComponent,
     StatusBlockComponent,
+    SlideIndicatorDirective,
   ],
   template: `
-    <main class="wide">
-      <a routerLink="/reviews">← Back to queue</a>
+    <main
+      id="kb-main"
+      class="wide"
+      [class.swap-a]="vt.swap() > 0 && vt.swap() % 2 === 0"
+      [class.swap-b]="vt.swap() % 2 === 1"
+      [style.--swap-from]="vt.swapDir() === 'prev' ? '-56px' : '56px'"
+    >
+      <a routerLink="/reviews" class="back-link">← Back to queue</a>
       @if (loading()) {
         <kb-status kind="loading" title="Loading this review" />
       } @else if (loadError()) {
-        <kb-status
-          kind="empty"
-          title="Could not open this review"
-          [lede]="loadError()"
-        >
-          <a routerLink="/reviews" class="primary">Back to the queue</a>
-        </kb-status>
+        <div class="glass status-card" style="margin-top: 40px">
+          <kb-status
+            kind="empty"
+            title="Could not open this review"
+            [lede]="loadError()"
+          >
+            <a routerLink="/reviews" class="primary">Back to the queue</a>
+          </kb-status>
+        </div>
       } @else if (detail()) {
-        <div class="meta-row" style="margin-top: 14px">
+        <div class="title-row">
           <h1 class="review-page-title">
             {{ detail()!.article.title }}
           </h1>
@@ -91,20 +105,28 @@ interface ReviewDetail {
         <div class="review-grid">
           <div>
             @if (detail()!.review; as review) {
-              <div class="verdict-card">
+              <div class="verdict-card glass">
                 <div class="verdict-top">
                   <p>
                     Needs {{ review.merge.approvalsRemaining }} more approval
-                    <span class="page-lede">
-                      ({{ review.merge.approvals.length }}/{{
-                        review.merge.approvals.length +
-                          review.merge.approvalsRemaining
-                      }})
-                    </span>
                   </p>
-                  <div class="meter">
-                    <span [style.width.%]="approvalPercent()"></span>
-                  </div>
+                  <span class="page-lede">
+                    {{ review.merge.approvals.length }}/{{
+                      review.merge.approvals.length +
+                        review.merge.approvalsRemaining
+                    }}
+                    approvals
+                  </span>
+                </div>
+                <div
+                  class="meter"
+                  role="progressbar"
+                  aria-label="Approval progress"
+                  [attr.aria-valuenow]="approvalPercent()"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                >
+                  <span [style.width.%]="approvalPercent()"></span>
                 </div>
                 @if (review.merge.unmetReasons.length) {
                   <ul>
@@ -113,7 +135,7 @@ interface ReviewDetail {
                     }
                   </ul>
                 }
-                <label class="field" style="margin-top: 14px">
+                <label class="field">
                   <span>Comment</span>
                   <textarea
                     rows="2"
@@ -186,7 +208,7 @@ interface ReviewDetail {
               </div>
             }
             <div class="diff-toolbar">
-              <div class="segmented" style="margin-top: 0">
+              <div class="segmented" kbSlideIndicator="button.active">
                 <button
                   type="button"
                   [class.active]="mode() === 'diff'"
@@ -203,12 +225,13 @@ interface ReviewDetail {
                 </button>
               </div>
               <div class="diff-toolbar-end">
-                <label class="changed-only">
+                <label class="switch">
                   <input
                     type="checkbox"
                     [checked]="changedOnly()"
                     (change)="onChangedOnly($event)"
                   />
+                  <span class="track" aria-hidden="true"></span>
                   Changed sections only
                 </label>
                 <div class="export-wrap">
@@ -249,10 +272,11 @@ interface ReviewDetail {
               [proposedVersion]="detail()!.proposedVersion"
               [changedOnly]="changedOnly()"
               [mode]="mode()"
+              [images]="detail()!.images"
             />
           </div>
           <aside class="rail">
-            <div class="surface-card">
+            <div class="surface-card glass flat">
               <div class="section-head">
                 <h2 class="group-label">Reviewers</h2>
                 <button
@@ -294,7 +318,7 @@ interface ReviewDetail {
                 </p>
               }
             </div>
-            <div class="surface-card">
+            <div class="surface-card glass flat">
               <h2 class="group-label">Versions</h2>
               <div class="version-rail">
                 @if (proposalRow(); as proposal) {
@@ -341,10 +365,13 @@ interface ReviewDetail {
   `,
 })
 export class ReviewDetailPage {
+  readonly vt = inject(ViewTransitions);
   readonly articleId = input.required<string>();
 
   private readonly api = inject(ApiService);
   private readonly articles = inject(ArticlesStore);
+  private readonly kbCache = inject(DataCache).scope("kb");
+  private readonly reviews = inject(DataCache).scope("reviews");
   private readonly toasts = inject(ToastStore);
   readonly session = inject(SessionStore);
   readonly detail = signal<ReviewDetail | null>(null);
@@ -366,7 +393,15 @@ export class ReviewDetailPage {
     return need === 0 ? 100 : Math.round((have / need) * 100);
   });
 
+  private readonly titles = inject(KebabTitleStrategy);
+
   constructor() {
+    effect(() => {
+      const title = this.detail()?.article.title;
+      if (title) {
+        this.titles.setPageTitle(`Review: ${title}`);
+      }
+    });
     effect(() => {
       const articleId = this.articleId();
       untracked(() => {
@@ -480,6 +515,7 @@ export class ReviewDetailPage {
         return;
       }
       this.assigning.set(false);
+      this.reviews.invalidate();
       this.toasts.success("Assignees saved.");
       await this.load(this.articleId(), { quiet: true });
     });
@@ -500,6 +536,7 @@ export class ReviewDetailPage {
         toastFailure(this.toasts, cause);
         return;
       }
+      this.reviews.invalidate();
       if (kind === "Approve") {
         await this.drive("approve", { nested: true });
         return;
@@ -546,6 +583,11 @@ export class ReviewDetailPage {
         toastFailure(this.toasts, cause);
         return;
       }
+      // Any decision changes this review and can change what readers see;
+      // drop both caches so the queue, this detail, and the knowledge base
+      // are re-read on next view.
+      this.reviews.invalidate();
+      this.kbCache.invalidate();
       switch (action) {
         case "approve":
           this.toasts.success("Revision approved.");
@@ -574,18 +616,28 @@ export class ReviewDetailPage {
     articleId: string,
     options?: { quiet?: boolean },
   ): Promise<void> {
-    if (!options?.quiet) {
-      this.loading.set(true);
-    }
-    try {
-      const detail = await this.api.get<ReviewDetail>(
-        `/api/reviews/${encodeURIComponent(articleId)}`,
-      );
+    const path = `/api/reviews/${encodeURIComponent(articleId)}`;
+    const apply = (detail: ReviewDetail) => {
       this.detail.set(detail);
       this.assigneeDraft.set(detail.review?.assignees.join(", ") ?? "");
       this.loadError.set(null);
+    };
+    const cached = this.reviews.peek<ReviewDetail>(path);
+    if (cached) {
+      apply(cached.value);
+      this.loading.set(false);
+      if (cached.fresh) {
+        return;
+      }
+    } else if (!options?.quiet) {
+      this.loading.set(true);
+    }
+    try {
+      apply(await this.reviews.get<ReviewDetail>(path));
     } catch (cause) {
-      this.loadError.set(describeError(cause));
+      if (!cached) {
+        this.loadError.set(describeError(cause));
+      }
     } finally {
       this.loading.set(false);
     }

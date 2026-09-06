@@ -8,7 +8,12 @@ import {
   getVideoDurationMs,
   importVideo,
 } from "@argo-video/cli";
-import { loadArgoInternals, pinnedArgoVersion, type ArgoInternals } from "./argo-runtime.ts";
+import {
+  assertSingleOnnxRuntime,
+  loadArgoInternals,
+  pinnedArgoVersion,
+  type ArgoInternals,
+} from "./argo-runtime.ts";
 import { isUnsupportedTtsDeviceError, ttsDevice } from "./env.ts";
 import { ensureFfmpegOnPath } from "./ffmpeg.ts";
 import { captionsName, polishedVideoName, rawVideoName } from "./media-names.ts";
@@ -265,6 +270,7 @@ type KokoroEngineLike = {
 };
 
 async function defaultKokoroEngine(): Promise<unknown> {
+  assertSingleOnnxRuntime();
   const { engines } = await import("@argo-video/cli");
   const device = ttsDevice();
   console.log(`  Kokoro TTS device: ${device}`);

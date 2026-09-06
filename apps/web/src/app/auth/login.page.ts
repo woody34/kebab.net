@@ -1,48 +1,49 @@
-import { Component, inject, signal } from "@angular/core";
-import { ActivatedRoute, Router } from "@angular/router";
+import { Component, inject, input, signal } from "@angular/core";
+import { Router } from "@angular/router";
 import { ApiError, ApiService } from "../api";
 import { inAppPath } from "./return-path";
 import { DemoAccount } from "../models";
 import { SessionStore } from "../session";
 import { TenantStore } from "../tenant";
+import { AvatarComponent } from "../shared/avatar.component";
 
 @Component({
   selector: "kb-login",
+  imports: [AvatarComponent],
   template: `
-    <div class="login-shell">
-      <div class="login-hero">
-        <div class="banner-dots" aria-hidden="true"></div>
-        <div class="banner-inner">
-          <p class="wordmark">
-            @if (tenant.copy().logoUrl) {
-              <img
-                [src]="tenant.copy().logoUrl"
-                [alt]="tenant.copy().companyName"
-              />
-            } @else {
-              {{ tenant.copy().logoText }}
-            }
-          </p>
-          <h1>{{ tenant.copy().appTitle }}</h1>
+    <main id="kb-main" class="login-shell">
+      <div class="login-intro">
+        <div class="login-brand">
+          @if (tenant.copy().logoUrl) {
+            <img
+              [src]="tenant.copy().logoUrl"
+              [alt]="tenant.copy().companyName"
+            />
+          } @else {
+            <span class="brand-mark" aria-hidden="true"></span>
+          }
+          <span>{{ eyebrow() }}</span>
         </div>
+        <h1>Verified answers,<br />one search away.</h1>
+        <p>
+          There is no public knowledge base. Sign in with the email and password
+          for your kebab account.
+        </p>
       </div>
       <form
-        class="login-card"
+        class="login-card glass"
         (submit)="submit($event)"
         [attr.aria-busy]="session.loading()"
       >
-        <h1>Sign in</h1>
-        <p class="page-lede">
-          There is no public knowledge base. Use the email and password for your
-          kebab account.
-        </p>
+        <h2>Sign in</h2>
         @if (plugin(); as id) {
           <p class="auth-plugin">
             Signing in through the <code>{{ id }}</code> auth sidecar.
           </p>
-        }
-        @if (session.error(); as message) {
-          <p class="error" role="alert">{{ message }}</p>
+        } @else {
+          <p class="auth-plugin">
+            Use the email and password for your account.
+          </p>
         }
         <label class="field">
           <span>Email</span>
@@ -50,6 +51,7 @@ import { TenantStore } from "../tenant";
             type="email"
             name="email"
             autocomplete="username"
+            placeholder="you@kebab.local"
             required
             [disabled]="session.loading()"
             [value]="email()"
@@ -62,33 +64,43 @@ import { TenantStore } from "../tenant";
             type="password"
             name="password"
             autocomplete="current-password"
+            placeholder="••••••••"
             required
             [disabled]="session.loading()"
             [value]="password()"
             (input)="onPassword($event)"
           />
         </label>
+        @if (session.error(); as message) {
+          <p class="error" role="alert">{{ message }}</p>
+        }
         <button type="submit" class="primary" [disabled]="session.loading()">
           {{ session.loading() ? "Signing in…" : "Sign in" }}
         </button>
         @if (demo().length) {
+          <div class="demo-divider">Development accounts</div>
           <div class="demo-list">
-            <p>Development accounts — click one to sign in</p>
             @for (account of demo(); track account.email) {
               <button
                 type="button"
+                class="demo-row"
                 [disabled]="session.loading()"
                 (click)="signInAs(account)"
               >
-                {{ account.name }} · {{ account.email }} ({{
-                  account.roles.join(", ")
-                }})
+                <kb-avatar [name]="account.name" />
+                <span class="acct-id">
+                  <strong>{{ account.name }}</strong>
+                  <span>{{ account.email }}</span>
+                </span>
+                <span class="chip role plain acct-role">
+                  {{ account.roles.join(", ") }}
+                </span>
               </button>
             }
           </div>
         }
       </form>
-    </div>
+    </main>
   `,
 })
 export class LoginPage {
@@ -96,7 +108,8 @@ export class LoginPage {
   readonly tenant = inject(TenantStore);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
-  private readonly route = inject(ActivatedRoute);
+  /** Where to go after signing in (`?next=`), bound from the route. */
+  readonly next = input<string>();
   readonly email = signal("");
   readonly password = signal("");
   readonly demo = signal<DemoAccount[]>([]);
@@ -105,6 +118,13 @@ export class LoginPage {
   constructor() {
     void this.loadPlugin();
     void this.loadDemo();
+  }
+
+  eyebrow(): string {
+    const copy = this.tenant.copy();
+    return copy.companyName === copy.appTitle
+      ? copy.appTitle
+      : `${copy.companyName} · ${copy.appTitle}`;
   }
 
   onEmail(event: Event): void {
@@ -132,8 +152,7 @@ export class LoginPage {
     } catch {
       return;
     }
-    const next = this.route.snapshot.queryParamMap.get("next");
-    await this.router.navigateByUrl(inAppPath(next));
+    await this.router.navigateByUrl(inAppPath(this.next() ?? null));
   }
 
   private async loadPlugin(): Promise<void> {

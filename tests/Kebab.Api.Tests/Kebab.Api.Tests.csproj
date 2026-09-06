@@ -33,6 +33,7 @@
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Assets\Kebab.Infrastructure.Assets.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Auth\Kebab.Infrastructure.Auth.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
+    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Images\Kebab.Infrastructure.Images.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.Memory\Kebab.Infrastructure.Memory.csproj" />
     <ProjectReference Include="..\..\src\Kebab.Infrastructure.MemoryAuth\Kebab.Infrastructure.MemoryAuth.csproj" />
     <ProjectReference Include="..\..\plugins\sqlserver\Kebab.Sidecar.Sql.csproj" />

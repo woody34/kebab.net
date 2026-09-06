@@ -12,7 +12,8 @@ import {
 } from "@angular/core";
 import { Router } from "@angular/router";
 import { ApiService, toastFailure } from "../api";
-import { ArticlesStore } from "../articles";
+import { ArticlesStore, matchesQuery } from "../articles";
+import { SKIP_VIEW_TRANSITION } from "../shared/view-transitions";
 import { SearchOverlay } from "./search-overlay";
 import { TenantStore } from "../tenant";
 import { ToastStore } from "../shared/toast";
@@ -26,7 +27,11 @@ type SearchMode = "results" | "request" | "sent";
   imports: [StatusBlockComponent],
   template: `
     @if (overlay.open()) {
-      <div class="modal" (click)="close()">
+      <div
+        class="modal"
+        [class.closing]="overlay.closing()"
+        (click)="dismiss()"
+      >
         <div
           #panel
           class="panel"
@@ -192,18 +197,13 @@ export class SearchModalComponent {
   private readonly panel = viewChild<ElementRef<HTMLElement>>("panel");
 
   readonly matches = computed(() => {
-    const term = this.term().trim().toLowerCase();
-    const articles = this.store.articles();
-    if (!term) {
-      return articles;
-    }
-    return articles.filter(
-      (article) =>
-        article.title.toLowerCase().includes(term) ||
-        article.category.toLowerCase().includes(term) ||
-        article.slug.toLowerCase().includes(term),
-    );
+    const term = this.term();
+    return this.store
+      .articles()
+      .filter((article) => matchesQuery(article, term));
   });
+
+  private mirrorTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly activeOptionId = computed(() =>
     this.mode() === "results" && this.matches().length
@@ -217,8 +217,9 @@ export class SearchModalComponent {
 
   constructor() {
     effect(() => {
-      if (this.overlay.open()) {
-        this.term.set("");
+      if (this.overlay.active()) {
+        // Reopening on a filtered knowledge base picks the filter back up.
+        this.term.set(this.onKnowledgeBase() ? this.currentQuery() : "");
         this.error.set(null);
         this.active.set(0);
         this.mode.set("results");
@@ -236,6 +237,68 @@ export class SearchModalComponent {
   onTerm(event: Event): void {
     this.term.set((event.target as HTMLInputElement).value);
     this.mode.set("results");
+    this.mirrorQuery();
+  }
+
+  /**
+   * On the knowledge base, keep ?q= in step with the typed term so the list
+   * behind the modal narrows to the same matches. The URL update skips the
+   * view transition so typing stays immediate; the real transition runs when
+   * a result is chosen, morphing the (already visible) row into the article.
+   */
+  private mirrorQuery(): void {
+    if (!this.onKnowledgeBase()) {
+      return;
+    }
+    if (this.mirrorTimer !== null) {
+      clearTimeout(this.mirrorTimer);
+    }
+    this.mirrorTimer = setTimeout(() => {
+      this.mirrorTimer = null;
+      void this.setQuery(this.term().trim() || null, true);
+    }, 120);
+  }
+
+  private onKnowledgeBase(): boolean {
+    return this.router.url.split("?")[0] === "/";
+  }
+
+  private currentQuery(): string {
+    // The modal is not a routed component, so it reads the live URL.
+    const q = this.router.parseUrl(this.router.url).queryParams["q"];
+    return typeof q === "string" ? q : "";
+  }
+
+  private setQuery(
+    q: string | null,
+    skipTransition: boolean,
+  ): Promise<boolean> {
+    return this.router.navigate([], {
+      queryParams: { q },
+      queryParamsHandling: "merge",
+      replaceUrl: true,
+      info: skipTransition ? SKIP_VIEW_TRANSITION : undefined,
+    });
+  }
+
+  /**
+   * Close without choosing. The modal fades out first; only then is the
+   * background filter cleared with a view transition, so the snapshot never
+   * contains the half-faded overlay and the rows float back on a clean page.
+   */
+  dismiss(): void {
+    if (this.mirrorTimer !== null) {
+      clearTimeout(this.mirrorTimer);
+      this.mirrorTimer = null;
+    }
+    this.close();
+    if (this.onKnowledgeBase() && this.currentQuery()) {
+      setTimeout(() => {
+        if (!this.overlay.open() && this.currentQuery()) {
+          void this.setQuery(null, false);
+        }
+      }, SearchOverlay.EXIT_MS + 20);
+    }
   }
 
   onRequestTopic(event: Event): void {
@@ -266,12 +329,12 @@ export class SearchModalComponent {
       this.overlay.show();
       return;
     }
-    if (!this.overlay.open()) {
+    if (!this.overlay.active()) {
       return;
     }
     if (event.key === "Escape") {
       event.preventDefault();
-      this.close();
+      this.dismiss();
       return;
     }
     if (event.key === "Tab") {
@@ -298,8 +361,31 @@ export class SearchModalComponent {
   }
 
   openArticle(slug: string): void {
+    if (this.mirrorTimer !== null) {
+      clearTimeout(this.mirrorTimer);
+      this.mirrorTimer = null;
+    }
+    this.overlay.releaseFocus();
     this.close();
-    void this.router.navigate(["/articles", slug]);
+    void this.leaveTo(slug);
+  }
+
+  /**
+   * Clear ?q= (replacing the history entry) before leaving so Back lands on
+   * the unfiltered list, while `pending` keeps the list narrowed for the
+   * transition snapshot so the chosen row morphs into the article title.
+   */
+  private async leaveTo(slug: string): Promise<void> {
+    const term = this.term().trim();
+    if (this.onKnowledgeBase() && term) {
+      this.overlay.pending.set(term);
+      await this.setQuery(null, true);
+    }
+    try {
+      await this.router.navigate(["/articles", slug]);
+    } finally {
+      this.overlay.pending.set(null);
+    }
   }
 
   async submitRequest(event: Event): Promise<void> {

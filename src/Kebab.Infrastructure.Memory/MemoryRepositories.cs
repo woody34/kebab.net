@@ -105,7 +105,8 @@ public sealed class InMemoryArticleRepository : IArticleRepository
             [.. revision.Standards],
             revision.Version,
             revision.CreatedAt,
-            revision.CreatedBy);
+            revision.CreatedBy,
+            [.. revision.AssetSizes]);
 }
 
 public sealed class InMemoryReviewRepository : IReviewRepository

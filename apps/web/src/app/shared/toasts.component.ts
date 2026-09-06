@@ -7,7 +7,7 @@ import { ToastStore } from "./toast";
     <div class="toasts" aria-live="polite" aria-relevant="additions">
       @for (toast of toasts.items(); track toast.id) {
         <div
-          class="toast"
+          class="toast glass2"
           [class.toast-success]="toast.kind === 'success'"
           [class.toast-error]="toast.kind === 'error'"
           [attr.role]="toast.kind === 'error' ? 'alert' : 'status'"

@@ -56,7 +56,10 @@ public sealed class SecurityHeadersTests : IClassFixture<KebabWebFactory>
         Assert.Contains("frame-ancestors 'none'", csp, StringComparison.Ordinal);
         Assert.Contains("object-src 'none'", csp, StringComparison.Ordinal);
         Assert.Contains("script-src 'self'", csp, StringComparison.Ordinal);
-        Assert.DoesNotContain("unsafe-eval", csp, StringComparison.Ordinal);
+        // WebAssembly compilation is allowed for the assistant's fallback
+        // model; eval() and new Function() stay banned.
+        Assert.Contains("'wasm-unsafe-eval'", csp, StringComparison.Ordinal);
+        Assert.DoesNotContain("'unsafe-eval'", csp, StringComparison.Ordinal);
         Assert.False(response.Headers.Contains("Strict-Transport-Security"));
     }
 

@@ -47,6 +47,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.EntraAuth", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.Memory", "plugins\memory\Kebab.Sidecar.Memory.csproj", "{D7E1DEBA-8571-4960-95E2-EE64739531A7}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.Images", "src\Kebab.Infrastructure.Images\Kebab.Infrastructure.Images.csproj", "{BDE4742C-F21C-4E44-BB59-23CEE1994E19}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -285,6 +287,18 @@ Global
 		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Release|x64.Build.0 = Release|Any CPU
 		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Release|x86.ActiveCfg = Release|Any CPU
 		{D7E1DEBA-8571-4960-95E2-EE64739531A7}.Release|x86.Build.0 = Release|Any CPU
+		{BDE4742C-F21C-4E44-BB59-23CEE1994E19}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BDE4742C-F21C-4E44-BB59-23CEE1994E19}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BDE4742C-F21C-4E44-BB59-23CEE1994E19}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{BDE4742C-F21C-4E44-BB59-23CEE1994E19}.Debug|x64.Build.0 = Debug|Any CPU
+		{BDE4742C-F21C-4E44-BB59-23CEE1994E19}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{BDE4742C-F21C-4E44-BB59-23CEE1994E19}.Debug|x86.Build.0 = Debug|Any CPU
+		{BDE4742C-F21C-4E44-BB59-23CEE1994E19}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BDE4742C-F21C-4E44-BB59-23CEE1994E19}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BDE4742C-F21C-4E44-BB59-23CEE1994E19}.Release|x64.ActiveCfg = Release|Any CPU
+		{BDE4742C-F21C-4E44-BB59-23CEE1994E19}.Release|x64.Build.0 = Release|Any CPU
+		{BDE4742C-F21C-4E44-BB59-23CEE1994E19}.Release|x86.ActiveCfg = Release|Any CPU
+		{BDE4742C-F21C-4E44-BB59-23CEE1994E19}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -309,5 +323,6 @@ Global
 		{94345E8C-5955-49A0-BDA8-623009D6902D} = {8C70B53E-D90D-C994-2E6E-D43014137C58}
 		{EED6F718-214D-4EA9-B2F5-14BAAE1358E5} = {8C70B53E-D90D-C994-2E6E-D43014137C58}
 		{D7E1DEBA-8571-4960-95E2-EE64739531A7} = {8C70B53E-D90D-C994-2E6E-D43014137C58}
+		{BDE4742C-F21C-4E44-BB59-23CEE1994E19} = {BA096601-C654-48B9-B1AA-B0DE60858830}
 	EndGlobalSection
 EndGlobal

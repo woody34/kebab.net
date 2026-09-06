@@ -93,6 +93,7 @@ public sealed partial class HumanEndpoints(
         return Ok(HumanMaps.Published(
             found.Value.Article,
             found.Value.Verification,
+            assets,
             await BylineFor(found.Value.Article)));
     }
 
@@ -152,7 +153,8 @@ public sealed partial class HumanEndpoints(
             HumanMaps.Versions(view.Article),
             view.Head?.Version,
             view.Head?.SourceRunId,
-            view.Published?.Version));
+            view.Published?.Version,
+            HumanMaps.ImageSizes(assets, view.Published, view.Head)));
     }
 
     [HttpPut("/api/reviews/{articleId}/assignees")]

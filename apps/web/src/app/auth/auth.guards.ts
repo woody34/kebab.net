@@ -1,6 +1,13 @@
 import { inject } from "@angular/core";
-import { CanActivateFn, Router } from "@angular/router";
+import { CanActivateFn, Router, UrlTree } from "@angular/router";
 import { SessionStore } from "../session";
+
+/** Route to the 403 page, recording which role the page needs. */
+function forbidden(router: Router, need: string, from: string): UrlTree {
+  return router.createUrlTree(["/forbidden"], {
+    queryParams: { need, from },
+  });
+}
 
 export const authGuard: CanActivateFn = async (_route, state) => {
   const session = inject(SessionStore);
@@ -21,33 +28,38 @@ export const guestGuard: CanActivateFn = async () => {
   return session.identity() ? router.createUrlTree(["/"]) : true;
 };
 
-export const reviewerGuard: CanActivateFn = async () => {
+export const reviewerGuard: CanActivateFn = async (_route, state) => {
   const session = inject(SessionStore);
   const router = inject(Router);
   await session.ensure();
   if (!session.identity()) {
-    return router.createUrlTree(["/login"]);
+    return router.createUrlTree(["/login"], {
+      queryParams: { next: state.url },
+    });
   }
-  return session.mayReview() ? true : router.createUrlTree(["/"]);
+  return session.mayReview() ? true : forbidden(router, "reviewers", state.url);
 };
 
-export const adminGuard: CanActivateFn = async () => {
+export const adminGuard: CanActivateFn = async (_route, state) => {
   const session = inject(SessionStore);
   const router = inject(Router);
   await session.ensure();
   if (!session.identity()) {
-    return router.createUrlTree(["/login"]);
+    return router.createUrlTree(["/login"], {
+      queryParams: { next: state.url },
+    });
   }
-  return session.mayAdmin() ? true : router.createUrlTree(["/"]);
+  return session.mayAdmin() ? true : forbidden(router, "admins", state.url);
 };
 
-export const controlGuard: CanActivateFn = async () => {
+export const controlGuard: CanActivateFn = async (_route, state) => {
   const session = inject(SessionStore);
   const router = inject(Router);
   await session.ensure();
   if (!session.identity()) {
-    return router.createUrlTree(["/login"]);
+    return router.createUrlTree(["/login"], {
+      queryParams: { next: state.url },
+    });
   }
-  return session.mayControl() ? true : router.createUrlTree(["/"]);
+  return session.mayControl() ? true : forbidden(router, "root", state.url);
 };
-

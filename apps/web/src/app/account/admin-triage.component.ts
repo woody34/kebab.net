@@ -13,6 +13,7 @@ import { SessionStore } from "../session";
 import { runExclusive } from "../shared/busy";
 import { StatusBlockComponent } from "../shared/status-block.component";
 import { ToastStore } from "../shared/toast";
+import { DataCache } from "../data-cache";
 
 interface FeedbackItem {
   id: string;
@@ -41,7 +42,7 @@ interface ArticleRequest {
   selector: "kb-admin-triage",
   imports: [RouterLink, StatusBlockComponent],
   template: `
-    <div class="list-card" style="margin-top: 20px">
+    <div class="list-card glass">
       @if (loading()) {
         <kb-status kind="loading" title="Loading reader feedback" />
       } @else if (feedback().length === 0) {
@@ -53,7 +54,7 @@ interface ArticleRequest {
         />
       } @else {
         @for (item of feedback(); track item.id) {
-          <article class="list-row" style="align-items: flex-start">
+          <article class="list-row triage-row">
             <div>
               <p class="quote">{{ item.body }}</p>
               <p class="page-lede">
@@ -97,13 +98,17 @@ interface ArticleRequest {
         }
       }
     </div>
-    <section style="margin-top: 36px">
-      <h2 class="group-label">Article requests</h2>
-      <p class="page-lede">
-        Zero-result searches where the reader asked for an article. Requesters
-        are notified on publish.
-      </p>
-      <div class="list-card" style="margin-top: 12px">
+    <section class="queue-section">
+      <div class="section-head">
+        <div>
+          <h2 class="group-label">Article requests</h2>
+          <p class="page-lede">
+            Zero-result searches where the reader asked for an article.
+            Requesters are notified on publish.
+          </p>
+        </div>
+      </div>
+      <div class="list-card glass">
         @if (loading()) {
           <kb-status kind="loading" title="Loading article requests" />
         } @else if (requests().length === 0) {
@@ -115,12 +120,10 @@ interface ArticleRequest {
           />
         } @else {
           @for (item of requests(); track item.id) {
-            <article class="list-row" style="align-items: flex-start">
+            <article class="list-row triage-row">
               <div>
-                <p>
-                  <strong>{{ item.title }}</strong>
-                </p>
-                <p class="page-lede">{{ item.reason }} — {{ item.status }}</p>
+                <p class="quote">{{ item.title }}</p>
+                <p class="page-lede">“{{ item.reason }}” — {{ item.status }}</p>
               </div>
               @if (!item.redactedAt) {
                 <div class="feedback-actions">
@@ -175,6 +178,7 @@ export class AdminTriageComponent {
   private readonly api = inject(ApiService);
   private readonly session = inject(SessionStore);
   private readonly toasts = inject(ToastStore);
+  private readonly admin = inject(DataCache).scope("admin");
   readonly errored = output<string>();
   readonly feedback = signal<FeedbackItem[]>([]);
   readonly requests = signal<ArticleRequest[]>([]);
@@ -205,6 +209,7 @@ export class AdminTriageComponent {
         toastFailure(this.toasts, cause);
         return;
       }
+      this.admin.invalidate();
       this.toasts.success("Feedback redacted.");
       await this.loadAdmin({ quiet: true });
     });
@@ -218,6 +223,7 @@ export class AdminTriageComponent {
         toastFailure(this.toasts, cause);
         return;
       }
+      this.admin.invalidate();
       this.toasts.success("Feedback resolved.");
       await this.loadAdmin({ quiet: true });
     });
@@ -237,6 +243,7 @@ export class AdminTriageComponent {
         toastFailure(this.toasts, cause);
         return;
       }
+      this.admin.invalidate();
       this.toasts.success(
         status === "in_progress" ? "Article started." : "Request fulfilled.",
       );
@@ -252,22 +259,34 @@ export class AdminTriageComponent {
         toastFailure(this.toasts, cause);
         return;
       }
+      this.admin.invalidate();
       this.toasts.success("Request redacted.");
       await this.loadAdmin({ quiet: true });
     });
   }
 
   private async loadAdmin(options?: { quiet?: boolean }): Promise<void> {
-    if (!options?.quiet) {
+    const feedback = this.admin.peek<FeedbackItem[]>("/api/admin/feedback");
+    const requests = this.admin.peek<ArticleRequest[]>(
+      "/api/admin/article-requests",
+    );
+    if (feedback && requests) {
+      this.feedback.set(feedback.value);
+      this.requests.set(requests.value);
+      this.loading.set(false);
+      if (feedback.fresh && requests.fresh) {
+        return;
+      }
+    } else if (!options?.quiet) {
       this.loading.set(true);
     }
     try {
-      this.feedback.set(
-        await this.api.get<FeedbackItem[]>("/api/admin/feedback"),
-      );
-      this.requests.set(
-        await this.api.get<ArticleRequest[]>("/api/admin/article-requests"),
-      );
+      const [fresh, freshRequests] = await Promise.all([
+        this.admin.get<FeedbackItem[]>("/api/admin/feedback"),
+        this.admin.get<ArticleRequest[]>("/api/admin/article-requests"),
+      ]);
+      this.feedback.set(fresh);
+      this.requests.set(freshRequests);
     } catch (cause) {
       this.errored.emit(describeError(cause));
     } finally {

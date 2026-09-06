@@ -30,6 +30,7 @@ apps/web/.angular/
 apps/e2e/output/
 apps/e2e/.argo-work/
 apps/e2e/test-results/
+apps/e2e/test-results-a11y/
 apps/e2e/playwright-report/
 plugins/**/node_modules/
 .kebab-assets/
@@ -47,3 +48,8 @@ src/Kebab.Api/wwwroot/*
 !.env.compose
 !.env.compose.ms
 !.env.compose.os
+
+# Local tooling and scratch output
+.DS_Store
+lighthouse-reports/
+.claude/

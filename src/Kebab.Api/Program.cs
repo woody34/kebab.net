@@ -5,6 +5,7 @@ using Kebab.Contract;
 using Kebab.Domain;
 using Kebab.Infrastructure.Auth;
 using Kebab.Infrastructure.Bus;
+using Kebab.Infrastructure.Images;
 using Kebab.Infrastructure.Memory;
 using Kebab.Infrastructure.MemoryAuth;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -28,15 +29,34 @@ builder.Services.AddSingleton<RecordService>();
 var app = builder.Build();
 app.UseExceptionHandler(ExceptionHandling.Configure);
 app.UseKebabSecurityHeaders();
+// Hashed chunks can be cached forever, but index.html names them, so it
+// must always be revalidated or a browser keeps loading a stale build.
+// Angular emits content-hashed names such as chunk-2A4PDNKH.js.
+var HashedAsset = new System.Text.RegularExpressions.Regex(@"-[A-Z0-9]{8}\.(js|css)$");
+var spaFiles = new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        var name = ctx.File.Name;
+        if (name == "index.html")
+        {
+            ctx.Context.Response.Headers.CacheControl = "no-cache";
+        }
+        else if (HashedAsset.IsMatch(name))
+        {
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        }
+    },
+};
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(spaFiles);
 app.MapControllers();
 app.MapAssets();
 
 // Unknown /api routes are errors, not SPA entry points — the frontend treats
 // an index.html answer on /api as a bug.
 app.MapFallback("/api/{**rest}", () => Results.NotFound(new ErrorBody("Not found")));
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html", spaFiles);
 app.Run();
 
 public partial class Program
@@ -280,6 +300,9 @@ public partial class Program
         services.AddSingleton<IPrintAuditRepository, BusPrintAuditRepository>();
         services.AddSingleton<IAppearanceRepository, BusAppearanceRepository>();
         services.AddSingleton<IEventPublisher, BusEventPublisher>();
+
+        services.AddSingleton<IImageCodec, SkiaImageCodec>();
+        services.AddSingleton<DerivativeCache>();
 
         var assetBase = Configured(configuration, "KEBAB_ASSET_BASE_URL") ?? "/assets";
         services.AddSingleton<IObjectStore, BusObjectStore>();

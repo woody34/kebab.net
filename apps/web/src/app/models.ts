@@ -39,6 +39,24 @@ export interface InboxItem {
   createdAt: string;
 }
 
+/** Absolute, local, readable: "Sep 6, 2026, 12:40 PM". */
+export function formatWhen(iso: string | null | undefined): string {
+  if (!iso) {
+    return "";
+  }
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) {
+    return iso;
+  }
+  return new Date(then).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 export function relativeWhen(iso: string | null | undefined): string {
   if (!iso) {
     return "";
@@ -102,4 +120,14 @@ export function queueAge(iso: string | null | undefined): string {
     day: "numeric",
     year: "numeric",
   });
+}
+
+/**
+ * Intrinsic size of one image referenced by an article body, measured by the
+ * server at ingest and keyed by the URL that appears in the body.
+ */
+export interface ArticleImageSize {
+  url: string;
+  width: number;
+  height: number;
 }

@@ -17,6 +17,13 @@ public sealed record StandardCitation(
     string? Note,
     uint? StepIndex);
 
+/// <summary>
+/// Intrinsic pixel size of a stored image asset, measured once at ingest. The
+/// reader needs it to reserve the right box before the bytes arrive; without
+/// it every screenshot pushes the text below it down as it loads.
+/// </summary>
+public sealed record AssetSize(string Key, int Width, int Height);
+
 public sealed class ArticleRevision
 {
     public required string Id { get; init; }
@@ -27,6 +34,13 @@ public sealed class ArticleRevision
     public IReadOnlyList<string> Tags { get; init; } = [];
     public IReadOnlyList<string> RelatedSlugs { get; init; } = [];
     public IReadOnlyList<string> AssetKeys { get; init; } = [];
+
+    /// <summary>
+    /// Empty for revisions stored before sizes were measured, and for assets
+    /// that are not raster images. Consumers treat a missing entry as unknown
+    /// rather than as zero.
+    /// </summary>
+    public IReadOnlyList<AssetSize> AssetSizes { get; init; } = [];
     public IReadOnlyList<RevisionNotification> Notifications { get; init; } = [];
     public IReadOnlyList<StandardCitation> Standards { get; init; } = [];
     public string? Version { get; private set; }
@@ -46,7 +60,8 @@ public sealed class ArticleRevision
         IReadOnlyList<StandardCitation> standards,
         string? version,
         string createdAt,
-        string createdBy)
+        string createdBy,
+        IReadOnlyList<AssetSize>? assetSizes = null)
     {
         var revision = new ArticleRevision
         {
@@ -57,6 +72,7 @@ public sealed class ArticleRevision
             Tags = tags,
             RelatedSlugs = relatedSlugs,
             AssetKeys = assetKeys,
+            AssetSizes = assetSizes ?? [],
             Notifications = notifications,
             Standards = standards,
             CreatedAt = createdAt,
@@ -91,7 +107,8 @@ public sealed record NewRevision(
     IReadOnlyList<RevisionNotification> Notifications,
     IReadOnlyList<StandardCitation> Standards,
     string CreatedAt,
-    string CreatedBy)
+    string CreatedBy,
+    IReadOnlyList<AssetSize>? AssetSizes = null)
 {
     public ArticleRevision ToRevision() =>
         ArticleRevision.Rehydrate(
@@ -107,5 +124,6 @@ public sealed record NewRevision(
             Standards,
             null,
             CreatedAt,
-            CreatedBy);
+            CreatedBy,
+            AssetSizes);
 }

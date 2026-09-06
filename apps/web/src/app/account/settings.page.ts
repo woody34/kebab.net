@@ -1,13 +1,13 @@
 import {
   Component,
   DestroyRef,
-  computed,
-  effect,
+  afterRenderEffect,
   inject,
+  input,
   signal,
   untracked,
 } from "@angular/core";
-import { ApiService, describeError, isCancelled, toastFailure } from "../api";
+import { ApiService, isCancelled, toastFailure } from "../api";
 import { AvatarComponent } from "../shared/avatar.component";
 import { runExclusive } from "../shared/busy";
 import { RequestScope } from "../shared/request-scope";
@@ -16,39 +16,37 @@ import { ToastStore } from "../shared/toast";
 import { isAllowedImage } from "../shared/image-file";
 import { InboxStore } from "../inbox";
 import { relativeWhen } from "../models";
+import { Profile, ProfileStore } from "../profile";
 import { SessionStore } from "../session";
 import { TenantStore } from "../tenant";
-import { RouterLink } from "@angular/router";
-
-interface Profile {
-  displayName: string;
-  title?: string | null;
-  credentials?: string | null;
-  bio?: string | null;
-  photoUrl?: string | null;
-  displayConsent: boolean;
-}
+import { Router, RouterLink } from "@angular/router";
+import { SKIP_VIEW_TRANSITION } from "../shared/view-transitions";
+import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
 
 @Component({
   selector: "kb-settings",
-  imports: [AvatarComponent, RouterLink, StatusBlockComponent],
+  imports: [
+    AvatarComponent,
+    RouterLink,
+    StatusBlockComponent,
+    SlideIndicatorDirective,
+  ],
   template: `
-    <main class="narrower">
-      <h1 class="page-title">{{ tenant.copy().settingsTitle }}</h1>
-      <p class="page-lede">
-        {{ tenant.copy().settingsLede }}
-      </p>
-      @if (error()) {
-        <p class="error">
-          {{ error() }}
-          <button type="button" class="linkish" (click)="error.set(null)">
-            Dismiss
-          </button>
-        </p>
+    <main id="kb-main" class="narrower">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">{{ tenant.copy().settingsTitle }}</h1>
+          <p class="page-lede">
+            {{ tenant.copy().settingsLede }}
+          </p>
+        </div>
+      </div>
+      @if (profiles.error(); as message) {
+        <p class="notice" role="alert">{{ message }}</p>
       }
-      <section class="surface-card pad">
+      <section class="surface-card pad glass">
         <h2>Profile</h2>
-        @if (loading()) {
+        @if (profiles.loading()) {
           <kb-status kind="loading" title="Loading your profile" />
         } @else {
           <p class="page-lede">
@@ -59,16 +57,13 @@ interface Profile {
             (submit)="saveProfile($event)"
             [attr.aria-busy]="busy() !== null"
           >
-            <div class="photo-row">
+            <div class="photo-row" style="margin-top: 20px">
               <kb-avatar
                 [photoUrl]="profile()?.photoUrl"
                 [name]="profile()?.displayName ?? session.displayName()"
               />
               <div>
-                <label
-                  class="quiet"
-                  style="display: inline-block; cursor: pointer"
-                >
+                <label class="quiet" style="cursor: pointer">
                   Change photo
                   <input
                     type="file"
@@ -87,7 +82,7 @@ interface Profile {
                 </p>
               </div>
             </div>
-            <div class="field-grid" style="margin-top: 20px">
+            <div class="field-grid">
               <label class="field">
                 <span>Display name</span>
                 <input
@@ -115,7 +110,7 @@ interface Profile {
                 rows="3"
                 placeholder="A sentence or two readers will see on your byline"
                 >{{ profile()?.bio ?? "" }}</textarea>
-              <span class="page-lede"
+              <span class="phi-note"
                 >Do not enter PHI or patient information.</span
               >
             </label>
@@ -125,6 +120,18 @@ interface Profile {
                 name="displayConsent"
                 [checked]="profile()?.displayConsent === true"
               />
+              <span class="check" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+              </span>
               <span>
                 <strong>
                   Show my name and photo on articles I review &amp; approve
@@ -151,30 +158,45 @@ interface Profile {
           </form>
         }
       </section>
-      <section class="surface-card pad" style="margin-top: 16px">
+      <section class="surface-card pad glass card-gap">
         <h2>Appearance</h2>
         <p class="page-lede">
-          Theme for this device. Printing always uses the light palette. The
-          navy banner stays navy in both themes.
+          Theme for this device. Printing always uses the light palette.
         </p>
-        <div class="segmented" style="margin-top: 14px">
+        <div
+          class="segmented"
+          kbSlideIndicator="button.active"
+          style="margin-top: 16px"
+        >
           <button
             type="button"
             [class.active]="tenant.mode() === 'light'"
             (click)="tenant.choose('light')"
           >
-            ☀ Light
+            Light
           </button>
           <button
             type="button"
             [class.active]="tenant.mode() === 'dark'"
             (click)="tenant.choose('dark')"
           >
-            ☾ Dark
+            Dark
+          </button>
+          <button
+            type="button"
+            [class.active]="tenant.mode() === 'system'"
+            (click)="tenant.choose('system')"
+          >
+            System
           </button>
         </div>
       </section>
-      <section id="inbox" class="surface-card pad" style="margin-top: 16px">
+      <section
+        id="inbox"
+        class="surface-card pad glass card-gap"
+        [class.attention]="attention() === 'inbox'"
+        (animationend)="attention.set(null)"
+      >
         <h2>Notifications</h2>
         @if (inbox.loading()) {
           <kb-status kind="loading" title="Loading notifications" />
@@ -187,7 +209,7 @@ interface Profile {
           />
         } @else {
           @for (item of inbox.items(); track item.id) {
-            <article class="list-row" style="padding-left: 0; padding-right: 0">
+            <article class="list-row inbox-row">
               <div>
                 <strong>
                   @if (inboxRoute(item.href); as link) {
@@ -221,26 +243,46 @@ export class SettingsPage {
   private readonly api = inject(ApiService);
   private readonly toasts = inject(ToastStore);
   private readonly uploads = new RequestScope(inject(DestroyRef));
-  readonly profile = signal<Profile | null>(null);
-  readonly error = signal<string | null>(null);
+  readonly profiles = inject(ProfileStore);
+  readonly profile = this.profiles.profile;
+  private readonly router = inject(Router);
+  /** Section to bring into view and pulse once (`?focus=inbox`). */
+  readonly focus = input<string>();
+  /** Section currently running its one-shot attention animation. */
+  readonly attention = signal<string | null>(null);
   readonly savedAt = signal<string | null>(null);
-  readonly loading = signal(true);
   readonly busy = signal<string | null>(null);
   readonly relativeWhen = relativeWhen;
 
-  private readonly uid = computed(() => this.session.identity()?.uid ?? null);
-
   constructor() {
-    effect(() => {
-      const uid = this.uid();
-      untracked(() => {
-        if (uid) {
-          void this.loadProfile();
-        } else {
-          this.profile.set(null);
-          this.loading.set(false);
-        }
-      });
+    afterRenderEffect(() => {
+      const target = this.focus();
+      if (!target) {
+        return;
+      }
+      untracked(() => this.spotlight(target));
+    });
+  }
+
+  /**
+   * Scroll the requested section into view and pulse it once the page
+   * transition has settled, then drop `?focus=` so a reload or back
+   * navigation does not replay it.
+   */
+  private spotlight(id: string): void {
+    const section = document.getElementById(id);
+    if (!section) {
+      return;
+    }
+    setTimeout(() => {
+      section.scrollIntoView({ behavior: "smooth", block: "center" });
+      this.attention.set(id);
+    }, 360);
+    void this.router.navigate([], {
+      queryParams: { focus: null },
+      queryParamsHandling: "merge",
+      replaceUrl: true,
+      info: SKIP_VIEW_TRANSITION,
     });
   }
 
@@ -253,7 +295,7 @@ export class SettingsPage {
     const form = new FormData(event.target as HTMLFormElement);
     await runExclusive(this.busy, "save", async () => {
       try {
-        this.profile.set(
+        this.profiles.set(
           await this.api.put<Profile>("/api/me/profile", {
             displayName: String(form.get("displayName") ?? ""),
             title: String(form.get("title") ?? "") || null,
@@ -290,7 +332,7 @@ export class SettingsPage {
     const signal = this.uploads.signal();
     await runExclusive(this.busy, "photo", async () => {
       try {
-        this.profile.set(
+        this.profiles.set(
           await this.api.post<Profile>("/api/me/profile/photo", body, {
             signal,
           }),
@@ -304,16 +346,5 @@ export class SettingsPage {
         toastFailure(this.toasts, cause);
       }
     });
-  }
-
-  private async loadProfile(): Promise<void> {
-    this.loading.set(true);
-    try {
-      this.profile.set(await this.api.get<Profile>("/api/me/profile"));
-    } catch (cause) {
-      this.error.set(describeError(cause));
-    } finally {
-      this.loading.set(false);
-    }
   }
 }

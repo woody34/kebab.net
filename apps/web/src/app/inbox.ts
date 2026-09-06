@@ -10,12 +10,14 @@ import { ApiService, describeError, toastFailure } from "./api";
 import { InboxItem } from "./models";
 import { SessionStore } from "./session";
 import { ToastStore } from "./shared/toast";
+import { DataCache } from "./data-cache";
 
 @Injectable({ providedIn: "root" })
 export class InboxStore {
   private readonly api = inject(ApiService);
   private readonly session = inject(SessionStore);
   private readonly toasts = inject(ToastStore);
+  private readonly cache = inject(DataCache).scope("inbox");
 
   readonly items = signal<InboxItem[]>([]);
   readonly error = signal<string | null>(null);
@@ -40,6 +42,7 @@ export class InboxStore {
       this.items.update((items) =>
         items.map((item) => (item.id === id ? updated : item)),
       );
+      this.cache.put("/api/me/inbox", this.items());
     } catch (cause) {
       toastFailure(this.toasts, cause);
     }
@@ -52,6 +55,7 @@ export class InboxStore {
       this.items.update((items) =>
         items.map((item) => (item.readAt ? item : { ...item, readAt: now })),
       );
+      this.cache.put("/api/me/inbox", this.items());
     } catch (cause) {
       toastFailure(this.toasts, cause);
     }
@@ -67,7 +71,7 @@ export class InboxStore {
     }
     this.loading.set(true);
     try {
-      const items = await this.api.get<InboxItem[]>("/api/me/inbox");
+      const items = await this.cache.get<InboxItem[]>("/api/me/inbox");
       if (gen !== this.generation) {
         return;
       }

@@ -1,4 +1,5 @@
 import { Component, computed, input, signal } from "@angular/core";
+import { ArticleImageSize } from "../models";
 import { ArticleBodyComponent } from "../markdown/article-body.component";
 import { StatusBlockComponent } from "../shared/status-block.component";
 import {
@@ -12,9 +13,9 @@ import {
   imports: [ArticleBodyComponent, StatusBlockComponent],
   template: `
     @if (mode() === "full") {
-      <div class="surface-card pad" style="margin-top: 10px">
+      <div class="surface-card pad glass">
         @if (proposed()) {
-          <kb-article-body [markdown]="proposed()!" />
+          <kb-article-body [markdown]="proposed()!" [images]="images()" />
         } @else {
           <kb-status
             kind="empty"
@@ -25,78 +26,88 @@ import {
         }
       </div>
     } @else {
-      <p class="page-lede" style="margin-top: 12px">
+      <p class="diff-summary">
         {{ summary() }}
       </p>
-      @for (region of visible(); track region.heading) {
-        <section class="diff-region">
-          <button
-            type="button"
-            class="diff-region-head"
-            [attr.aria-expanded]="opened(region)"
-            (click)="toggle(region)"
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 20 20"
-              fill="none"
-              width="13"
-              height="13"
-              [class.turned]="opened(region)"
+      <div class="diff-stack">
+        @for (region of visible(); track region.heading) {
+          <section class="diff-region glass flat">
+            <button
+              type="button"
+              class="diff-region-head"
+              [attr.aria-expanded]="opened(region)"
+              (click)="toggle(region)"
             >
-              <path
-                d="m7.5 15 5-5-5-5"
-                stroke="#888a8b"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-            <h3>{{ region.heading }}</h3>
-            @if (region.status !== "unchanged") {
-              <span
-                class="chip"
-                [class.warn]="region.status === 'modified'"
-                [class.ok]="region.status === 'added'"
-                [class.stale]="region.status === 'removed'"
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="none"
+                width="13"
+                height="13"
+                [class.turned]="opened(region)"
               >
-                {{ regionLabel(region.status) }}
-              </span>
+                <path
+                  d="m7.5 15 5-5-5-5"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <h2>{{ region.heading }}</h2>
+              @if (region.status !== "unchanged") {
+                <span
+                  class="chip"
+                  [class.warn]="region.status === 'modified'"
+                  [class.ok]="region.status === 'added'"
+                  [class.stale]="region.status === 'removed'"
+                >
+                  {{ regionLabel(region.status) }}
+                </span>
+              }
+            </button>
+            @if (opened(region)) {
+              <div class="split">
+                <section>
+                  <p class="eyebrow">
+                    {{ publishedEyebrow() }}
+                  </p>
+                  @if (region.published) {
+                    <kb-article-body
+                      [markdown]="region.published"
+                      [images]="images()"
+                    />
+                  } @else {
+                    <p class="empty">No published revision yet.</p>
+                  }
+                </section>
+                <section>
+                  <p class="eyebrow">
+                    {{ proposedEyebrow() }}
+                  </p>
+                  @if (region.proposed) {
+                    <kb-article-body
+                      [markdown]="region.proposed"
+                      [images]="images()"
+                    />
+                  } @else {
+                    <p class="empty">Removed in this proposal.</p>
+                  }
+                </section>
+              </div>
             }
-          </button>
-          @if (opened(region)) {
-            <div class="split">
-              <section>
-                <p class="eyebrow">
-                  {{ publishedEyebrow() }}
-                </p>
-                @if (region.published) {
-                  <kb-article-body [markdown]="region.published" />
-                } @else {
-                  <p class="empty">No published revision yet.</p>
-                }
-              </section>
-              <section>
-                <p class="eyebrow">
-                  {{ proposedEyebrow() }}
-                </p>
-                @if (region.proposed) {
-                  <kb-article-body [markdown]="region.proposed" />
-                } @else {
-                  <p class="empty">Removed in this proposal.</p>
-                }
-              </section>
-            </div>
-          }
-        </section>
-      }
-      @if (visible().length === 0) {
-        <kb-status
-          kind="empty"
-          title="No sections to compare"
-          lede="Turn off Changed sections only to see the full article, or wait for a proposal that edits the body."
-        />
-      }
+          </section>
+        }
+        @if (visible().length === 0) {
+          <div class="glass status-card">
+            <kb-status
+              kind="empty"
+              title="No sections to compare"
+              lede="Turn off Changed sections only to see the full article, or wait for a proposal that edits the body."
+            />
+          </div>
+        }
+      </div>
     }
   `,
 })
@@ -106,6 +117,8 @@ export class ReviewDiffComponent {
   readonly publishedVersion = input<string | null | undefined>(null);
   readonly proposedVersion = input<string | null | undefined>(null);
   readonly changedOnly = input(true);
+  /** Passed through so both sides of the diff size their screenshots too. */
+  readonly images = input<readonly ArticleImageSize[] | null | undefined>(null);
   readonly mode = input<"diff" | "full">("diff");
 
   private readonly toggled = signal<Record<string, boolean>>({});

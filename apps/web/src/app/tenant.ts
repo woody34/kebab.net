@@ -1,4 +1,11 @@
-import { DestroyRef, Injectable, computed, effect, inject, signal } from "@angular/core";
+import {
+  DestroyRef,
+  Injectable,
+  computed,
+  effect,
+  inject,
+  signal,
+} from "@angular/core";
 import { HttpClient } from "@angular/common/http";
 
 export interface ThemeTokens {
@@ -66,7 +73,10 @@ export type ThemeMode = "light" | "dark" | "system";
 
 const MODE_KEY = "kebab.theme";
 
-export const BRANDING_DEFAULTS: Omit<TenantConfig, "theme" | "docIdPrefix" | "supportContact"> = {
+export const BRANDING_DEFAULTS: Omit<
+  TenantConfig,
+  "theme" | "docIdPrefix" | "supportContact"
+> = {
   appTitle: "Knowledge Base",
   logoText: "Knowledge Base",
   logoUrl: null,
@@ -81,14 +91,15 @@ export const BRANDING_DEFAULTS: Omit<TenantConfig, "theme" | "docIdPrefix" | "su
   notificationsEmpty: "No notifications.",
   notificationsMarkAll: "Mark all read",
   notificationsViewAll: "View all notifications",
-  knowledgeBaseTitle: "Knowledge Base",
-  knowledgeBaseLede: "How-to guides generated from verified product walks.",
+  knowledgeBaseTitle: "Articles",
+  knowledgeBaseLede: "Verified step-by-step guides.",
   reviewTitle: "Review queue",
   reviewLede: "Revisions waiting on a human decision.",
   feedbackTitle: "Feedback",
   feedbackLede: "Reader comments and article requests.",
   settingsTitle: "Settings",
-  settingsLede: "Your reviewer identity and how the knowledge base looks for you.",
+  settingsLede:
+    "Your reviewer identity and how the knowledge base looks for you.",
   showKnowledgeBaseNav: true,
   showSideNav: true,
   showSaved: true,
@@ -111,6 +122,13 @@ export class TenantStore {
     return { ...BRANDING_DEFAULTS, ...config };
   });
 
+  /** Resolved theme: the explicit choice, else the OS preference. */
+  readonly dark = computed(
+    () =>
+      this.mode() === "dark" ||
+      (this.mode() === "system" && this.prefersDark()),
+  );
+
   constructor() {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = (event: MediaQueryListEvent) =>
@@ -123,15 +141,17 @@ export class TenantStore {
     void this.reload();
 
     effect(() => {
+      const dark = this.dark();
+      const root = document.documentElement;
+      // The stylesheet carries the full light and dark glass palettes; the
+      // attribute is what switches them, so it applies before config.json
+      // resolves and even when it never does.
+      root.dataset["theme"] = dark ? "dark" : "light";
       const config = this.config();
       if (!config) {
         return;
       }
-      const dark =
-        this.mode() === "dark" ||
-        (this.mode() === "system" && this.prefersDark());
       const palette = dark ? config.theme.dark : config.theme.light;
-      const root = document.documentElement;
       for (const [token, value] of Object.entries(palette)) {
         if (typeof value === "string") {
           root.style.setProperty(cssVariable(token), value);

@@ -24,6 +24,8 @@ This repository is a **polyglot monorepo**: proto pins tool versions, moon owns 
 
 Node **22 LTS** is required for `docs-capture` / Kokoro — Node 25 can crash native ONNX. Proto pins that version. `docs-capture` also needs npm install scripts enabled so `onnxruntime-node` can build.
 
+Polish must run with exactly one copy of `@huggingface/transformers` in `apps/e2e/node_modules`. Argo's Whisper transcriber and `kokoro-js` each depend on it, and each copy loads its own native `onnxruntime-node`; two ONNX Runtime dylibs in one process crash Kokoro with SIGSEGV/SIGABRT. The `overrides` entry in `apps/e2e/package.json` pins them to one version — check it with `npm --prefix apps/e2e ls @huggingface/transformers --all` if polish starts dying in native code.
+
 ## Setup
 
 ```sh
@@ -54,12 +56,12 @@ JSON-only fixtures (no media): `moon run seed`.
 
 Without Docker: `cp .env.example .env` (`KEBAB_BUS=loopback`) then `moon run dev`.
 
-| email | password | role |
-|---|---|---|
-| rhea@kebab.local | reader | Reader |
-| rae@kebab.local | reviewer | Reviewer |
-| ada@kebab.local | admin | Admin |
-| root@kebab.local | root | Root |
+| email            | password | role     |
+| ---------------- | -------- | -------- |
+| rhea@kebab.local | reader   | Reader   |
+| rae@kebab.local  | reviewer | Reviewer |
+| ada@kebab.local  | admin    | Admin    |
+| root@kebab.local | root     | Root     |
 
 Root opens `/control`. Login issues an HttpOnly `kebab.sid` cookie.
 
@@ -99,6 +101,7 @@ moon run deps-start-os
 moon run deps-stop
 moon run docs-e2e
 moon run docs-capture
+moon run e2e:a11y         # WCAG 2.1 AA gate (axe-core + keyboard/focus checks)
 moon run build-prod-ms    # systemd image: NATS + SQL/Azure/Entra sidecars + API
 moon run build-prod-os    # systemd image: NATS + Mongo/GCS/Better Auth sidecars + API
 ```
@@ -112,6 +115,42 @@ docker compose -f deploy/docker-compose.prod-os.yml up
 # Compare image size, RSS, and time to /api/health:
 ./deploy/benchmark.sh
 ```
+
+## Accessibility
+
+kebab targets **WCAG 2.1 AA**, the standard the ADA is enforced against.
+
+```bash
+moon run e2e:a11y
+```
+
+The gate runs two suites against the real UI, in dark, light, and a 320px
+viewport:
+
+- `apps/e2e/a11y/a11y.spec.ts` scans every surface (login, listing, article,
+  search modal, account and notification popovers, review queue and detail,
+  settings, feedback triage, control) with axe-core, and fails on any
+  violation of `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, or `best-practice`.
+- `apps/e2e/a11y/a11y-keyboard.spec.ts` covers what a rule engine cannot see:
+  the skip link, per-route document titles, the route-change announcement,
+  focus trapping and restoration in the search modal and popovers, keyboard
+  operation of the walkthrough player, and reflow at 320px.
+
+Colour is checked twice. `ThemeContrastTests` asserts the palette the API
+ships clears 4.5:1 on the page background, on each tinted chip fill, and for
+accent-button ink, so a regression fails a unit test rather than waiting for a
+browser. **A tenant that overrides `KEBAB_TENANT_THEME` owns that check for its
+own palette** — the tests only cover the shipped defaults.
+
+Two known gaps, both deliberate:
+
+- Walkthrough videos ship with captions but no separate audio description
+  (WCAG 1.2.5). The article body carries the same steps as text and
+  screenshots, so the video is a media alternative for text; label it that way
+  in any conformance claim.
+- An article's rendered markdown repeats its title as an `<h1>`, so article
+  pages have two level-one headings. Valid, but the body heading would be
+  better demoted to `<h2>`.
 
 ## Layout
 

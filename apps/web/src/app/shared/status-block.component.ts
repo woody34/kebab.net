@@ -8,7 +8,12 @@ import { Component, input } from "@angular/core";
   selector: "kb-status",
   template: `
     @if (kind() === "loading" && layout() === "list") {
-      <div class="list-card" role="status" aria-live="polite" aria-busy="true">
+      <div
+        class="list-card glass"
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+      >
         <span class="sr-only">{{ title() }}</span>
         <div class="skeleton-row"></div>
         <div class="skeleton-row"></div>

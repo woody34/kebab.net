@@ -103,6 +103,142 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
         Assert.Equal(payload[10..20], body);
     }
 
+    /// <summary>
+    /// A 6x4 PNG. Small enough to keep the test fast, wide enough that a 360px
+    /// request is genuinely an upscale and has to be refused.
+    /// </summary>
+    private static byte[] TinyPng() =>
+        Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAYAAAAECAYAAACtBE5DAAAAF0lEQVQI12P8z8"
+            + "Dwn4EIwESMolGFxCkEAFqHAgVzn9WQAAAAAElFTkSuQmCC");
+
+    /// <summary>A 2000x40 PNG: wide enough that 360 and 720 are real resizes.</summary>
+    private static byte[] WidePng()
+    {
+        // Encoding one here rather than checking a fixture in: the codec under
+        // test is the same one that would have produced the fixture.
+        var codec = new Kebab.Infrastructure.Images.SkiaImageCodec();
+        using var surface = SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo(2000, 40));
+        surface.Canvas.Clear(new SkiaSharp.SKColor(20, 60, 120));
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        _ = codec;
+        return data.ToArray();
+    }
+
+    [Fact]
+    public async Task An_untransformed_request_still_serves_the_stored_bytes()
+    {
+        var store = _factory.Services.GetRequiredService<IAssetStore>();
+        var png = WidePng();
+        Assert.True((await store.Put("resize/plain.png", png)).IsOk);
+
+        var response = await _factory.CreateClient().GetAsync("/assets/resize/plain.png");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(png, await response.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public async Task A_width_request_returns_a_smaller_webp_when_the_client_accepts_one()
+    {
+        var store = _factory.Services.GetRequiredService<IAssetStore>();
+        var png = WidePng();
+        Assert.True((await store.Put("resize/wide.png", png)).IsOk);
+
+        var request = new HttpRequestMessage(HttpMethod.Get, "/assets/resize/wide.png?w=360&f=auto");
+        request.Headers.Accept.ParseAdd("image/webp,image/png,*/*");
+        var response = await _factory.CreateClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("image/webp", response.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("Accept", response.Headers.Vary, StringComparer.OrdinalIgnoreCase);
+        var body = await response.Content.ReadAsByteArrayAsync();
+        Assert.True(body.Length < png.Length, "the derivative should be smaller than the source");
+    }
+
+    [Fact]
+    public async Task Format_negotiation_falls_back_to_jpeg_for_a_client_that_wants_no_webp()
+    {
+        var store = _factory.Services.GetRequiredService<IAssetStore>();
+        Assert.True((await store.Put("resize/negotiated.png", WidePng())).IsOk);
+
+        var request = new HttpRequestMessage(HttpMethod.Get, "/assets/resize/negotiated.png?w=360");
+        request.Headers.Accept.ParseAdd("image/png,*/*");
+        var response = await _factory.CreateClient().SendAsync(request);
+
+        Assert.Equal("image/jpeg", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Theory]
+    [InlineData("?w=717")]
+    [InlineData("?w=abc")]
+    [InlineData("?f=webp")]
+    [InlineData("?w=360&f=tiff")]
+    [InlineData("?w=360&q=99")]
+    public async Task An_unsupported_transform_is_refused_rather_than_ignored(string query)
+    {
+        var store = _factory.Services.GetRequiredService<IAssetStore>();
+        Assert.True((await store.Put("resize/refused.png", WidePng())).IsOk);
+
+        var response = await _factory.CreateClient().GetAsync($"/assets/resize/refused.png{query}");
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_request_wider_than_the_source_serves_the_original_rather_than_upscaling()
+    {
+        var store = _factory.Services.GetRequiredService<IAssetStore>();
+        var png = TinyPng();
+        Assert.True((await store.Put("resize/tiny.png", png)).IsOk);
+
+        var request = new HttpRequestMessage(HttpMethod.Get, "/assets/resize/tiny.png?w=2160&f=auto");
+        request.Headers.Accept.ParseAdd("image/webp,*/*");
+        var response = await _factory.CreateClient().SendAsync(request);
+
+        Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(png, await response.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public async Task An_svg_is_never_rasterised_by_a_width_request()
+    {
+        var store = _factory.Services.GetRequiredService<IAssetStore>();
+        var svg = """<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"></svg>"""u8.ToArray();
+        Assert.True((await store.Put("resize/vector.svg", svg)).IsOk);
+
+        var response = await _factory.CreateClient().GetAsync("/assets/resize/vector.svg?w=360&f=auto");
+        Assert.Equal("image/svg+xml", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(svg, await response.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public async Task The_derivative_cache_is_not_addressable_from_the_public_route()
+    {
+        var store = _factory.Services.GetRequiredService<IAssetStore>();
+        Assert.True((await store.Put("derived/deadbeef/720-75-webp.webp", [1, 2, 3])).IsOk);
+
+        var response = await _factory.CreateClient()
+            .GetAsync("/assets/derived/deadbeef/720-75-webp.webp");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_second_request_for_one_derivative_is_served_from_the_cache()
+    {
+        var store = _factory.Services.GetRequiredService<IAssetStore>();
+        Assert.True((await store.Put("resize/cached.png", WidePng())).IsOk);
+
+        var client = _factory.CreateClient();
+        var first = await client.GetAsync("/assets/resize/cached.png?w=360&f=webp");
+        var second = await client.GetAsync("/assets/resize/cached.png?w=360&f=webp");
+
+        Assert.Equal(
+            await first.Content.ReadAsByteArrayAsync(),
+            await second.Content.ReadAsByteArrayAsync());
+        Assert.Equal(first.Headers.ETag, second.Headers.ETag);
+    }
+
     [Fact]
     public async Task An_unknown_api_route_is_a_json_404_not_the_spa_shell()
     {

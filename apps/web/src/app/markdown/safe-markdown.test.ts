@@ -81,6 +81,50 @@ test("renders images and unescapes brackets in alt text", () => {
   );
 });
 
+test("a stored asset renders responsively at the column's width", () => {
+  const html = renderSafe("![Step one](/assets/slug/rev/01.png)", {
+    images: new Map([
+      ["/assets/slug/rev/01.png", { width: 2880, height: 1620 }],
+    ]),
+  });
+  assert.match(html, /src="\/assets\/slug\/rev\/01\.png\?w=720&amp;f=auto"/);
+  assert.match(html, /width="2880" height="1620"/);
+  assert.match(html, /sizes="\(max-width: 720px\) 100vw, 720px"/);
+});
+
+// Angular's sanitiser drops anything outside its allowlist from [innerHTML],
+// so emitting these here would be silently thrown away; the directive adds
+// them to the live DOM instead.
+test("emits only attributes that survive the sanitiser", () => {
+  const html = renderSafe("![Step one](/assets/slug/rev/01.png)");
+  assert.doesNotMatch(html, /<button/);
+  assert.doesNotMatch(html, /loading=/);
+  assert.doesNotMatch(html, /decoding=/);
+});
+
+test("srcset never offers a width the source cannot fill", () => {
+  const html = renderSafe("![Narrow](/assets/slug/rev/01.png)", {
+    images: new Map([["/assets/slug/rev/01.png", { width: 800, height: 600 }]]),
+  });
+  assert.match(html, /360w/);
+  assert.match(html, /720w/);
+  assert.doesNotMatch(html, /1080w/);
+});
+
+test("an image of unknown size still renders, without a reserved box", () => {
+  const html = renderSafe("![Unknown](/assets/slug/rev/01.png)");
+  assert.match(html, /<img /);
+  assert.doesNotMatch(html, /width="/);
+  assert.match(html, /srcset=/);
+});
+
+test("media the ingest never stored renders as a labelled placeholder", () => {
+  const html = renderSafe("![Open the queue](./_images/slug/01-queue.png)");
+  assert.doesNotMatch(html, /<img/);
+  assert.match(html, /class="missing-media/);
+  assert.match(html, /aria-label="Screenshot not available: Open the queue"/);
+});
+
 test("drops images with non-http(s) schemes, keeping the alt text", () => {
   const html = renderSafe("![x](javascript:alert(1))");
   assert.doesNotMatch(html, /<img/);
@@ -209,4 +253,22 @@ test("safeUrl allows relative paths and http(s), rejects the rest", () => {
   assert.equal(safeUrl('https://x.test/a"b'), null);
   assert.equal(safeUrl(null), null);
   assert.equal(safeUrl(""), null);
+});
+
+test("renders numbered steps as an ordered list", () => {
+  const html = renderSafe(
+    "Do this:\n1. Open **Contracts**\n2. Pick one\n3) Export",
+  );
+  assert.match(html, /<p>Do this:<\/p>/);
+  assert.match(
+    html,
+    /<ol><li>Open <strong>Contracts<\/strong><\/li><li>Pick one<\/li><li>Export<\/li><\/ol>/,
+  );
+});
+
+test("renders code spans and emphasis without restyling code contents", () => {
+  const html = renderSafe("Run `npm **test**` then *check* the log");
+  assert.match(html, /<code>npm \*\*test\*\*<\/code>/);
+  assert.match(html, /<em>check<\/em>/);
+  assert.doesNotMatch(html, /<code>npm <strong>/);
 });

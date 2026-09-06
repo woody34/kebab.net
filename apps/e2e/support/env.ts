@@ -127,7 +127,8 @@ export function shouldPublish(): boolean {
  * Node's Transformers.js / kokoro-js accept `cpu` (and sometimes coreml /
  * webgpu). `wasm` is a browser device — passing it here fails with
  * `Unsupported device: "wasm"`. Native onnxruntime-node still SIGSEGVs on
- * Node 25; prefer Node 22 LTS. Set `KEBAB_TTS_DEVICE=wasm` only to force
+ * Node 25, and on any Node when two copies of @huggingface/transformers load
+ * two ONNX Runtime dylibs into one process; prefer Node 22 LTS. Set `KEBAB_TTS_DEVICE=wasm` only to force
  * a retry-to-cpu experiment against a WASM-capable runtime.
  */
 export function ttsDevice(): "cpu" | "wasm" {
@@ -148,7 +149,9 @@ export function polishChildCrashHint(
   }
   const lines = [
     `Kokoro TTS crashed (${signal}) under Node ${process.version}.`,
-    "Native onnxruntime-node SIGSEGVs on Node 25 and when npm skipped that package's install scripts.",
+    "Most often the dependency tree has two copies of @huggingface/transformers (Argo's Whisper and kokoro-js), so two native onnxruntime-node dylibs load into one process and corrupt each other.",
+    "Check npm --prefix apps/e2e ls @huggingface/transformers --all: it must report exactly one copy, held there by the `overrides` entry in apps/e2e/package.json.",
+    "Native onnxruntime-node also SIGSEGVs on Node 25 and when npm skipped that package's install scripts.",
     "Prefer Node 22 LTS. Re-run npm --prefix apps/e2e install with scripts enabled so the ONNX binding is built.",
   ];
   const major = Number.parseInt(process.versions.node, 10);

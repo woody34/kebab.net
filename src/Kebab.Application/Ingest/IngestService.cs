@@ -35,9 +35,23 @@ public sealed class IngestService(
     IArticleRepository articles,
     IReviewRepository reviews,
     IAssetStore assets,
-    IEventPublisher events)
+    IEventPublisher events,
+    // Optional: measuring is an enhancement to what the reader can render, not
+    // a precondition of accepting an article. Without it, sizes stay unknown
+    // and the reader falls back to laying out without a reserved box.
+    IImageCodec? images = null)
 {
     private static readonly Actor Pipeline = new("docs-pipeline", "Docs pipeline", [Role.Admin]);
+
+    /// <summary>
+    /// Bodies stored here are served over HTTP by the reader, where the
+    /// builder's portable <c>./_images</c> form resolves against the SPA's
+    /// base href to a path no route owns — a 404 and a broken image on the
+    /// page. A referenced medium whose bytes never arrived is named as missing
+    /// instead, which is the truth and shows up in review.
+    /// </summary>
+    private static readonly BuildArticleOptions StoredBodyOptions =
+        new(OmitUnresolvedMedia: true);
     private readonly EventAnnouncer _events = new(events);
 
     public async Task<Result<IngestOutcome, IngestError>> Ingest(IngestRequest request)
@@ -198,6 +212,7 @@ public sealed class IngestService(
     {
         var urls = new Dictionary<string, string>(StringComparer.Ordinal);
         var keys = new List<string>();
+        var sizes = new List<AssetSize>();
         foreach (var filename in ReferencedMedia(request.Steps))
         {
             if (!request.Assets.TryGetValue(filename, out var bytes))
@@ -214,11 +229,18 @@ public sealed class IngestService(
 
             urls[filename] = stored.Value!;
             keys.Add(key);
+
+            // Decode once, here, rather than on every page view. Video and SVG
+            // simply measure as nothing.
+            if (images?.Measure(bytes) is { } size)
+            {
+                sizes.Add(new AssetSize(key, size.Width, size.Height));
+            }
         }
 
         return Result<NewRevision, IngestError>.Ok(new NewRevision(
             revisionId,
-            ArticleBodyBuilder.Build(request.Steps, urls, new BuildArticleOptions()),
+            ArticleBodyBuilder.Build(request.Steps, urls, StoredBodyOptions),
             request.Steps.SourceRunId,
             request.Steps.FeatureFlag,
             request.Steps.Tags ?? [],
@@ -227,7 +249,8 @@ public sealed class IngestService(
             RevisionNotifications(request.Steps),
             RevisionStandards(request.Steps),
             at,
-            Pipeline.Uid));
+            Pipeline.Uid,
+            sizes));
     }
 
     private async Task<Result<ArticleRevision?, IngestError>> UnchangedBase(
@@ -313,7 +336,7 @@ public sealed class IngestService(
         }
 
         return Fingerprint(
-            ArticleBodyBuilder.Build(request.Steps, digestUrls, new BuildArticleOptions()),
+            ArticleBodyBuilder.Build(request.Steps, digestUrls, StoredBodyOptions),
             media,
             RevisionNotifications(request.Steps),
             request.Steps.FeatureFlag,

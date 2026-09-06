@@ -7,6 +7,7 @@ import { SessionStore } from "../session";
 import { runExclusive } from "../shared/busy";
 import { StatusBlockComponent } from "../shared/status-block.component";
 import { TenantStore } from "../tenant";
+import { DataCache } from "../data-cache";
 
 interface ReviewQueueItem {
   articleId: string;
@@ -30,8 +31,8 @@ interface ReviewQueue {
   selector: "kb-review-queue",
   imports: [RouterLink, StatusBlockComponent],
   template: `
-    <main class="narrow">
-      <div class="queue-head">
+    <main id="kb-main" class="narrow">
+      <div class="page-head">
         <div>
           <h1 class="review-page-title">{{ tenant.copy().reviewTitle }}</h1>
           <p class="page-lede">
@@ -50,21 +51,19 @@ interface ReviewQueue {
         </div>
       </div>
       @if (error()) {
-        <p class="error">{{ error() }}</p>
+        <p class="notice" role="alert">{{ error() }}</p>
       }
       @if (message()) {
         <p class="page-lede">{{ message() }}</p>
       }
       @if (loading()) {
-        <div style="margin-top: 20px">
-          <kb-status
-            kind="loading"
-            layout="list"
-            title="Loading the review queue"
-          />
-        </div>
+        <kb-status
+          kind="loading"
+          layout="list"
+          title="Loading the review queue"
+        />
       } @else if (!error()) {
-        <div class="list-card" style="margin-top: 20px">
+        <div class="list-card glass">
           @for (item of queue().inReview; track item.articleId) {
             <a
               class="list-row queue-row"
@@ -74,11 +73,25 @@ interface ReviewQueue {
                 <span class="queue-title">{{ item.title }}</span>
                 <span class="meta">{{ meta(item, "submitted") }}</span>
               </span>
-              <span class="queue-end">
+              <span class="row-end">
                 @if (item.noteCount) {
                   <span class="note-count">{{ notes(item.noteCount) }}</span>
                 }
                 <span class="chip">In review</span>
+                <svg
+                  class="chevron"
+                  aria-hidden="true"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M9 6l6 6-6 6" />
+                </svg>
               </span>
             </a>
           }
@@ -92,7 +105,7 @@ interface ReviewQueue {
           }
         </div>
 
-        <section style="margin-top: 36px">
+        <section class="queue-section">
           <div class="section-head">
             <div>
               <h2 class="group-label">Approved — awaiting publish</h2>
@@ -115,7 +128,7 @@ interface ReviewQueue {
               </button>
             }
           </div>
-          <div class="list-card" style="margin-top: 12px">
+          <div class="list-card glass flat">
             @for (item of queue().awaitingPublish; track item.articleId) {
               <a
                 class="list-row queue-row"
@@ -125,7 +138,7 @@ interface ReviewQueue {
                   <span class="queue-title">{{ item.title }}</span>
                   <span class="meta">{{ meta(item, "approved") }}</span>
                 </span>
-                <span class="queue-end">
+                <span class="row-end">
                   @if (item.noteCount) {
                     <span class="note-count">{{ notes(item.noteCount) }}</span>
                   }
@@ -144,13 +157,17 @@ interface ReviewQueue {
           </div>
         </section>
 
-        <section style="margin-top: 36px">
-          <h2 class="group-label">Needs re-verification</h2>
-          <p class="page-lede">
-            Published articles whose automated check is failing or skipped, or
-            whose review is overdue.
-          </p>
-          <div class="list-card" style="margin-top: 12px">
+        <section class="queue-section">
+          <div class="section-head">
+            <div>
+              <h2 class="group-label">Needs re-verification</h2>
+              <p class="page-lede">
+                Published articles whose automated check is failing or skipped,
+                or whose review is overdue.
+              </p>
+            </div>
+          </div>
+          <div class="list-card glass flat">
             @for (item of queue().needsReverification; track item.articleId) {
               <a
                 class="list-row queue-row"
@@ -160,7 +177,7 @@ interface ReviewQueue {
                   <span class="queue-title">{{ item.title }}</span>
                   <span class="meta">{{ publishedMeta(item) }}</span>
                 </span>
-                <span class="queue-end">
+                <span class="row-end">
                   <span class="chip warn">{{
                     item.staleReason || "Needs re-verification"
                   }}</span>
@@ -186,6 +203,7 @@ export class ReviewQueuePage {
   readonly session = inject(SessionStore);
   private readonly api = inject(ApiService);
   private readonly articles = inject(ArticlesStore);
+  private readonly reviews = inject(DataCache).scope("reviews");
   readonly queue = signal<ReviewQueue>({
     inReview: [],
     awaitingPublish: [],
@@ -232,17 +250,27 @@ export class ReviewQueuePage {
           ? `Published ${published} article(s).`
           : `Published ${published} article(s), ${failed} failed.`,
       );
+      this.reviews.invalidate();
       await this.articles.refresh();
       await this.load({ quiet: true });
     });
   }
 
   private async load(options?: { quiet?: boolean }): Promise<void> {
-    if (!options?.quiet) {
+    const cached = this.reviews.peek<ReviewQueue>("/api/reviews");
+    if (cached) {
+      // Paint the last known queue at once; refresh behind it if stale.
+      this.queue.set(cached.value);
+      this.error.set(null);
+      this.loading.set(false);
+      if (cached.fresh) {
+        return;
+      }
+    } else if (!options?.quiet) {
       this.loading.set(true);
     }
     try {
-      this.queue.set(await this.api.get<ReviewQueue>("/api/reviews"));
+      this.queue.set(await this.reviews.get<ReviewQueue>("/api/reviews"));
       this.error.set(null);
     } catch (cause) {
       this.error.set(

@@ -15,8 +15,8 @@ public static class BrandingDefaults
     public const string NotificationsEmpty = "No notifications.";
     public const string NotificationsMarkAll = "Mark all read";
     public const string NotificationsViewAll = "View all notifications";
-    public const string KnowledgeBaseTitle = "Knowledge Base";
-    public const string KnowledgeBaseLede = "How-to guides generated from verified product walks.";
+    public const string KnowledgeBaseTitle = "Articles";
+    public const string KnowledgeBaseLede = "Verified step-by-step guides.";
     public const string ReviewTitle = "Review queue";
     public const string ReviewLede = "Revisions waiting on a human decision.";
     public const string FeedbackTitle = "Feedback";

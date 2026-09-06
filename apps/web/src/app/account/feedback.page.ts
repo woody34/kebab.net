@@ -6,13 +6,17 @@ import { AdminTriageComponent } from "./admin-triage.component";
   selector: "kb-feedback",
   imports: [AdminTriageComponent],
   template: `
-    <main class="narrow">
-      <h1 class="page-title">{{ tenant.copy().feedbackTitle }}</h1>
-      <p class="page-lede">
-        {{ tenant.copy().feedbackLede }}
-      </p>
+    <main id="kb-main" class="narrow">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">{{ tenant.copy().feedbackTitle }}</h1>
+          <p class="page-lede">
+            {{ tenant.copy().feedbackLede }}
+          </p>
+        </div>
+      </div>
       @if (error()) {
-        <p class="error">{{ error() }}</p>
+        <p class="notice" role="alert">{{ error() }}</p>
       }
       <kb-admin-triage (errored)="error.set($event)" />
     </main>

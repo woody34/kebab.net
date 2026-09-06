@@ -97,6 +97,8 @@ test("polishChildCrashHint explains SIGSEGV from native Kokoro", () => {
   assert.match(hint ?? "", /onnxruntime-node/);
   assert.doesNotMatch(hint ?? "", /WASM/);
   assert.doesNotMatch(hint ?? "", /This run set KEBAB_TTS_DEVICE=cpu/);
+  assert.match(hint ?? "", /two copies of @huggingface\/transformers/);
+  assert.match(polishChildCrashHint("SIGABRT") ?? "", /overrides/);
 });
 
 function withEnv(name: string, value: string | undefined, run: () => void): void {

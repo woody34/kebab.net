@@ -13,6 +13,38 @@ export function argoPackageDir(): string {
   return join(argoDistDir(), "..");
 }
 
+/**
+ * Argo's Whisper transcriber and kokoro-js each import
+ * `@huggingface/transformers`, and every copy of that package loads its own
+ * native `onnxruntime-node`. Two ONNX Runtime dylibs in one process corrupt
+ * each other's C++ globals: Kokoro then dies with SIGSEGV/SIGABRT, a bogus
+ * "Preferred output locations must have the same size as output names", or a
+ * GC-time BaseObject assertion. Keep the tree deduped to one copy — the
+ * `overrides` entry in package.json — and fail loudly if that slips.
+ */
+export function transformersCopies(): string[] {
+  const dependents = ["@argo-video/cli", "kokoro-js"];
+  const resolved = new Set<string>();
+  for (const dependent of dependents) {
+    const from = createRequire(require.resolve(dependent));
+    resolved.add(from.resolve("@huggingface/transformers"));
+  }
+  return [...resolved].sort();
+}
+
+export function assertSingleOnnxRuntime(copies = transformersCopies()): void {
+  if (copies.length <= 1) {
+    return;
+  }
+  throw new Error(
+    [
+      `Found ${copies.length} copies of @huggingface/transformers; each loads its own native onnxruntime-node and they crash each other:`,
+      ...copies.map((path) => `  ${path}`),
+      "Dedupe the tree (apps/e2e package.json `overrides`) and re-run npm --prefix apps/e2e install.",
+    ].join("\n"),
+  );
+}
+
 export function pinnedArgoVersion(): string {
   const pkg = JSON.parse(readFileSync(join(argoPackageDir(), "package.json"), "utf8")) as {
     version: string;

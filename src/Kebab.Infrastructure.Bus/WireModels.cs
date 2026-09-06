@@ -59,7 +59,9 @@ internal sealed record RevisionWire(
     IReadOnlyList<StandardCitation> Standards,
     string? Version,
     string CreatedAt,
-    string CreatedBy)
+    string CreatedBy,
+    // Defaulted so a revision persisted before sizes existed still deserialises.
+    IReadOnlyList<AssetSize>? AssetSizes = null)
 {
     public static RevisionWire From(ArticleRevision revision) =>
         new(
@@ -75,7 +77,8 @@ internal sealed record RevisionWire(
             revision.Standards,
             revision.Version,
             revision.CreatedAt,
-            revision.CreatedBy);
+            revision.CreatedBy,
+            revision.AssetSizes);
 
     public ArticleRevision ToRevision() =>
         ArticleRevision.Rehydrate(
@@ -91,7 +94,8 @@ internal sealed record RevisionWire(
             Standards,
             Version,
             CreatedAt,
-            CreatedBy);
+            CreatedBy,
+            AssetSizes);
 }
 
 internal sealed record ReviewWire(

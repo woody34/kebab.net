@@ -40,7 +40,7 @@ test("captures Access the knowledge base", async ({ page, docs }) => {
   });
 
   await submitLogin(page, accounts.reader);
-  await expect(page.getByRole("heading", { name: "Knowledge Base", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Articles", exact: true })).toBeVisible();
   await recorder.step({
     id: "primary-nav",
     label: "Read the primary navigation",
@@ -51,7 +51,7 @@ test("captures Access the knowledge base", async ({ page, docs }) => {
       "The top bar is the primary navigation. Knowledge Base is for every signed-in account. Review is for reviewers. Feedback is for admins. Settings is your profile. Control is for root.",
   });
 
-  await human.click(page.getByRole("button", { name: /Find answers/ }));
+  await human.click(page.getByRole("button", { name: /Search the knowledge base/ }));
   await expect(
     page.getByRole("dialog", { name: "Search the knowledge base" }),
   ).toBeVisible();
@@ -62,7 +62,7 @@ test("captures Access the knowledge base", async ({ page, docs }) => {
     label: "Search from the navy banner",
     screenshotFilename: "03-search.png",
     caption:
-      "The navy banner stays at the top of every page. On the home page it is a large Find answers field; on other pages it shrinks to Search the knowledge base. Click it or press ⌘K (Ctrl+K on Windows and Linux).\n\nType to filter published articles by title, category, or slug. Arrow keys move the highlight, Enter opens the article, Esc closes the palette. If nothing matches, choose Request this article — you are notified when the requested topic publishes.",
+      "The navy banner stays at the top of every page. On the home page it is a large Search the knowledge base field; on other pages it shrinks to a Search button. Click it or press ⌘K (Ctrl+K on Windows and Linux).\n\nType to filter published articles by title, category, or slug. Arrow keys move the highlight, Enter opens the article, Esc closes the palette. If nothing matches, choose Request this article — you are notified when the requested topic publishes.",
     narration:
       "Search from the navy banner, or press command K. If nothing matches, you can request a new article.",
   });

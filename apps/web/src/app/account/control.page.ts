@@ -5,6 +5,7 @@ import { TenantStore } from "../tenant";
 import { RequestScope } from "../shared/request-scope";
 import { ToastStore } from "../shared/toast";
 import { isAllowedImage } from "../shared/image-file";
+import { DataCache } from "../data-cache";
 
 interface AppearanceOverlay {
   companyName?: string | null;
@@ -46,14 +47,18 @@ type ControlSurface =
   selector: "kb-control",
   imports: [StatusBlockComponent],
   template: `
-    <main class="wide">
-      <h1 class="page-title">{{ tenant.copy().controlNavTitle }}</h1>
-      <p class="page-lede">
-        Click a page in the mock header to edit it. Empty fields keep the
-        compiled default.
-      </p>
+    <main id="kb-main" class="wide">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">{{ tenant.copy().controlNavTitle }}</h1>
+          <p class="page-lede">
+            Pick a page in the preview toolbar to edit it. Empty fields keep the
+            compiled default.
+          </p>
+        </div>
+      </div>
       @if (error()) {
-        <p class="error">
+        <p class="notice" role="alert">
           {{ error() }}
           <button type="button" class="linkish" (click)="error.set(null)">
             Dismiss
@@ -66,13 +71,14 @@ type ControlSurface =
       @if (loading()) {
         <kb-status kind="loading" title="Loading appearance" />
       } @else {
-        <form class="control-stage" (submit)="save($event)">
+        <form class="control-stage glass" (submit)="save($event)">
           <header class="control-chrome">
+            <span class="control-eyebrow" aria-hidden="true">PREVIEW</span>
             <button
               type="button"
               class="control-wordmark"
               [class.active]="tab() === 'brand'"
-              [attr.aria-selected]="tab() === 'brand'"
+              [attr.aria-expanded]="tab() === 'brand'"
               aria-controls="control-panel-brand"
               id="control-tab-brand"
               (click)="selectTab('brand')"
@@ -83,14 +89,11 @@ type ControlSurface =
                   [alt]="tenant.copy().companyName"
                 />
               } @else {
+                <span class="brand-mark" aria-hidden="true"></span>
                 {{ tenant.copy().companyName }}
               }
             </button>
-            <nav
-              class="control-chrome-nav"
-              role="tablist"
-              aria-label="Pages to edit"
-            >
+            <nav class="control-chrome-nav" aria-label="Pages to edit">
               <label
                 class="control-tab"
                 [class.active]="tab() === 'knowledgeBase'"
@@ -98,9 +101,6 @@ type ControlSurface =
                 <input
                   type="text"
                   name="knowledgeBaseNavTitle"
-                  role="tab"
-                  [attr.aria-selected]="tab() === 'knowledgeBase'"
-                  aria-controls="control-panel-knowledgeBase"
                   id="control-tab-knowledgeBase"
                   [value]="overlay().knowledgeBaseNavTitle ?? ''"
                   [placeholder]="tenant.copy().knowledgeBaseNavTitle"
@@ -112,9 +112,6 @@ type ControlSurface =
                 <input
                   type="text"
                   name="reviewNavTitle"
-                  role="tab"
-                  [attr.aria-selected]="tab() === 'review'"
-                  aria-controls="control-panel-review"
                   id="control-tab-review"
                   [value]="overlay().reviewNavTitle ?? ''"
                   [placeholder]="tenant.copy().reviewNavTitle"
@@ -126,9 +123,6 @@ type ControlSurface =
                 <input
                   type="text"
                   name="feedbackNavTitle"
-                  role="tab"
-                  [attr.aria-selected]="tab() === 'feedback'"
-                  aria-controls="control-panel-feedback"
                   id="control-tab-feedback"
                   [value]="overlay().feedbackNavTitle ?? ''"
                   [placeholder]="tenant.copy().feedbackNavTitle"
@@ -140,9 +134,6 @@ type ControlSurface =
                 <input
                   type="text"
                   name="settingsNavTitle"
-                  role="tab"
-                  [attr.aria-selected]="tab() === 'settings'"
-                  aria-controls="control-panel-settings"
                   id="control-tab-settings"
                   [value]="overlay().settingsNavTitle ?? ''"
                   [placeholder]="tenant.copy().settingsNavTitle"
@@ -154,9 +145,6 @@ type ControlSurface =
                 <input
                   type="text"
                   name="controlNavTitle"
-                  role="tab"
-                  [attr.aria-selected]="tab() === 'control'"
-                  aria-controls="control-panel-control"
                   id="control-tab-control"
                   [value]="overlay().controlNavTitle ?? ''"
                   [placeholder]="tenant.copy().controlNavTitle"
@@ -178,14 +166,14 @@ type ControlSurface =
           <div
             class="control-canvas"
             id="control-panel-brand"
-            role="tabpanel"
+            role="group"
             aria-labelledby="control-tab-brand"
             [hidden]="tab() !== 'brand'"
           >
-            <h2 class="group-label">Header</h2>
+            <h2 class="group-label">Toolbar</h2>
             <p class="page-lede">
-              Logo and company name on the navy banner. Notifications copy in
-              the bell menu.
+              Logo and company name in the floating toolbar. Notifications copy
+              in the bell menu.
             </p>
             @if (tenant.copy().logoUrl) {
               <img
@@ -215,7 +203,10 @@ type ControlSurface =
                 [placeholder]="tenant.copy().companyName"
               />
             </label>
-            <aside class="notif-panel control-notif" aria-label="Notifications">
+            <aside
+              class="pop notif-panel control-notif"
+              aria-label="Notifications"
+            >
               <div class="notif-head">
                 <input
                   type="text"
@@ -256,7 +247,7 @@ type ControlSurface =
           <div
             class="control-canvas"
             id="control-panel-knowledgeBase"
-            role="tabpanel"
+            role="group"
             aria-labelledby="control-tab-knowledgeBase"
             [hidden]="tab() !== 'knowledgeBase'"
           >
@@ -289,6 +280,18 @@ type ControlSurface =
                 name="showKnowledgeBaseNav"
                 [checked]="flag('showKnowledgeBaseNav')"
               />
+              <span class="check" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+              </span>
               <span>Show the knowledge base item in the top nav</span>
             </label>
             <label class="consent">
@@ -297,6 +300,18 @@ type ControlSurface =
                 name="showSideNav"
                 [checked]="flag('showSideNav')"
               />
+              <span class="check" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+              </span>
               <span>Show the category side nav</span>
             </label>
             <label class="consent">
@@ -305,6 +320,18 @@ type ControlSurface =
                 name="showSaved"
                 [checked]="flag('showSaved')"
               />
+              <span class="check" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+              </span>
               <span>Show the Saved filter</span>
             </label>
             <label class="consent">
@@ -313,7 +340,19 @@ type ControlSurface =
                 name="showSearch"
                 [checked]="flag('showSearch')"
               />
-              <span>Show search (banner and ⌘K)</span>
+              <span class="check" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+              </span>
+              <span>Show search (toolbar and ⌘K)</span>
             </label>
             <label class="consent">
               <input
@@ -321,6 +360,18 @@ type ControlSurface =
                 name="showStale"
                 [checked]="flag('showStale')"
               />
+              <span class="check" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+              </span>
               <span>Show stale chips</span>
             </label>
           </div>
@@ -328,12 +379,12 @@ type ControlSurface =
           <div
             class="control-canvas"
             id="control-panel-review"
-            role="tabpanel"
+            role="group"
             aria-labelledby="control-tab-review"
             [hidden]="tab() !== 'review'"
           >
-            <div class="queue-head">
-              <div>
+            <div class="page-head" style="margin: 0">
+              <div style="flex: 1; min-width: 240px">
                 <input
                   class="ghost-title review"
                   type="text"
@@ -360,7 +411,7 @@ type ControlSurface =
           <div
             class="control-canvas"
             id="control-panel-feedback"
-            role="tabpanel"
+            role="group"
             aria-labelledby="control-tab-feedback"
             [hidden]="tab() !== 'feedback'"
           >
@@ -384,7 +435,7 @@ type ControlSurface =
           <div
             class="control-canvas"
             id="control-panel-settings"
-            role="tabpanel"
+            role="group"
             aria-labelledby="control-tab-settings"
             [hidden]="tab() !== 'settings'"
           >
@@ -404,14 +455,14 @@ type ControlSurface =
               aria-label="Settings lede"
               >{{ overlay().settingsLede ?? "" }}</textarea>
             <section
-              class="surface-card pad control-mock-card"
+              class="surface-card pad glass flat control-mock-card"
               aria-hidden="true"
             >
               <h2>Profile</h2>
               <p class="page-lede">Reviewer identity lives on Settings.</p>
             </section>
             <section
-              class="surface-card pad control-mock-card"
+              class="surface-card pad glass flat control-mock-card"
               aria-hidden="true"
             >
               <h2>Appearance</h2>
@@ -422,7 +473,7 @@ type ControlSurface =
           <div
             class="control-canvas"
             id="control-panel-control"
-            role="tabpanel"
+            role="group"
             aria-labelledby="control-tab-control"
             [hidden]="tab() !== 'control'"
           >
@@ -454,6 +505,7 @@ export class ControlPage {
   private readonly api = inject(ApiService);
   private readonly toasts = inject(ToastStore);
   private readonly uploads = new RequestScope(inject(DestroyRef));
+  private readonly control = inject(DataCache).scope("control");
   readonly overlay = signal<AppearanceOverlay>({});
   readonly error = signal<string | null>(null);
   readonly saved = signal(false);
@@ -524,6 +576,7 @@ export class ControlPage {
         },
       );
       this.overlay.set(editor.overlay);
+      this.control.put("/api/control/appearance", editor);
       await this.tenant.reload();
       this.saved.set(true);
       this.toasts.success("Appearance saved.");
@@ -560,6 +613,7 @@ export class ControlPage {
         { signal },
       );
       this.overlay.set(editor.overlay);
+      this.control.put("/api/control/appearance", editor);
       await this.tenant.reload();
       this.saved.set(true);
       this.toasts.success("Logo updated.");
@@ -574,9 +628,20 @@ export class ControlPage {
   }
 
   private async load(): Promise<void> {
-    this.loading.set(true);
+    const cached = this.control.peek<AppearanceEditor>(
+      "/api/control/appearance",
+    );
+    if (cached) {
+      this.overlay.set(cached.value.overlay ?? {});
+      this.loading.set(false);
+      if (cached.fresh) {
+        return;
+      }
+    } else {
+      this.loading.set(true);
+    }
     try {
-      const editor = await this.api.get<AppearanceEditor>(
+      const editor = await this.control.get<AppearanceEditor>(
         "/api/control/appearance",
       );
       this.overlay.set(editor.overlay ?? {});

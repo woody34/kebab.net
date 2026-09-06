@@ -6,13 +6,26 @@ using System.Text.Json.Nodes;
 
 namespace Kebab.Contract;
 
+/// <summary>
+/// Rendering options. <c>OmitUnresolvedMedia</c> names media whose bytes were
+/// never supplied as missing, rather than pointing at the base path and hoping;
+/// a caller storing the body for later HTTP delivery wants that, because the
+/// guessed URL would 404 and render as a broken image.
+/// </summary>
 public sealed record BuildArticleOptions(
     string? ImageBasePath = null,
     string? VideoBasePath = null,
-    string? StandardsDisclaimer = null);
+    string? StandardsDisclaimer = null,
+    bool OmitUnresolvedMedia = false);
 
 public static class ArticleBodyBuilder
 {
+    /// <summary>
+    /// Portable form: a body rendered outside the app sits next to an
+    /// <c>_images</c> folder. Callers that serve bodies over HTTP instead —
+    /// where that relative path resolves to a route nobody owns — set
+    /// <see cref="BuildArticleOptions.OmitUnresolvedMedia"/>.
+    /// </summary>
     private const string DefaultImageBasePath = "./_images";
     private const string NotificationsIntro =
         "## Notifications\n\nThis workflow sends the following notifications automatically. Recipients are shown as roles; each message is shown at the step that triggers it.";
@@ -28,8 +41,12 @@ public static class ArticleBodyBuilder
         BuildArticleOptions? options = null)
     {
         options ??= new BuildArticleOptions();
-        var imageBase = options.ImageBasePath ?? DefaultImageBasePath;
-        var videoBase = options.VideoBasePath ?? imageBase;
+        var imageBase = options.OmitUnresolvedMedia
+            ? options.ImageBasePath
+            : options.ImageBasePath ?? DefaultImageBasePath;
+        var videoBase = options.OmitUnresolvedMedia
+            ? options.VideoBasePath
+            : options.VideoBasePath ?? imageBase;
         var resolver = new AssetResolver(EncodeUriComponent(article.Slug), imageBase, videoBase, assetUrls);
 
         var sections = new List<string>
@@ -87,7 +104,9 @@ public static class ArticleBodyBuilder
             parts.Add(caption);
         }
 
-        parts.Add(VideoFence(resolver.VideoUrl(video.Filename), video.Caption, Captions(video, resolver), steps));
+        parts.Add(resolver.VideoUrl(video.Filename) is { } src
+            ? VideoFence(src, video.Caption, Captions(video, resolver), steps)
+            : MissingMediaFence(video.Filename, video.Caption ?? "Walkthrough"));
         return string.Join("\n\n", parts);
     }
 
@@ -106,7 +125,9 @@ public static class ArticleBodyBuilder
             return null;
         }
 
-        return new CaptionsTrack(resolver.VideoUrl(filename), language, label);
+        return resolver.VideoUrl(filename) is { } src
+            ? new CaptionsTrack(src, language, label)
+            : null;
     }
 
     private static string? Prerequisites(ArticleStepsJson article)
@@ -128,7 +149,9 @@ public static class ArticleBodyBuilder
             parts.Add(caption);
         }
 
-        parts.Add($"![{EscapeAlt(step.Label)}]({resolver.ImageUrl(step.ScreenshotFilename)})");
+        parts.Add(resolver.ImageUrl(step.ScreenshotFilename) is { } imageUrl
+            ? $"![{EscapeAlt(step.Label)}]({imageUrl})"
+            : MissingMediaFence(step.ScreenshotFilename, step.Label));
         if (Present(step.ComplianceNote) is { } note)
         {
             parts.Add(Blockquote($"**Compliance note:** {note}"));
@@ -248,6 +271,19 @@ public static class ArticleBodyBuilder
         return Fence("clio-video", node);
     }
 
+    /// <summary>
+    /// A referenced screenshot or video whose bytes never arrived. Naming it in
+    /// the body keeps the gap visible to a reviewer — the alternative, a URL
+    /// pointing at nothing, renders as a broken image and reads as a bug in the
+    /// reader rather than a hole in the source material.
+    /// </summary>
+    private static string MissingMediaFence(string filename, string label) =>
+        Fence("clio-missing-media", new JsonObject
+        {
+            ["filename"] = filename,
+            ["label"] = label,
+        });
+
     private static string NotificationFence(StepNotification notification)
     {
         var node = new JsonObject { ["channel"] = notification.Channel };
@@ -360,17 +396,19 @@ public static class ArticleBodyBuilder
 
     private sealed class AssetResolver(
         string slugSegment,
-        string imageBasePath,
-        string videoBasePath,
+        string? imageBasePath,
+        string? videoBasePath,
         IReadOnlyDictionary<string, string> assetUrls)
     {
-        public string ImageUrl(string filename) => Url(filename, imageBasePath);
+        public string? ImageUrl(string filename) => Url(filename, imageBasePath);
 
-        public string VideoUrl(string filename) => Url(filename, videoBasePath);
+        public string? VideoUrl(string filename) => Url(filename, videoBasePath);
 
-        private string Url(string filename, string basePath) =>
+        private string? Url(string filename, string? basePath) =>
             assetUrls.TryGetValue(filename, out var overrideUrl)
                 ? overrideUrl
-                : $"{basePath}/{slugSegment}/{EncodeUriComponent(filename)}";
+                : basePath is null
+                    ? null
+                    : $"{basePath}/{slugSegment}/{EncodeUriComponent(filename)}";
     }
 }

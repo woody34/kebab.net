@@ -13,12 +13,16 @@ internal static class SecurityHeaders
         + "form-action 'self'; "
         + "frame-ancestors 'none'; "
         + "object-src 'none'; "
-        + "script-src 'self'; "
+        // 'wasm-unsafe-eval' compiles WebAssembly and nothing else — it does
+        // not permit eval() or new Function(). The assistant's fallback model
+        // runs as WebAssembly on WebGPU, and its weights come from the WebLLM
+        // CDNs named in connect-src.
+        + "script-src 'self' 'wasm-unsafe-eval'; "
         + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
         + "font-src 'self' https://fonts.gstatic.com; "
         + "img-src 'self' data: blob:; "
         + "media-src 'self' blob:; "
-        + "connect-src 'self'; "
+        + "connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; "
         + "worker-src 'self' blob:";
 
     public const string SvgContentSecurityPolicy = "default-src 'none'; sandbox";

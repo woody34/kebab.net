@@ -33,7 +33,15 @@ public sealed record PublishedArticleDto(
     bool Stale,
     ReleaseChangesDto? ReleaseChanges,
     IReadOnlyList<PublishedVersionDto> VersionHistory,
-    BylineDto? Byline);
+    BylineDto? Byline,
+    IReadOnlyList<ImageSizeDto> Images);
+
+/// <summary>
+/// Intrinsic size of one image referenced by the body, keyed by the URL that
+/// appears in it. The reader uses it to reserve the box before the bytes land
+/// and to stop asking for derivatives wider than the original.
+/// </summary>
+public sealed record ImageSizeDto(string Url, int Width, int Height);
 
 public sealed record BylineDto(string Name, string? Title, string? PhotoUrl, string Initials);
 
@@ -104,7 +112,8 @@ public sealed record ReviewDetailDto(
     IReadOnlyList<PublishedVersionDto> Versions,
     string? ProposedVersion,
     string? ProposedSourceRunId,
-    string? PublishedVersion);
+    string? PublishedVersion,
+    IReadOnlyList<ImageSizeDto> Images);
 
 public sealed record SessionDto(string Uid, string? Name, string? Email, IReadOnlyList<string> Roles);
 
@@ -159,9 +168,29 @@ public static class HumanMaps
             article.PublishedRevision()?.Tags ?? [],
             verification?.Outcome == VerificationOutcome.Failed);
 
+    /// <summary>
+    /// Sizes for every raster asset a revision stored, addressed the way the
+    /// body addresses them. Revisions ingested before sizes were measured
+    /// contribute nothing, and the reader treats that as unknown.
+    /// </summary>
+    public static IReadOnlyList<ImageSizeDto> ImageSizes(
+        IAssetStore assets,
+        params ArticleRevision?[] revisions)
+    {
+        var seen = new Dictionary<string, ImageSizeDto>(StringComparer.Ordinal);
+        foreach (var size in revisions.OfType<ArticleRevision>().SelectMany(r => r.AssetSizes))
+        {
+            var url = assets.UrlFor(size.Key);
+            seen.TryAdd(url, new ImageSizeDto(url, size.Width, size.Height));
+        }
+
+        return [.. seen.Values];
+    }
+
     public static PublishedArticleDto Published(
         Article article,
         VerificationEntry? verification,
+        IAssetStore assets,
         BylineDto? byline = null)
     {
         var live = article.PublishedRevision()!;
@@ -185,7 +214,8 @@ public static class HumanMaps
             verification?.Outcome == VerificationOutcome.Failed,
             MapChanges(ReleaseChangeSet.Derive(article)),
             Versions(article),
-            byline);
+            byline,
+            ImageSizes(assets, live));
     }
 
     public static ReviewQueueItemDto QueueItem(

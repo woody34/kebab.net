@@ -1,11 +1,11 @@
 import { Component, input, signal } from "@angular/core";
-import { VersionEntry } from "../models";
+import { formatWhen, VersionEntry } from "../models";
 
 @Component({
   selector: "kb-version-history",
   template: `
     @if (versions().length) {
-      <div class="fold-card">
+      <div class="fold-card glass flat">
         <button
           type="button"
           class="fold-btn"
@@ -21,7 +21,7 @@ import { VersionEntry } from "../models";
           >
             <path
               d="m7.5 15 5-5-5-5"
-              stroke="#888a8b"
+              stroke="currentColor"
               stroke-width="1.8"
               stroke-linecap="round"
               stroke-linejoin="round"
@@ -38,7 +38,9 @@ import { VersionEntry } from "../models";
             ) {
               <div class="version-row">
                 <span>{{ entry.version || "unversioned" }}</span>
-                <span class="page-lede">published {{ entry.publishedAt }}</span>
+                <span class="page-lede"
+                  >published {{ formatWhen(entry.publishedAt) }}</span
+                >
                 @if (entry.current) {
                   <span class="chip">Current</span>
                 }
@@ -51,6 +53,7 @@ import { VersionEntry } from "../models";
   `,
 })
 export class VersionHistoryComponent {
+  readonly formatWhen = formatWhen;
   readonly title = input("Version history");
   readonly versions = input.required<VersionEntry[]>();
   readonly open = signal(false);

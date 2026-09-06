@@ -2,6 +2,12 @@ using System.Text.Json;
 
 namespace Kebab.Api;
 
+/// <summary>
+/// Palette a tenant may override. The shipped defaults are chosen so text
+/// clears WCAG 1.4.3 (4.5:1) on the page background, on the tinted chip fill
+/// derived from the same token, and for accent ink on an accent button. A
+/// tenant that overrides them takes on that check itself.
+/// </summary>
 public sealed record ThemeTokens(
     string Bg,
     string Card,
@@ -31,17 +37,17 @@ public sealed record ThemeTokens(
 {
     public static ThemeTokens Light() =>
         new(
-            "#f4f4f5", "#ffffff", "rgba(21,62,105,0.12)", "rgba(21,62,105,0.07)", "rgba(21,62,105,0.17)",
-            "#22303f", "#434343", "#52606d", "#6f7683", "#153e69", "#ffffff", "#1e5494", "#2d80ab",
-            "#e7eef6", "#f7fafc", "#f7fafc", "#eef3f8", "#f5fbfe", "#eaf6fc", "#1e4c78", "#9a6b00",
-            "#be2d91", "rgba(255,255,255,0.55)", "#0a1c30", "#ffffff");
+            "#e9edf4", "#ffffff", "rgba(11,26,46,0.08)", "rgba(11,26,46,0.05)", "rgba(11,26,46,0.14)",
+            "#0b1a2e", "#3d4b60", "#3d4b60", "#606a7e", "#1a61a3", "#ffffff", "#14508a", "#1a61a3",
+            "rgba(26,97,163,0.12)", "rgba(11,26,46,0.07)", "#f7fafc", "#eef3f8", "#f5fbfe", "#eaf6fc", "#1a61a3", "#7d5700",
+            "#b12472", "rgba(233,237,244,0.55)", "#0b1a2e", "#ffffff");
 
     public static ThemeTokens Dark() =>
         new(
-            "#0d1520", "#16202e", "rgba(92,189,229,0.14)", "rgba(92,189,229,0.08)", "rgba(92,189,229,0.28)",
-            "#f0f2f5", "#c4c8cd", "#aab4bf", "#8b97a3", "#5cbde5", "#0d1520", "#7eccec", "#7eccec",
-            "rgba(92,189,229,0.14)", "rgba(255,255,255,0.045)", "#131d2b", "#182435", "#122330", "#16293a",
-            "#7eccec", "#f5b04a", "#e05bb5", "rgba(8,15,24,0.6)", "#0a1c30", "#ffffff");
+            "#060d19", "#121e32", "rgba(255,255,255,0.14)", "rgba(255,255,255,0.08)", "rgba(255,255,255,0.22)",
+            "#f1f5fa", "#b6c1d2", "#b6c1d2", "#7d8ba1", "#3f97e0", "#06121f", "#5aa8ea", "#3f97e0",
+            "rgba(63,151,224,0.18)", "rgba(255,255,255,0.08)", "#131d2b", "#182435", "#122330", "#16293a",
+            "#3f97e0", "#f5b04a", "#e35aa6", "rgba(6,13,25,0.55)", "#060d19", "#ffffff");
 
     public static ThemeTokens Merge(ThemeTokens defaults, string? json)
     {
