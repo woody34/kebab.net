@@ -1,8 +1,10 @@
 import { Component, input, signal } from "@angular/core";
 import { formatWhen, VersionEntry } from "../models";
+import { IconComponent } from "./icon.component";
 
 @Component({
   selector: "kb-version-history",
+  imports: [IconComponent],
   template: `
     @if (versions().length) {
       <div class="fold-card glass flat">
@@ -12,21 +14,7 @@ import { formatWhen, VersionEntry } from "../models";
           [attr.aria-expanded]="open()"
           (click)="open.set(!open())"
         >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 20 20"
-            fill="none"
-            width="13"
-            height="13"
-          >
-            <path
-              d="m7.5 15 5-5-5-5"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
+          <kb-icon name="chevron" [size]="13" [stroke]="1.8" />
           <span>{{ title() }}</span>
           <small>{{ versions().length }} versions</small>
         </button>

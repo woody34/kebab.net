@@ -42,7 +42,7 @@ export class SlideIndicatorDirective implements OnInit {
     });
     mutations.observe(host, {
       attributes: true,
-      attributeFilter: ["class"],
+      attributeFilter: ["class", "inert"],
       childList: true,
       subtree: true,
       characterData: true,
@@ -67,7 +67,9 @@ export class SlideIndicatorDirective implements OnInit {
     const host = this.host.nativeElement;
     const selector = this.activeSelector() || "a.active";
     const active = host.querySelector<HTMLElement>(selector);
-    if (!active) {
+    // An active item inside a collapsed (inert) section is still in the DOM
+    // but not on screen; the pill must not sit where it used to be.
+    if (!active || active.closest("[inert]")) {
       // Fade out where it is; the next active item slides from here.
       this.indicator.classList.remove("on");
       return;

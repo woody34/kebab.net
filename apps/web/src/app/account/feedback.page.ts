@@ -1,10 +1,12 @@
-import { Component, inject, signal } from "@angular/core";
-import { TenantStore } from "../tenant";
+import { Component, inject } from "@angular/core";
+import { TenantStore } from "../tenant.service";
 import { AdminTriageComponent } from "./admin-triage.component";
+import { StatusBlockComponent } from "../shared/status-block.component";
+import { TriageStore } from "./triage-store.service";
 
 @Component({
   selector: "kb-feedback",
-  imports: [AdminTriageComponent],
+  imports: [AdminTriageComponent, StatusBlockComponent],
   template: `
     <main id="kb-main" class="narrow">
       <div class="page-head">
@@ -15,14 +17,14 @@ import { AdminTriageComponent } from "./admin-triage.component";
           </p>
         </div>
       </div>
-      @if (error()) {
-        <p class="notice" role="alert">{{ error() }}</p>
+      @if (triage.error(); as message) {
+        <kb-status kind="error" [title]="message" />
       }
-      <kb-admin-triage (errored)="error.set($event)" />
+      <kb-admin-triage />
     </main>
   `,
 })
 export class FeedbackPage {
   readonly tenant = inject(TenantStore);
-  readonly error = signal<string | null>(null);
+  readonly triage = inject(TriageStore);
 }

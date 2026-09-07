@@ -3,18 +3,37 @@ import { Storage, type Bucket } from "@google-cloud/storage";
 export type GcsObjectStoreOptions = {
   projectId: string;
   bucket: string;
-  apiEndpoint: string;
+  /** Emulator origin, e.g. http://gcs:4443. Omit for real Cloud Storage. */
+  apiEndpoint?: string;
 };
 
 export class GcsObjectStore {
   private readonly bucket: Bucket;
 
   constructor(options: GcsObjectStoreOptions) {
+    // The client reads STORAGE_EMULATOR_HOST once, here, and takes it as its
+    // entire base URL -- so the JSON API loses its /storage/v1 prefix and every
+    // read 404s while uploads keep working on their separate upload path. That
+    // asymmetry reads as "the upload is broken" when the bytes are really in
+    // the bucket. apiEndpoint is the option that behaves, so hide the variable
+    // for the length of construction. Restored immediately; nothing else sees it.
+    const legacy = process.env.STORAGE_EMULATOR_HOST;
+    delete process.env.STORAGE_EMULATOR_HOST;
+    try {
+      this.bucket = this.build(options);
+    } finally {
+      if (legacy !== undefined) {
+        process.env.STORAGE_EMULATOR_HOST = legacy;
+      }
+    }
+  }
+
+  private build(options: GcsObjectStoreOptions): Bucket {
     const storage = new Storage({
       projectId: options.projectId,
-      apiEndpoint: options.apiEndpoint,
+      ...(options.apiEndpoint ? { apiEndpoint: options.apiEndpoint } : {}),
     });
-    this.bucket = storage.bucket(options.bucket);
+    return storage.bucket(options.bucket);
   }
 
   async put(key: string, bytes: Buffer): Promise<void> {

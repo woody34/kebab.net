@@ -1,6 +1,8 @@
 export type RegionStatus = "unchanged" | "added" | "removed" | "modified";
 
 export interface ReviewRegion {
+  /** Stable key: two sections may share a heading, so position is part of it. */
+  id: string;
   heading: string;
   status: RegionStatus;
   published: string;
@@ -46,7 +48,7 @@ export function compareReviewBodies(
     left.map((region) => [region.heading, region]),
   );
   const seen = new Set<string>();
-  const regions: ReviewRegion[] = [];
+  const regions: Omit<ReviewRegion, "id">[] = [];
 
   for (const region of right) {
     seen.add(region.heading);
@@ -82,7 +84,10 @@ export function compareReviewBodies(
     });
   }
 
-  return regions;
+  return regions.map((region, index) => ({
+    ...region,
+    id: `${index}:${region.heading}`,
+  }));
 }
 
 export function changedRegionCount(regions: ReviewRegion[]): number {

@@ -8,51 +8,28 @@ import {
   untracked,
 } from "@angular/core";
 import { Router, RouterLink } from "@angular/router";
-import { ApiError, ApiService, describeError, toastFailure } from "../api";
-import { ArticlesStore } from "../articles";
-import { DataCache } from "../data-cache";
+import { ApiError, describeError } from "../api.service";
+import { ArticlesStore } from "../articles.service";
+import { DataCache } from "../data-cache.service";
 import { ArticleBodyComponent } from "../markdown/article-body.component";
-import { ArticleImageSize, VersionEntry, relativeWhen } from "../models";
+import { PublishedArticle, relativeWhen } from "../models";
 import { AvatarComponent } from "../shared/avatar.component";
 import { runExclusive } from "../shared/busy";
+import { Latest } from "../shared/latest";
 import { StatusBlockComponent } from "../shared/status-block.component";
 import { VersionHistoryComponent } from "../shared/version-history.component";
-import { SessionStore } from "../session";
-import { TenantStore } from "../tenant";
-import { KebabTitleStrategy } from "../shared/title-strategy";
+import { SessionStore } from "../session.service";
+import { TenantStore } from "../tenant.service";
+import { KebabTitleStrategy } from "../shared/title-strategy.service";
 import { SideNavComponent } from "./side-nav.component";
-import { ToastStore } from "../shared/toast";
-import { ViewTransitions } from "../shared/view-transitions";
+import { ReaderStore } from "./reader-store.service";
+import { ViewTransitions } from "../shared/view-transitions.service";
 import { HeroNameDirective } from "../shared/hero-name.directive";
 import { ArticleSkeletonComponent } from "../shared/article-skeleton.component";
 import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
 import { AutoGrowDirective } from "../shared/auto-grow.directive";
-
-interface Byline {
-  name: string;
-  title?: string | null;
-  photoUrl?: string | null;
-  initials: string;
-}
-
-interface PublishedArticle {
-  slug: string;
-  title: string;
-  category: string;
-  body: string;
-  version?: string | null;
-  publishedAt?: string | null;
-  stale: boolean;
-  verification?: { outcome: string } | null;
-  releaseChanges?: {
-    previousVersion?: string | null;
-    currentVersion?: string | null;
-    changedSections: string[];
-  } | null;
-  versionHistory: VersionEntry[];
-  byline?: Byline | null;
-  images?: ArticleImageSize[];
-}
+import { IconComponent } from "../shared/icon.component";
+import { BusyButtonComponent } from "../shared/busy-button.component";
 
 @Component({
   selector: "kb-article",
@@ -67,6 +44,8 @@ interface PublishedArticle {
     HeroNameDirective,
     ArticleSkeletonComponent,
     SlideIndicatorDirective,
+    IconComponent,
+    BusyButtonComponent,
   ],
   template: `
     <div class="kb-layout" [class.solo]="!tenant.copy().showSideNav">
@@ -89,25 +68,39 @@ interface PublishedArticle {
             </kb-status>
           </div>
         } @else if (head()) {
+          <!-- Each crumb is its own view-transition group, so moving between
+               articles only re-draws the crumbs whose text changes. -->
           <nav class="crumb" aria-label="Breadcrumb">
-            <a routerLink="/">{{ tenant.copy().knowledgeBaseTitle }}</a>
-            <span>›</span>
-            <a routerLink="/" [queryParams]="{ category: head()!.category }">{{
-              head()!.category
-            }}</a>
-            <span>›</span>
-            <span aria-current="page">{{ head()!.title }}</span>
+            <span class="crumb-part crumb-root">
+              <a routerLink="/">{{ tenant.copy().knowledgeBaseTitle }}</a>
+              <span>›</span>
+            </span>
+            <span class="crumb-part crumb-cat">
+              <a
+                routerLink="/"
+                [queryParams]="{ category: head()!.category }"
+                >{{ head()!.category }}</a
+              >
+              <span>›</span>
+            </span>
+            <span class="crumb-part crumb-page" aria-current="page">{{
+              head()!.title
+            }}</span>
           </nav>
           <div class="article-head">
             <a routerLink="/" class="back-link">← All articles</a>
             <div class="quiet-actions pill-group glass2 flat">
               <button
+                kbBusyButton
                 type="button"
                 class="quiet act-follow"
+                key="subscribe"
+                [busy]="busy()"
+                [blocked]="!detail()"
+                [idle]="subscribed() ? 'Following' : 'Follow'"
+                [active]="subscribed() ? 'Updating…' : 'Following…'"
                 [class.on]="subscribed()"
-                [class.busy]="busy() === 'subscribe'"
                 [class.animate]="pulse() === 'subscribe'"
-                [disabled]="busy() !== null || !detail()"
                 (click)="toggleSubscription()"
               >
                 <svg
@@ -141,23 +134,18 @@ interface PublishedArticle {
                     <path class="badge-check" d="M15.9 6.2l1.4 1.4 2.6-2.8" />
                   </g>
                 </svg>
-                <span>{{
-                  busy() === "subscribe"
-                    ? subscribed()
-                      ? "Updating…"
-                      : "Following…"
-                    : subscribed()
-                      ? "Following"
-                      : "Follow"
-                }}</span>
               </button>
               <button
+                kbBusyButton
                 type="button"
                 class="quiet act-save"
+                key="bookmark"
+                [busy]="busy()"
+                [blocked]="!detail()"
+                [idle]="bookmarked() ? 'Saved' : 'Save'"
+                [active]="bookmarked() ? 'Removing…' : 'Saving…'"
                 [class.on]="bookmarked()"
-                [class.busy]="busy() === 'bookmark'"
                 [class.animate]="pulse() === 'bookmark'"
-                [disabled]="busy() !== null || !detail()"
                 (click)="toggleBookmark()"
               >
                 <svg
@@ -188,22 +176,17 @@ interface PublishedArticle {
                     />
                   </g>
                 </svg>
-                <span>{{
-                  busy() === "bookmark"
-                    ? bookmarked()
-                      ? "Removing…"
-                      : "Saving…"
-                    : bookmarked()
-                      ? "Saved"
-                      : "Save"
-                }}</span>
               </button>
               <button
+                kbBusyButton
                 type="button"
                 class="quiet act-print"
-                [class.busy]="busy() === 'print'"
+                key="print"
+                [busy]="busy()"
+                [blocked]="!detail()"
+                idle="Print"
+                active="Preparing…"
                 [class.animate]="pulse() === 'print'"
-                [disabled]="busy() !== null || !detail()"
                 (click)="recordPrint()"
               >
                 <svg
@@ -229,7 +212,6 @@ interface PublishedArticle {
                     <path d="M10 17.5h4" />
                   </g>
                 </svg>
-                <span>{{ busy() === "print" ? "Preparing…" : "Print" }}</span>
               </button>
             </div>
           </div>
@@ -302,21 +284,7 @@ interface PublishedArticle {
                       [attr.aria-expanded]="changedOpen()"
                       (click)="changedOpen.set(!changedOpen())"
                     >
-                      <svg
-                        aria-hidden="true"
-                        viewBox="0 0 20 20"
-                        fill="none"
-                        width="13"
-                        height="13"
-                      >
-                        <path
-                          d="m7.5 15 5-5-5-5"
-                          stroke="currentColor"
-                          stroke-width="1.8"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        />
-                      </svg>
+                      <kb-icon name="chevron" [size]="13" [stroke]="1.8" />
                       <span>What changed in this release</span>
                       <small>
                         {{ changes.previousVersion || "unversioned" }} →
@@ -355,23 +323,27 @@ interface PublishedArticle {
                 <span>Was this article helpful?</span>
                 <div class="pill-group segmented" kbSlideIndicator=".quiet.on">
                   <button
+                    kbBusyButton
                     type="button"
                     class="quiet"
+                    key="vote-yes"
+                    [busy]="busy()"
+                    idle="Yes"
+                    active="Sending…"
                     [class.on]="voted() === 'yes'"
-                    [disabled]="busy() !== null"
                     (click)="vote(true)"
-                  >
-                    {{ busy() === "vote-yes" ? "Sending…" : "Yes" }}
-                  </button>
+                  ></button>
                   <button
+                    kbBusyButton
                     type="button"
                     class="quiet"
+                    key="vote-no"
+                    [busy]="busy()"
+                    idle="No"
+                    active="Sending…"
                     [class.on]="voted() === 'no'"
-                    [disabled]="busy() !== null"
                     (click)="vote(false)"
-                  >
-                    {{ busy() === "vote-no" ? "Sending…" : "No" }}
-                  </button>
+                  ></button>
                 </div>
                 @if (voteMessage()) {
                   <span class="page-lede">{{ voteMessage() }}</span>
@@ -399,12 +371,14 @@ interface PublishedArticle {
                     ></textarea>
                   </label>
                   <button
+                    kbBusyButton
                     type="submit"
                     class="primary"
-                    [disabled]="busy() !== null"
-                  >
-                    {{ busy() === "feedback" ? "Sending…" : "Send" }}
-                  </button>
+                    key="feedback"
+                    [busy]="busy()"
+                    idle="Send"
+                    active="Sending…"
+                  ></button>
                 </form>
               </section>
             } @else {
@@ -423,22 +397,25 @@ export class ArticlePage {
   /** Screenshot open at full size (`?view=`), handed to the body. */
   readonly view = input<string>();
 
-  private readonly api = inject(ApiService);
   private readonly router = inject(Router);
-  private readonly toasts = inject(ToastStore);
   readonly session = inject(SessionStore);
+  private readonly reader = inject(ReaderStore);
   readonly tenant = inject(TenantStore);
   readonly vt = inject(ViewTransitions);
   private readonly store = inject(ArticlesStore);
   private readonly cache = inject(DataCache).scope("kb");
-  private readonly reader = inject(DataCache).scope("reader");
+  private readonly latest = new Latest();
   readonly detail = signal<PublishedArticle | null>(null);
   readonly error = signal<string | null>(null);
   readonly loading = signal(true);
   readonly voteMessage = signal<string | null>(null);
   readonly voted = signal<"yes" | "no" | null>(null);
-  readonly bookmarked = signal(false);
-  readonly subscribed = signal(false);
+  readonly bookmarked = computed(() =>
+    this.reader.isBookmarked(this.detail()?.slug),
+  );
+  readonly subscribed = computed(() =>
+    this.reader.isSubscribed(this.detail()?.category),
+  );
   readonly changedOpen = signal(false);
   readonly busy = signal<string | null>(null);
   readonly relativeWhen = relativeWhen;
@@ -490,8 +467,6 @@ export class ArticlePage {
         this.loading.set(true);
         this.voteMessage.set(null);
         this.voted.set(null);
-        this.bookmarked.set(false);
-        this.subscribed.set(false);
         this.changedOpen.set(false);
         void this.load(slug);
       });
@@ -514,22 +489,8 @@ export class ArticlePage {
     const slug = this.detail()?.slug;
     if (!slug) return;
     await runExclusive(this.busy, "bookmark", async () => {
-      try {
-        if (this.bookmarked()) {
-          await this.api.delete(
-            `/api/me/bookmarks/${encodeURIComponent(slug)}`,
-          );
-        } else {
-          await this.api.post(`/api/me/bookmarks/${encodeURIComponent(slug)}`);
-        }
-        this.bookmarked.set(!this.bookmarked());
+      if ((await this.reader.toggleBookmark(slug)) !== null) {
         this.celebrate("bookmark");
-        this.reader.invalidate();
-        this.toasts.success(
-          this.bookmarked() ? "Article saved." : "Removed from saved.",
-        );
-      } catch (cause) {
-        toastFailure(this.toasts, cause);
       }
     });
   }
@@ -538,26 +499,8 @@ export class ArticlePage {
     const category = this.detail()?.category;
     if (!category) return;
     await runExclusive(this.busy, "subscribe", async () => {
-      try {
-        if (this.subscribed()) {
-          await this.api.delete(
-            `/api/me/subscriptions/${encodeURIComponent(category)}`,
-          );
-        } else {
-          await this.api.post(
-            `/api/me/subscriptions/${encodeURIComponent(category)}`,
-          );
-        }
-        this.subscribed.set(!this.subscribed());
+      if ((await this.reader.toggleSubscription(category)) !== null) {
         this.celebrate("subscribe");
-        this.reader.invalidate();
-        this.toasts.success(
-          this.subscribed()
-            ? "Following this category."
-            : "Stopped following this category.",
-        );
-      } catch (cause) {
-        toastFailure(this.toasts, cause);
       }
     });
   }
@@ -566,14 +509,9 @@ export class ArticlePage {
     const slug = this.detail()?.slug;
     if (!slug) return;
     await runExclusive(this.busy, "print", async () => {
-      try {
-        await this.api.post(
-          `/api/kb/articles/${encodeURIComponent(slug)}/print`,
-        );
+      if (await this.reader.recordPrint(slug)) {
         this.celebrate("print");
         window.print();
-      } catch (cause) {
-        toastFailure(this.toasts, cause);
       }
     });
   }
@@ -583,17 +521,10 @@ export class ArticlePage {
     const slug = this.detail()?.slug;
     if (!slug) return;
     const form = event.target as HTMLFormElement;
-    const data = new FormData(form);
+    const message = String(new FormData(form).get("message") ?? "");
     await runExclusive(this.busy, "feedback", async () => {
-      try {
-        await this.api.post(
-          `/api/kb/articles/${encodeURIComponent(slug)}/feedback`,
-          { message: String(data.get("message") ?? "") },
-        );
+      if (await this.reader.sendFeedback(slug, message)) {
         form.reset();
-        this.toasts.success("Feedback sent.");
-      } catch (cause) {
-        toastFailure(this.toasts, cause);
       }
     });
   }
@@ -605,77 +536,36 @@ export class ArticlePage {
       this.busy,
       helpful ? "vote-yes" : "vote-no",
       async () => {
-        try {
-          await this.api.post(
-            `/api/kb/articles/${encodeURIComponent(slug)}/helpfulness`,
-            { helpful },
-          );
+        if (await this.reader.vote(slug, helpful)) {
           this.voted.set(helpful ? "yes" : "no");
           this.voteMessage.set("Thanks, recorded.");
-        } catch (cause) {
+        } else {
           this.voteMessage.set("Could not record that vote.");
-          toastFailure(this.toasts, cause);
         }
       },
     );
   }
 
   private async load(slug: string): Promise<void> {
-    const path = `/api/kb/articles/${encodeURIComponent(slug)}`;
-    const cached = this.cache.peek<PublishedArticle>(path);
-    if (cached) {
-      // Paint what we have straight away; a stale copy refreshes behind it.
-      this.detail.set(cached.value);
-      this.error.set(null);
-      this.loading.set(false);
-      if (cached.fresh) {
-        await this.loadReaderState(slug);
-        return;
-      }
-    } else {
-      this.loading.set(true);
-    }
-    try {
-      const fresh = await this.cache.get<PublishedArticle>(path);
-      if (this.slug() !== slug) {
-        return;
-      }
-      this.detail.set(fresh);
-      this.error.set(null);
-    } catch (cause) {
-      if (this.slug() !== slug) {
-        return;
-      }
+    const current = this.latest.begin();
+    const outcome = await this.cache.load<PublishedArticle>(
+      `/api/kb/articles/${encodeURIComponent(slug)}`,
+      (article) => {
+        this.detail.set(article);
+        this.error.set(null);
+      },
+      { loading: this.loading, current },
+    );
+    if (outcome.error && !outcome.painted) {
       this.detail.set(null);
-      if (cause instanceof ApiError && cause.status === 404) {
+      if (outcome.error instanceof ApiError && outcome.error.status === 404) {
         // Full-page 404; the address stays in the bar so it can be shown.
         void this.router.navigate(["/not-found"], {
           skipLocationChange: true,
         });
         return;
       }
-      this.error.set(describeError(cause));
-      return;
-    } finally {
-      if (this.slug() === slug) {
-        this.loading.set(false);
-      }
-    }
-    await this.loadReaderState(slug);
-  }
-
-  private async loadReaderState(slug: string): Promise<void> {
-    try {
-      const [bookmarks, subscriptions] = await Promise.all([
-        this.reader.get<{ slug: string }[]>("/api/me/bookmarks"),
-        this.reader.get<{ category: string }[]>("/api/me/subscriptions"),
-      ]);
-      this.bookmarked.set(bookmarks.some((item) => item.slug === slug));
-      this.subscribed.set(
-        subscriptions.some((item) => item.category === this.detail()?.category),
-      );
-    } catch {
-      // Bookmark/subscription state is decorative; the article still renders.
+      this.error.set(describeError(outcome.error));
     }
   }
 }

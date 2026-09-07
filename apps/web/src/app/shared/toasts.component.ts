@@ -1,5 +1,5 @@
 import { Component, inject } from "@angular/core";
-import { ToastStore } from "./toast";
+import { ToastStore } from "./toast.service";
 
 @Component({
   selector: "kb-toasts",

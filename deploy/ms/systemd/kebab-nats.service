@@ -1,0 +1,24 @@
+# Generated from deploy/services.json by deploy/render-systemd.mjs. Do not edit.
+[Unit]
+Description=Kebab NATS bus
+Before=kebab-data.service kebab-objects.service kebab-auth.service
+PartOf=kebab.target
+
+[Service]
+Type=simple
+User=kebab
+Group=kebab
+EnvironmentFile=/etc/kebab/env
+ExecStart=/usr/local/bin/nats-server -c /etc/kebab/nats.conf
+ExecStartPost=/usr/local/lib/kebab/wait-http.sh http://127.0.0.1:8222/healthz 30
+Restart=no
+FailureAction=exit
+FailureActionExitStatus=1
+TimeoutStartSec=45
+TimeoutStopSec=15
+StandardOutput=journal+console
+StandardError=journal+console
+SyslogIdentifier=kebab-nats
+
+[Install]
+WantedBy=multi-user.target

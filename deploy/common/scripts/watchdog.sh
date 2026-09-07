@@ -1,44 +1,52 @@
 #!/usr/bin/env bash
-# Stay up while NATS, sidecars, and the API are healthy. Exit (and take PID 1
+# Stay up while every unit and every HTTP probe is healthy. Exit (and take PID 1
 # with us via FailureAction=exit) on the first sustained failure.
+#
+# The unit list and probe URLs come from /etc/kebab/health-plan.sh, generated
+# from deploy/services.json. Do not hardcode services here.
 set -euo pipefail
 
-units=(kebab-nats.service kebab-data.service kebab-objects.service kebab-auth.service kebab-api.service)
-api_url="${KEBAB_HEALTH_URL:-http://127.0.0.1:3000/api/health}"
-nats_url="${KEBAB_NATS_HEALTH_URL:-http://127.0.0.1:8222/healthz}"
+plan="${KEBAB_HEALTH_PLAN:-/etc/kebab/health-plan.sh}"
+if [[ ! -r "$plan" ]]; then
+  echo "kebab-watchdog: missing health plan at ${plan}" >&2
+  exit 1
+fi
+# shellcheck source=/dev/null
+source "$plan"
+
+# An operator can bolt on one more URL without regenerating the plan.
 extra_url="${KEBAB_WATCHDOG_EXTRA_URL:-}"
-startup_timeout="${KEBAB_HEALTH_STARTUP_TIMEOUT:-180}"
-poll="${KEBAB_HEALTH_POLL_SECONDS:-5}"
-fail_limit="${KEBAB_HEALTH_FAIL_LIMIT:-3}"
+[[ -n "$extra_url" ]] && KEBAB_PROBE_URLS+=("$extra_url")
+
+poll="${KEBAB_HEALTH_POLL_SECONDS}"
+fail_limit="${KEBAB_HEALTH_FAIL_LIMIT}"
+startup_timeout="${KEBAB_HEALTH_STARTUP_TIMEOUT}"
 
 healthy() {
-  local unit
-  for unit in "${units[@]}"; do
+  local unit url
+  for unit in "${KEBAB_UNITS[@]}"; do
     systemctl is-active --quiet "$unit" || return 1
   done
-  curl -fsS --max-time 2 "$nats_url" >/dev/null || return 1
-  curl -fsS --max-time 2 "$api_url" >/dev/null || return 1
-  if [[ -n "$extra_url" ]]; then
-    curl -fsS --max-time 2 "$extra_url" >/dev/null || return 1
-  fi
+  for url in "${KEBAB_PROBE_URLS[@]}"; do
+    curl -fsS --max-time 2 "$url" >/dev/null || return 1
+  done
   return 0
 }
 
-echo "kebab-watchdog: waiting up to ${startup_timeout}s for a healthy stack"
+fail() {
+  echo "kebab-watchdog: $1" >&2
+  systemctl --no-pager --full status "${KEBAB_UNITS[@]}" || true
+  systemctl exit 1
+  exit 1
+}
+
+echo "kebab-watchdog: ${KEBAB_STACK} stack, waiting up to ${startup_timeout}s for health"
 deadline=$((SECONDS + startup_timeout))
-while (( SECONDS < deadline )); do
-  if healthy; then
-    echo "kebab-watchdog: stack is healthy"
-    break
-  fi
-  if (( SECONDS + 1 >= deadline )); then
-    echo "kebab-watchdog: startup health timeout" >&2
-    systemctl --no-pager --full status "${units[@]}" || true
-    systemctl exit 1
-    exit 1
-  fi
+until healthy; do
+  (( SECONDS < deadline )) || fail "startup health timeout"
   sleep 1
 done
+echo "kebab-watchdog: stack is healthy"
 
 failures=0
 while true; do
@@ -47,12 +55,7 @@ while true; do
   else
     failures=$((failures + 1))
     echo "kebab-watchdog: health check failed (${failures}/${fail_limit})" >&2
-    if (( failures >= fail_limit )); then
-      echo "kebab-watchdog: stack is unhealthy; stopping the container" >&2
-      systemctl --no-pager --full status "${units[@]}" || true
-      systemctl exit 1
-      exit 1
-    fi
+    (( failures < fail_limit )) || fail "stack is unhealthy; stopping the container"
   fi
   sleep "$poll"
 done

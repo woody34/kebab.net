@@ -1,8 +1,12 @@
-export interface ArticleSummary {
-  articleId?: string;
+/** What every article-shaped record shares, whichever endpoint it came from. */
+export interface ArticleRef {
   slug: string;
   title: string;
   category: string;
+}
+
+export interface ArticleSummary extends ArticleRef {
+  articleId?: string;
   stale: boolean;
   version?: string | null;
   publishedAt?: string | null;
@@ -130,4 +134,118 @@ export interface ArticleImageSize {
   url: string;
   width: number;
   height: number;
+}
+
+export interface Byline {
+  name: string;
+  title?: string | null;
+  photoUrl?: string | null;
+  initials: string;
+}
+
+/** GET /api/kb/articles/:slug */
+export interface PublishedArticle extends ArticleRef {
+  body: string;
+  version?: string | null;
+  publishedAt?: string | null;
+  stale: boolean;
+  verification?: { outcome: string } | null;
+  releaseChanges?: {
+    previousVersion?: string | null;
+    currentVersion?: string | null;
+    changedSections: string[];
+  } | null;
+  versionHistory: VersionEntry[];
+  byline?: Byline | null;
+  images?: ArticleImageSize[];
+}
+
+/** One row of GET /api/reviews. */
+export interface ReviewQueueItem extends ArticleRef {
+  articleId: string;
+  status: string;
+  updatedAt?: string | null;
+  noteCount?: number;
+  version?: string | null;
+  staleReason?: string | null;
+}
+
+export interface ReviewQueue {
+  inReview: ReviewQueueItem[];
+  awaitingPublish: ReviewQueueItem[];
+  needsReverification: ReviewQueueItem[];
+}
+
+export interface ReviewVerdict {
+  kind: string;
+  actor: string;
+  actorName?: string | null;
+  comment?: string | null;
+  createdAt: string;
+}
+
+export interface ReviewMerge {
+  approvals: string[];
+  approvalsRemaining: number;
+  unmetReasons: string[];
+  overrideRequired: boolean;
+}
+
+export interface ReviewAuditEntry {
+  event: string;
+  createdAt: string;
+  createdBy?: string | null;
+  createdByName?: string | null;
+  fromStatus?: string | null;
+  toStatus?: string | null;
+  overrideReasons: string[];
+}
+
+/** GET /api/reviews/:articleId */
+export interface ReviewDetail {
+  article: ArticleRef & { id: string };
+  publishedBody?: string | null;
+  proposedBody?: string | null;
+  proposedVersion?: string | null;
+  proposedSourceRunId?: string | null;
+  publishedVersion?: string | null;
+  images?: ArticleImageSize[];
+  review?: {
+    state: string;
+    headRevisionId: string;
+    assignees: string[];
+    verdicts: ReviewVerdict[];
+    merge: ReviewMerge;
+  } | null;
+  audit: ReviewAuditEntry[];
+  versions: VersionEntry[];
+}
+
+/** GET /api/admin/feedback */
+export interface FeedbackItem {
+  id: string;
+  articleSlug: string;
+  body: string;
+  createdAt?: string | null;
+  redactedAt?: string | null;
+  resolvedAt?: string | null;
+}
+
+/** GET /api/admin/article-requests */
+export interface ArticleRequest {
+  id: string;
+  title: string;
+  reason: string;
+  status: string;
+  redactedAt?: string | null;
+}
+
+/** GET /api/me/profile */
+export interface Profile {
+  displayName: string;
+  title?: string | null;
+  credentials?: string | null;
+  bio?: string | null;
+  photoUrl?: string | null;
+  displayConsent: boolean;
 }

@@ -1,8 +1,10 @@
-import { Component, input } from "@angular/core";
+import { Component, booleanAttribute, input, output } from "@angular/core";
 
 /**
- * Shared loading and empty copy. Loading must not reuse empty copy — list
- * pages used to render "Nothing in review" against an unfetched [].
+ * Shared loading, empty, and error copy. Loading must not reuse empty copy —
+ * list pages used to render "Nothing in review" against an unfetched [].
+ * Errors are the page-level notice for a failed load; mutation failures go
+ * to toasts instead.
  */
 @Component({
   selector: "kb-status",
@@ -33,6 +35,15 @@ import { Component, input } from "@angular/core";
         </div>
         <p class="status-title">{{ title() }}</p>
       </div>
+    } @else if (kind() === "error") {
+      <p class="notice" role="alert">
+        {{ title() }}
+        @if (dismissible()) {
+          <button type="button" class="linkish" (click)="dismissed.emit()">
+            Dismiss
+          </button>
+        }
+      </p>
     } @else {
       <div class="status-block" [class.compact]="layout() === 'list'">
         <p class="status-title">{{ title() }}</p>
@@ -45,8 +56,11 @@ import { Component, input } from "@angular/core";
   `,
 })
 export class StatusBlockComponent {
-  readonly kind = input<"empty" | "loading">("empty");
+  readonly kind = input<"empty" | "loading" | "error">("empty");
   readonly layout = input<"page" | "list">("page");
   readonly title = input.required<string>();
   readonly lede = input<string | null>(null);
+  /** Error only: offer a Dismiss control that emits `dismissed`. */
+  readonly dismissible = input(false, { transform: booleanAttribute });
+  readonly dismissed = output<void>();
 }

@@ -1,28 +1,29 @@
 import {
   Component,
   ElementRef,
-  HostListener,
-  Injector,
-  afterNextRender,
   computed,
   effect,
   inject,
   signal,
   untracked,
   viewChild,
+  injectAsync,
+  onIdle,
 } from "@angular/core";
 import { RouterLink } from "@angular/router";
-import { ArticlesStore } from "../articles";
+import { ArticlesStore } from "../articles.service";
 import { renderSafe } from "../markdown/safe-markdown";
 import { normalizeSteps, tidyTranscript } from "./answer-format";
 import { relativeWhen } from "../models";
 import { Presence } from "../shared/presence";
-import { AssistantStore } from "./assistant.store";
+import type { AssistantStore } from "./assistant-store.service";
 import {
   KeyHintDirective,
   Shortcuts,
   isEditable,
 } from "../shared/key-hint.directive";
+import { DismissableDirective } from "../shared/dismissable.directive";
+import { FocusTrapDirective } from "../shared/focus-trap.directive";
 
 /**
  * The assistant dock, bottom right. It is absent in every browser without an
@@ -33,315 +34,71 @@ import {
  */
 @Component({
   selector: "kb-assistant",
-  imports: [RouterLink, KeyHintDirective],
+  host: { "(document:keydown)": "onDocumentKeydown($event)" },
+  imports: [
+    RouterLink,
+    KeyHintDirective,
+    DismissableDirective,
+    FocusTrapDirective,
+  ],
   template: `
-    @if (assistant.phase() !== "unsupported") {
-      <div class="assistant-dock">
-        @if (panel.mounted()) {
-          <section
-            class="assistant-panel"
-            [class.closing]="panel.closing()"
-            role="dialog"
-            aria-label="Knowledge base assistant"
-          >
-            <header class="assistant-head">
-              <span class="assistant-title">
-                <svg
-                  aria-hidden="true"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                >
-                  <path
-                    d="M12 2.5 13.7 8 19 9.7 13.7 11.4 12 17 10.3 11.4 5 9.7 10.3 8z"
-                  />
-                  <path
-                    d="M18.5 14.5 19.4 17 22 17.9 19.4 18.8 18.5 21.4 17.6 18.8 15 17.9 17.6 17z"
-                  />
-                </svg>
-                <strong>Assistant</strong>
-                <small>on this device</small>
-              </span>
-              <span class="assistant-head-actions">
-                @if (assistant.turns().length > 0 && view() === "chat") {
-                  <button
-                    type="button"
-                    class="linkish"
-                    [disabled]="assistant.busy()"
-                    (click)="newChat()"
-                  >
-                    New chat
-                  </button>
-                }
-                <button
-                  type="button"
-                  class="icon-btn"
-                  [class.is-on]="view() === 'history'"
-                  [attr.aria-pressed]="view() === 'history'"
-                  aria-label="Chat history"
-                  title="Chat history"
-                  (click)="toggleHistory()"
-                >
+    @if (store(); as assistant) {
+      @if (assistant.phase() !== "unsupported") {
+        <div class="assistant-dock">
+          @if (panel.mounted()) {
+            <section
+              class="assistant-panel"
+              [class.closing]="panel.closing()"
+              role="dialog"
+              aria-label="Knowledge base assistant"
+              [kbDismissable]="panel"
+              [dismissIgnore]="hostElement"
+              focusFirst=".assistant-ask input, input"
+              kbFocusTrap
+            >
+              <header class="assistant-head">
+                <span class="assistant-title">
                   <svg
                     aria-hidden="true"
                     width="16"
                     height="16"
                     viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
+                    fill="currentColor"
                   >
-                    <path d="M3 12a9 9 0 1 0 3-6.7" />
-                    <path d="M3 4v5h5" />
-                    <path d="M12 7v5l3 2" />
+                    <path
+                      d="M12 2.5 13.7 8 19 9.7 13.7 11.4 12 17 10.3 11.4 5 9.7 10.3 8z"
+                    />
+                    <path
+                      d="M18.5 14.5 19.4 17 22 17.9 19.4 18.8 18.5 21.4 17.6 18.8 15 17.9 17.6 17z"
+                    />
                   </svg>
-                </button>
-                <button
-                  type="button"
-                  class="icon-btn"
-                  aria-label="Close the assistant"
-                  (click)="close()"
-                >
-                  <svg
-                    aria-hidden="true"
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  >
-                    <path d="M6 6l12 12M18 6L6 18" />
-                  </svg>
-                </button>
-              </span>
-            </header>
-
-            @if (view() === "history") {
-              <div class="assistant-history">
-                <div class="assistant-history-head">
-                  <span>Chats</span>
-                  <button
-                    type="button"
-                    class="linkish"
-                    [disabled]="assistant.busy()"
-                    (click)="newChat()"
-                  >
-                    New chat
-                  </button>
-                </div>
-                @if (assistant.history().length === 0) {
-                  <p class="assistant-empty">
-                    No saved chats yet. Conversations are kept in this browser
-                    for your account.
-                  </p>
-                } @else {
-                  @for (chat of assistant.history(); track chat.id) {
-                    <div
-                      class="assistant-chat-row"
-                      [class.current]="chat.id === assistant.activeChatId()"
+                  <strong>Assistant</strong>
+                  <small>on this device</small>
+                </span>
+                <span class="assistant-head-actions">
+                  @if (assistant.turns().length > 0 && view() === "chat") {
+                    <button
+                      type="button"
+                      class="linkish"
+                      [disabled]="assistant.busy()"
+                      (click)="newChat()"
                     >
-                      <button
-                        type="button"
-                        class="assistant-chat-open"
-                        [disabled]="assistant.busy()"
-                        (click)="openChat(chat.id)"
-                      >
-                        <span class="assistant-chat-title">{{
-                          chat.title
-                        }}</span>
-                        <span class="assistant-chat-time">
-                          {{ relativeWhen(chat.updatedAt) }}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        class="assistant-chat-delete"
-                        [attr.aria-label]="'Delete chat: ' + chat.title"
-                        (click)="assistant.remove(chat.id)"
-                      >
-                        <svg
-                          aria-hidden="true"
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2.2"
-                          stroke-linecap="round"
-                        >
-                          <path d="M6 6l12 12M18 6L6 18" />
-                        </svg>
-                      </button>
-                    </div>
+                      New chat
+                    </button>
                   }
-                }
-              </div>
-            } @else {
-              <div #log class="assistant-log" aria-live="polite">
-                @if (assistant.turns().length === 0) {
-                  <div class="assistant-intro">
-                    <p>
-                      Ask a question and I'll answer from the published
-                      articles, with links to the ones I used. Everything runs
-                      in your browser.
-                    </p>
-                    @if (suggestions().length) {
-                      <p class="assistant-try">Try asking</p>
-                      <div class="assistant-suggest">
-                        @for (question of suggestions(); track question) {
-                          <button
-                            type="button"
-                            class="assistant-suggestion"
-                            [disabled]="assistant.busy()"
-                            (click)="askSuggestion(question)"
-                          >
-                            {{ question }}
-                          </button>
-                        }
-                      </div>
-                    }
-                  </div>
-                }
-                @for (turn of assistant.turns(); track turn.id) {
-                  <p class="assistant-ask">{{ turn.question }}</p>
-                  <div
-                    class="assistant-reply"
-                    [class.failed]="turn.state() === 'failed'"
-                    [class.stopped]="turn.state() === 'stopped'"
-                    [class.streaming]="turn.state() === 'streaming'"
-                  >
-                    <span class="assistant-mark" aria-hidden="true">
-                      <svg
-                        width="12"
-                        height="12"
-                        viewBox="0 0 24 24"
-                        fill="currentColor"
-                      >
-                        <path
-                          d="M12 2.5 13.7 8 19 9.7 13.7 11.4 12 17 10.3 11.4 5 9.7 10.3 8z"
-                        />
-                      </svg>
-                    </span>
-                    <div class="assistant-body">
-                      @if (turn.state() === "thinking") {
-                        <span class="assistant-dots" aria-label="Thinking">
-                          <i></i><i></i><i></i>
-                        </span>
-                      } @else {
-                        <div
-                          class="assistant-md"
-                          [innerHTML]="render(turn.answer())"
-                        ></div>
-                      }
-                      @if (turn.uncovered() && turn.state() === "done") {
-                        <div class="assistant-gap" role="status">
-                          @switch (turn.request()) {
-                            @case ("sent") {
-                              <p class="assistant-gap-title ok">Request sent</p>
-                              <p>
-                                The team has this in the writing queue. You'll
-                                get a notification when it publishes.
-                              </p>
-                            }
-                            @default {
-                              <p class="assistant-gap-title">Not covered yet</p>
-                              <p>
-                                The knowledge base doesn't have an article for
-                                this. Ask the team to write one?
-                              </p>
-                              @if (turn.request() === "failed") {
-                                <p class="assistant-gap-error">
-                                  The request didn't go through. Try again.
-                                </p>
-                              }
-                              <button
-                                type="button"
-                                class="primary small"
-                                [disabled]="turn.request() === 'sending'"
-                                (click)="assistant.requestArticle(turn)"
-                              >
-                                {{
-                                  turn.request() === "sending"
-                                    ? "Sending…"
-                                    : "Request an article"
-                                }}
-                              </button>
-                            }
-                          }
-                        </div>
-                      }
-                      @if (turn.state() === "stopped") {
-                        <span class="assistant-stopped" role="status">
-                          <i aria-hidden="true"></i>
-                          Stopped{{ turn.answer() ? " before finishing" : "" }}
-                        </span>
-                      }
-                      @if (turn.sources().length > 0) {
-                        <div class="assistant-sources">
-                          <span class="assistant-sources-label">Sources</span>
-                          @for (source of turn.sources(); track source.slug) {
-                            <a
-                              class="assistant-source"
-                              [routerLink]="['/articles', source.slug]"
-                              (click)="close()"
-                            >
-                              {{ source.title }}
-                              <svg
-                                aria-hidden="true"
-                                width="11"
-                                height="11"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2.6"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                              >
-                                <path d="M9 6l6 6-6 6" />
-                              </svg>
-                            </a>
-                          }
-                        </div>
-                      }
-                    </div>
-                  </div>
-                }
-              </div>
-
-              <form class="assistant-compose" (submit)="send($event)">
-                <input
-                  #ask
-                  [value]="draft()"
-                  (input)="onDraft($event)"
-                  (keydown.enter)="send($event)"
-                  [placeholder]="
-                    listening() ? 'Listening…' : 'Ask about the knowledge base…'
-                  "
-                  aria-label="Ask the assistant"
-                  autocomplete="off"
-                />
-                @if (speechSupported) {
                   <button
                     type="button"
-                    class="icon-btn assistant-mic"
-                    [class.listening]="listening()"
-                    [attr.aria-pressed]="listening()"
-                    [attr.aria-label]="
-                      listening() ? 'Stop listening' : 'Ask by voice'
-                    "
-                    [title]="listening() ? 'Stop listening' : 'Ask by voice'"
-                    [disabled]="assistant.busy()"
-                    (click)="toggleMic()"
+                    class="icon-btn"
+                    [class.is-on]="view() === 'history'"
+                    [attr.aria-pressed]="view() === 'history'"
+                    aria-label="Chat history"
+                    title="Chat history"
+                    (click)="toggleHistory()"
                   >
                     <svg
                       aria-hidden="true"
-                      width="18"
-                      height="18"
+                      width="16"
+                      height="16"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
@@ -349,130 +106,408 @@ import {
                       stroke-linecap="round"
                       stroke-linejoin="round"
                     >
-                      <rect x="9" y="3" width="6" height="11" rx="3" />
-                      <path d="M5 11a7 7 0 0 0 14 0" />
-                      <path d="M12 18v3" />
+                      <path d="M3 12a9 9 0 1 0 3-6.7" />
+                      <path d="M3 4v5h5" />
+                      <path d="M12 7v5l3 2" />
                     </svg>
                   </button>
-                }
-                @if (assistant.busy()) {
                   <button
                     type="button"
-                    class="secondary"
-                    (click)="assistant.stop()"
+                    class="icon-btn"
+                    aria-label="Close the assistant"
+                    (click)="close()"
                   >
-                    Stop
+                    <svg
+                      aria-hidden="true"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                    >
+                      <path d="M6 6l12 12M18 6L6 18" />
+                    </svg>
                   </button>
-                } @else {
-                  <button type="submit" class="primary" [disabled]="!canSend()">
-                    Send
-                  </button>
-                }
-              </form>
-            }
-          </section>
-        }
+                </span>
+              </header>
 
-        @switch (assistant.phase()) {
-          @case ("offer") {
-            <button
-              type="button"
-              class="assistant-offer glass2"
-              [title]="offerHint()"
-              (click)="assistant.enable()"
-            >
-              <span class="assistant-spark" aria-hidden="true"></span>
-              Load AI Assistant
-            </button>
+              @if (view() === "history") {
+                <div class="assistant-history">
+                  <div class="assistant-history-head">
+                    <span>Chats</span>
+                    <button
+                      type="button"
+                      class="linkish"
+                      [disabled]="assistant.busy()"
+                      (click)="newChat()"
+                    >
+                      New chat
+                    </button>
+                  </div>
+                  @if (assistant.history().length === 0) {
+                    <p class="assistant-empty">
+                      No saved chats yet. Conversations are kept in this browser
+                      for your account.
+                    </p>
+                  } @else {
+                    @for (chat of assistant.history(); track chat.id) {
+                      <div
+                        class="assistant-chat-row"
+                        [class.current]="chat.id === assistant.activeChatId()"
+                      >
+                        <button
+                          type="button"
+                          class="assistant-chat-open"
+                          [disabled]="assistant.busy()"
+                          (click)="openChat(chat.id)"
+                        >
+                          <span class="assistant-chat-title">{{
+                            chat.title
+                          }}</span>
+                          <span class="assistant-chat-time">
+                            {{ relativeWhen(chat.updatedAt) }}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          class="assistant-chat-delete"
+                          [attr.aria-label]="'Delete chat: ' + chat.title"
+                          (click)="assistant.remove(chat.id)"
+                        >
+                          <svg
+                            aria-hidden="true"
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2.2"
+                            stroke-linecap="round"
+                          >
+                            <path d="M6 6l12 12M18 6L6 18" />
+                          </svg>
+                        </button>
+                      </div>
+                    }
+                  }
+                </div>
+              } @else {
+                <div #log class="assistant-log" aria-live="polite">
+                  @if (assistant.turns().length === 0) {
+                    <div class="assistant-intro">
+                      <p>
+                        Ask a question and I'll answer from the published
+                        articles, with links to the ones I used. Everything runs
+                        in your browser.
+                      </p>
+                      @if (suggestions().length) {
+                        <p class="assistant-try">Try asking</p>
+                        <div class="assistant-suggest">
+                          @for (question of suggestions(); track question) {
+                            <button
+                              type="button"
+                              class="assistant-suggestion"
+                              [disabled]="assistant.busy()"
+                              (click)="askSuggestion(question)"
+                            >
+                              {{ question }}
+                            </button>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                  @for (turn of assistant.turns(); track turn.id) {
+                    <p class="assistant-ask">{{ turn.question }}</p>
+                    <div
+                      class="assistant-reply"
+                      [class.failed]="turn.state() === 'failed'"
+                      [class.stopped]="turn.state() === 'stopped'"
+                      [class.streaming]="turn.state() === 'streaming'"
+                    >
+                      <span class="assistant-mark" aria-hidden="true">
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                        >
+                          <path
+                            d="M12 2.5 13.7 8 19 9.7 13.7 11.4 12 17 10.3 11.4 5 9.7 10.3 8z"
+                          />
+                        </svg>
+                      </span>
+                      <div class="assistant-body">
+                        @if (turn.state() === "thinking") {
+                          <span class="assistant-dots" aria-label="Thinking">
+                            <i></i><i></i><i></i>
+                          </span>
+                        } @else {
+                          <div
+                            class="assistant-md"
+                            [innerHTML]="render(turn.answer())"
+                          ></div>
+                        }
+                        @if (turn.uncovered() && turn.state() === "done") {
+                          <div class="assistant-gap" role="status">
+                            @switch (turn.request()) {
+                              @case ("sent") {
+                                <p class="assistant-gap-title ok">
+                                  Request sent
+                                </p>
+                                <p>
+                                  The team has this in the writing queue. You'll
+                                  get a notification when it publishes.
+                                </p>
+                              }
+                              @default {
+                                <p class="assistant-gap-title">
+                                  Not covered yet
+                                </p>
+                                <p>
+                                  The knowledge base doesn't have an article for
+                                  this. Ask the team to write one?
+                                </p>
+                                @if (turn.request() === "failed") {
+                                  <p class="assistant-gap-error">
+                                    The request didn't go through. Try again.
+                                  </p>
+                                }
+                                <button
+                                  type="button"
+                                  class="primary small"
+                                  [disabled]="turn.request() === 'sending'"
+                                  (click)="assistant.requestArticle(turn)"
+                                >
+                                  {{
+                                    turn.request() === "sending"
+                                      ? "Sending…"
+                                      : "Request an article"
+                                  }}
+                                </button>
+                              }
+                            }
+                          </div>
+                        }
+                        @if (turn.state() === "stopped") {
+                          <span class="assistant-stopped" role="status">
+                            <i aria-hidden="true"></i>
+                            Stopped{{
+                              turn.answer() ? " before finishing" : ""
+                            }}
+                          </span>
+                        }
+                        @if (turn.sources().length > 0) {
+                          <div class="assistant-sources">
+                            <span class="assistant-sources-label">Sources</span>
+                            @for (source of turn.sources(); track source.slug) {
+                              <a
+                                class="assistant-source"
+                                [routerLink]="['/articles', source.slug]"
+                                (click)="close()"
+                              >
+                                {{ source.title }}
+                                <svg
+                                  aria-hidden="true"
+                                  width="11"
+                                  height="11"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2.6"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                >
+                                  <path d="M9 6l6 6-6 6" />
+                                </svg>
+                              </a>
+                            }
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+
+                <form class="assistant-compose" (submit)="send($event)">
+                  <input
+                    #ask
+                    [value]="draft()"
+                    (input)="onDraft($event)"
+                    (keydown.enter)="send($event)"
+                    [placeholder]="
+                      listening()
+                        ? 'Listening…'
+                        : 'Ask about the knowledge base…'
+                    "
+                    aria-label="Ask the assistant"
+                    autocomplete="off"
+                  />
+                  @if (speechSupported) {
+                    <button
+                      type="button"
+                      class="icon-btn assistant-mic"
+                      [class.listening]="listening()"
+                      [attr.aria-pressed]="listening()"
+                      [attr.aria-label]="
+                        listening() ? 'Stop listening' : 'Ask by voice'
+                      "
+                      [title]="listening() ? 'Stop listening' : 'Ask by voice'"
+                      [disabled]="assistant.busy()"
+                      (click)="toggleMic()"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <rect x="9" y="3" width="6" height="11" rx="3" />
+                        <path d="M5 11a7 7 0 0 0 14 0" />
+                        <path d="M12 18v3" />
+                      </svg>
+                    </button>
+                  }
+                  @if (assistant.busy()) {
+                    <button
+                      type="button"
+                      class="secondary"
+                      (click)="assistant.stop()"
+                    >
+                      Stop
+                    </button>
+                  } @else {
+                    <button
+                      type="submit"
+                      class="primary"
+                      [disabled]="!canSend()"
+                    >
+                      Send
+                    </button>
+                  }
+                </form>
+              }
+            </section>
           }
-          @case ("loading") {
-            <span
-              class="assistant-offer glass2 is-loading"
-              role="progressbar"
-              [attr.aria-valuenow]="percent() || null"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              [attr.aria-label]="loadingLabel()"
-            >
-              <span
-                class="assistant-fill"
-                [class.indeterminate]="percent() === 0"
-                [style.width.%]="percent() || 100"
-                aria-hidden="true"
-              ></span>
-              <span class="assistant-fill-label">{{ loadingLabel() }}</span>
-            </span>
-          }
-          @case ("error") {
-            <button
-              type="button"
-              class="assistant-offer glass2 is-error"
-              (click)="assistant.enable()"
-              [title]="assistant.error() ?? ''"
-            >
-              Assistant failed. Retry
-            </button>
-          }
-          @case ("ready") {
-            <div class="assistant-launch">
-              <span class="assistant-hint glass2" aria-hidden="true">
-                Assistant <kbd kbKey="slash">/</kbd>
-              </span>
+
+          @switch (assistant.phase()) {
+            @case ("offer") {
               <button
                 type="button"
-                class="assistant-bubble"
-                [class.open]="panel.active()"
-                [class.thinking]="assistant.busy() && !panel.active()"
-                [class.popping]="popping()"
-                [class.quiet]="quiet()"
-                (animationend)="onBubbleAnimationEnd($event)"
-                [attr.aria-expanded]="panel.active()"
-                [attr.aria-label]="
-                  unread() > 0
-                    ? 'Knowledge base assistant, ' + unread() + ' unread'
-                    : 'Knowledge base assistant'
-                "
-                (click)="toggle()"
+                class="assistant-offer glass2"
+                [title]="offerHint()"
+                (click)="assistant.enable()"
               >
-                @if (unread() > 0) {
-                  <span class="assistant-unread" aria-hidden="true">
-                    {{ unread() }}
-                  </span>
-                }
-                <svg
-                  aria-hidden="true"
-                  width="22"
-                  height="22"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linejoin="round"
-                  stroke-linecap="round"
-                >
-                  <path
-                    class="bubble-shell"
-                    d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5.2A8 8 0 1 1 21 12z"
-                  />
-                  <g class="bubble-dots" fill="currentColor" stroke="none">
-                    <circle class="bubble-dot" cx="9" cy="12" r="1.4" />
-                    <circle class="bubble-dot" cx="13" cy="12" r="1.4" />
-                    <circle class="bubble-dot" cx="17" cy="12" r="1.4" />
-                  </g>
-                </svg>
+                <span class="assistant-spark" aria-hidden="true"></span>
+                Load AI Assistant
               </button>
-            </div>
+            }
+            @case ("loading") {
+              <span
+                class="assistant-offer glass2 is-loading"
+                role="progressbar"
+                [attr.aria-valuenow]="percent() || null"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                [attr.aria-label]="loadingLabel()"
+              >
+                <span
+                  class="assistant-fill"
+                  [class.indeterminate]="percent() === 0"
+                  [style.width.%]="percent() || 100"
+                  aria-hidden="true"
+                ></span>
+                <span class="assistant-fill-label">{{ loadingLabel() }}</span>
+              </span>
+            }
+            @case ("error") {
+              <button
+                type="button"
+                class="assistant-offer glass2 is-error"
+                (click)="assistant.enable()"
+                [title]="assistant.error() ?? ''"
+              >
+                Assistant failed. Retry
+              </button>
+            }
+            @case ("ready") {
+              <div class="assistant-launch">
+                <span class="assistant-hint glass2" aria-hidden="true">
+                  Assistant <kbd kbKey="slash">/</kbd>
+                </span>
+                <button
+                  type="button"
+                  class="assistant-bubble"
+                  [class.open]="panel.active()"
+                  [class.thinking]="assistant.busy() && !panel.active()"
+                  [class.popping]="popping()"
+                  [class.quiet]="quiet()"
+                  (animationend)="onBubbleAnimationEnd($event)"
+                  [attr.aria-expanded]="panel.active()"
+                  [attr.aria-label]="
+                    unread() > 0
+                      ? 'Knowledge base assistant, ' + unread() + ' unread'
+                      : 'Knowledge base assistant'
+                  "
+                  (click)="toggle()"
+                >
+                  @if (unread() > 0) {
+                    <span class="assistant-unread" aria-hidden="true">
+                      {{ unread() }}
+                    </span>
+                  }
+                  <svg
+                    aria-hidden="true"
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linejoin="round"
+                    stroke-linecap="round"
+                  >
+                    <path
+                      class="bubble-shell"
+                      d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5.2A8 8 0 1 1 21 12z"
+                    />
+                    <g class="bubble-dots" fill="currentColor" stroke="none">
+                      <circle class="bubble-dot" cx="9" cy="12" r="1.4" />
+                      <circle class="bubble-dot" cx="13" cy="12" r="1.4" />
+                      <circle class="bubble-dot" cx="17" cy="12" r="1.4" />
+                    </g>
+                  </svg>
+                </button>
+              </div>
+            }
           }
-        }
-      </div>
+        </div>
+      }
     }
   `,
 })
 export class AssistantWidgetComponent {
-  readonly assistant = inject(AssistantStore);
+  /**
+   * The store, its retrieval index, and the model adapters are the bulk of
+   * the assistant's code and none of it is needed to paint the page. The
+   * chunk is fetched when the browser goes idle and the store is created
+   * then; the dock renders once it exists.
+   */
+  private readonly loadStore = injectAsync(() =>
+    import("./assistant-store.service").then((m) => m.AssistantStore),
+  );
+  readonly store = signal<AssistantStore | null>(null);
   private readonly articles = inject(ArticlesStore);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly injector = inject(Injector);
+  /** The dock, bubble included: pointer events here never close the panel. */
+  readonly hostElement =
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   readonly panel = new Presence(160);
   readonly draft = signal("");
 
@@ -486,12 +521,12 @@ export class AssistantWidgetComponent {
   readonly canSend = computed(
     () =>
       this.draft().trim().length > 0 &&
-      !this.assistant.busy() &&
+      !this.store()?.busy() &&
       !this.listening(),
   );
 
   readonly percent = computed(() =>
-    Math.round(this.assistant.progress() * 100),
+    Math.round((this.store()?.progress() ?? 0) * 100),
   );
 
   /**
@@ -499,7 +534,7 @@ export class AssistantWidgetComponent {
    * ours is a real download, and saying so beats a surprise progress bar.
    */
   readonly offerHint = computed(() =>
-    this.assistant.engine() === "webllm"
+    this.store()?.engine() === "webllm"
       ? "Downloads a language model to this browser, about 800MB, once."
       : "Uses the language model built into your browser.",
   );
@@ -516,7 +551,7 @@ export class AssistantWidgetComponent {
       .slice(0, 3)
       .map((article) => `How do I ${lowerFirst(article.title)}?`);
     const seen = new Set<string>();
-    return [...this.assistant.recentQuestions(), ...fromArticles]
+    return [...(this.store()?.recentQuestions() ?? []), ...fromArticles]
       .filter((question) => {
         const key = question.toLowerCase();
         if (seen.has(key)) {
@@ -543,13 +578,15 @@ export class AssistantWidgetComponent {
   private seenFinished = 0;
   private readonly finished = computed(
     () =>
-      this.assistant
-        .turns()
-        .filter((turn) => !["thinking", "streaming"].includes(turn.state()))
-        .length,
+      (this.store()?.turns() ?? []).filter(
+        (turn) => !["thinking", "streaming"].includes(turn.state()),
+      ).length,
   );
 
   constructor() {
+    void onIdle()
+      .then(() => this.loadStore())
+      .then((store) => this.store.set(store));
     effect(() => {
       // An answer completing while the panel is closed counts as unread;
       // opening the panel, or starting over, clears the count.
@@ -567,7 +604,7 @@ export class AssistantWidgetComponent {
     effect(() => {
       // Track the streaming answer as well as the turn count so the log
       // follows the text as it arrives, not just when a turn is added.
-      const turns = this.assistant.turns();
+      const turns = this.store()?.turns() ?? [];
       turns[turns.length - 1]?.answer();
       const element = this.log()?.nativeElement;
       if (element) {
@@ -601,9 +638,6 @@ export class AssistantWidgetComponent {
     this.quiet.set(false);
     this.popping.set(true);
     this.panel.show();
-    afterNextRender(() => this.ask()?.nativeElement.focus(), {
-      injector: this.injector,
-    });
   }
 
   close(): void {
@@ -630,19 +664,19 @@ export class AssistantWidgetComponent {
   }
 
   openChat(id: string): void {
-    void this.assistant.open(id);
+    void this.store()?.open(id);
     this.view.set("chat");
   }
 
   newChat(): void {
-    void this.assistant.reset();
+    void this.store()?.reset();
     this.view.set("chat");
     this.ask()?.nativeElement.focus();
   }
 
   askSuggestion(question: string): void {
     this.draft.set("");
-    void this.assistant.ask(question);
+    void this.store()?.ask(question);
   }
 
   /** Speech-to-text through the browser's own recognizer, where it has one. */
@@ -716,7 +750,7 @@ export class AssistantWidgetComponent {
     }
     const question = this.draft();
     this.draft.set("");
-    void this.assistant.ask(question);
+    void this.store()?.ask(question);
   }
 
   /**
@@ -727,30 +761,19 @@ export class AssistantWidgetComponent {
    * history row switches view), and a detached target no longer counts as
    * inside the host.
    */
-  @HostListener("document:pointerdown", ["$event"])
-  onDocumentPointerDown(event: Event): void {
-    if (!this.panel.active()) {
-      return;
-    }
-    if (!event.composedPath().includes(this.host.nativeElement)) {
-      this.close();
-    }
-  }
-
   /**
    * "/" toggles the assistant from anywhere the user is not typing. In the
    * assistant's own field it also closes the panel while the field is
    * empty, so open and close are the same key; once a question is being
    * typed a slash is just a slash.
    */
-  @HostListener("document:keydown", ["$event"])
   onDocumentKeydown(event: KeyboardEvent): void {
     if (
       event.key !== "/" ||
       event.metaKey ||
       event.ctrlKey ||
       event.altKey ||
-      this.assistant.phase() !== "ready"
+      this.store()?.phase() !== "ready"
     ) {
       return;
     }
@@ -765,13 +788,6 @@ export class AssistantWidgetComponent {
       this.shortcuts.announce("slash");
     }
     this.toggle();
-  }
-
-  @HostListener("document:keydown.escape")
-  onEscape(): void {
-    if (this.panel.active()) {
-      this.close();
-    }
   }
 }
 

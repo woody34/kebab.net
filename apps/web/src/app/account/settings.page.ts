@@ -7,22 +7,23 @@ import {
   signal,
   untracked,
 } from "@angular/core";
-import { ApiService, isCancelled, toastFailure } from "../api";
 import { AvatarComponent } from "../shared/avatar.component";
 import { runExclusive } from "../shared/busy";
 import { RequestScope } from "../shared/request-scope";
 import { StatusBlockComponent } from "../shared/status-block.component";
-import { ToastStore } from "../shared/toast";
+import { ToastStore } from "../shared/toast.service";
 import { isAllowedImage } from "../shared/image-file";
-import { InboxStore } from "../inbox";
+import { InboxStore } from "../inbox.service";
 import { relativeWhen } from "../models";
-import { Profile, ProfileStore } from "../profile";
-import { SessionStore } from "../session";
-import { TenantStore } from "../tenant";
+import { ProfileStore } from "../profile.service";
+import { SessionStore } from "../session.service";
+import { TenantStore } from "../tenant.service";
 import { Router, RouterLink } from "@angular/router";
-import { SKIP_VIEW_TRANSITION } from "../shared/view-transitions";
+import { SKIP_VIEW_TRANSITION } from "../shared/view-transitions.service";
 import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
 import { AutoGrowDirective } from "../shared/auto-grow.directive";
+import { BusyButtonComponent } from "../shared/busy-button.component";
+import { CheckboxComponent } from "../shared/checkbox.component";
 
 @Component({
   selector: "kb-settings",
@@ -32,6 +33,8 @@ import { AutoGrowDirective } from "../shared/auto-grow.directive";
     RouterLink,
     StatusBlockComponent,
     SlideIndicatorDirective,
+    BusyButtonComponent,
+    CheckboxComponent,
   ],
   template: `
     <main id="kb-main" class="narrower">
@@ -44,7 +47,7 @@ import { AutoGrowDirective } from "../shared/auto-grow.directive";
         </div>
       </div>
       @if (profiles.error(); as message) {
-        <p class="notice" role="alert">{{ message }}</p>
+        <kb-status kind="error" [title]="message" />
       }
       <section class="surface-card pad glass">
         <h2>Profile</h2>
@@ -117,31 +120,16 @@ import { AutoGrowDirective } from "../shared/auto-grow.directive";
                 >Do not enter PHI or patient information.</span
               >
             </label>
-            <label class="consent">
-              <input
-                type="checkbox"
-                name="displayConsent"
-                [checked]="profile()?.displayConsent === true"
-              />
-              <span class="check" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M5 12.5l4.5 4.5L19 7.5" />
-                </svg>
-              </span>
-              <span>
-                <strong>
-                  Show my name and photo on articles I review &amp; approve
-                </strong>
-                <span class="page-lede">
-                  When off, your identity is never shown on a byline.
-                </span>
+            <label
+              kbCheckbox
+              name="displayConsent"
+              [checked]="profile()?.displayConsent === true"
+            >
+              <strong>
+                Show my name and photo on articles I review &amp; approve
+              </strong>
+              <span class="page-lede">
+                When off, your identity is never shown on a byline.
               </span>
             </label>
             <div class="form-foot">
@@ -151,12 +139,14 @@ import { AutoGrowDirective } from "../shared/auto-grow.directive";
                 >
               }
               <button
+                kbBusyButton
                 type="submit"
                 class="primary"
-                [disabled]="busy() !== null"
-              >
-                {{ busy() === "save" ? "Saving…" : "Save profile" }}
-              </button>
+                key="save"
+                [busy]="busy()"
+                idle="Save profile"
+                active="Saving…"
+              ></button>
             </div>
           </form>
         }
@@ -243,7 +233,6 @@ export class SettingsPage {
   readonly session = inject(SessionStore);
   readonly tenant = inject(TenantStore);
   readonly inbox = inject(InboxStore);
-  private readonly api = inject(ApiService);
   private readonly toasts = inject(ToastStore);
   private readonly uploads = new RequestScope(inject(DestroyRef));
   readonly profiles = inject(ProfileStore);
@@ -297,23 +286,16 @@ export class SettingsPage {
     event.preventDefault();
     const form = new FormData(event.target as HTMLFormElement);
     await runExclusive(this.busy, "save", async () => {
-      try {
-        this.profiles.set(
-          await this.api.put<Profile>("/api/me/profile", {
-            displayName: String(form.get("displayName") ?? ""),
-            title: String(form.get("title") ?? "") || null,
-            credentials: String(form.get("credentials") ?? "") || null,
-            bio: String(form.get("bio") ?? "") || null,
-            displayConsent: form.get("displayConsent") === "on",
-          }),
-        );
+      const saved = await this.profiles.save({
+        displayName: String(form.get("displayName") ?? ""),
+        title: String(form.get("title") ?? "") || null,
+        credentials: String(form.get("credentials") ?? "") || null,
+        bio: String(form.get("bio") ?? "") || null,
+        displayConsent: form.get("displayConsent") === "on",
+      });
+      if (saved) {
         this.savedAt.set(new Date().toISOString());
-        this.toasts.success("Profile saved.");
-      } catch (cause) {
-        toastFailure(this.toasts, cause);
-        return;
       }
-      await this.session.refresh();
     });
   }
 
@@ -330,23 +312,10 @@ export class SettingsPage {
       this.toasts.error("Photo must be png, jpeg, or webp.");
       return;
     }
-    const body = new FormData();
-    body.append("photo", file);
     const signal = this.uploads.signal();
     await runExclusive(this.busy, "photo", async () => {
-      try {
-        this.profiles.set(
-          await this.api.post<Profile>("/api/me/profile/photo", body, {
-            signal,
-          }),
-        );
+      if (await this.profiles.uploadPhoto(file, signal)) {
         this.savedAt.set(new Date().toISOString());
-        this.toasts.success("Photo updated.");
-      } catch (cause) {
-        if (isCancelled(cause)) {
-          return;
-        }
-        toastFailure(this.toasts, cause);
       }
     });
   }

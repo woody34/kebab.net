@@ -8,10 +8,12 @@ import {
 } from "@angular/core";
 import { Location } from "@angular/common";
 import { Router } from "@angular/router";
-import { SearchOverlay } from "../search/search-overlay";
-import { SessionStore } from "../session";
-import { ProfileStore } from "../profile";
+import { SearchOverlay } from "../search/search-overlay.service";
+import { SessionStore } from "../session.service";
+import { ProfileStore } from "../profile.service";
+import { SignOutFlow } from "../auth/sign-out.service";
 import { KeyHintDirective } from "../shared/key-hint.directive";
+import { IconComponent } from "../shared/icon.component";
 
 export type ErrorKind = "not-found" | "forbidden";
 
@@ -30,7 +32,7 @@ const AUDIENCE: Record<string, string> = {
  */
 @Component({
   selector: "kb-error-page",
-  imports: [KeyHintDirective],
+  imports: [KeyHintDirective, IconComponent],
   template: `
     <main class="error-page glass" role="alert">
       <button
@@ -39,19 +41,7 @@ const AUDIENCE: Record<string, string> = {
         aria-label="Go back"
         (click)="back()"
       >
-        <svg
-          aria-hidden="true"
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.4"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="M15 5l-7 7 7 7" />
-        </svg>
+        <kb-icon name="back" [size]="18" />
       </button>
       @if (kind() === "forbidden") {
         <span class="error-icon danger lock-anim" aria-hidden="true">
@@ -124,19 +114,7 @@ const AUDIENCE: Record<string, string> = {
             title="Search (⌘K)"
             (click)="search.show()"
           >
-            <svg
-              aria-hidden="true"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="M20 20l-3.5-3.5" />
-            </svg>
+            <kb-icon name="search" />
             Search <kbd kbKey="k">⌘K</kbd>
           </button>
         </div>
@@ -148,6 +126,7 @@ export class ErrorPage {
   readonly session = inject(SessionStore);
   readonly profiles = inject(ProfileStore);
   readonly search = inject(SearchOverlay);
+  private readonly signOutFlow = inject(SignOutFlow);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
 
@@ -185,7 +164,6 @@ export class ErrorPage {
   }
 
   async switchAccount(): Promise<void> {
-    await this.session.signOut();
-    await this.router.navigateByUrl("/login");
+    await this.signOutFlow.run();
   }
 }

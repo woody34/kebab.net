@@ -1,8 +1,10 @@
+# Generated from deploy/services.json by deploy/render-systemd.mjs. Do not edit.
 [Unit]
 Description=Kebab Better Auth sidecar
 After=kebab-nats.service
 Requires=kebab-nats.service
 BindsTo=kebab-nats.service
+Before=kebab-api.service
 PartOf=kebab.target
 
 [Service]
@@ -11,11 +13,10 @@ User=kebab
 Group=kebab
 WorkingDirectory=/opt/kebab/sidecars/better-auth
 EnvironmentFile=/etc/kebab/env
-ExecStartPre=+/usr/bin/mkdir -p /var/lib/kebab/better-auth
-ExecStartPre=+/usr/bin/chown kebab:kebab /var/lib/kebab/better-auth
+Environment=PORT=3301
 ExecStart=/usr/local/bin/node src/index.mjs
 ExecStartPost=/usr/local/lib/kebab/wait-http.sh http://127.0.0.1:3301/healthz 60
-ExecStartPost=/usr/local/lib/kebab/wait-auth.sh 60
+ExecStartPost=/usr/local/lib/kebab/wait-bus.sh kebab.auth.verify '{"token":"sidecar-readiness"}' 60
 Restart=no
 FailureAction=exit
 FailureActionExitStatus=1

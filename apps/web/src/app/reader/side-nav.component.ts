@@ -14,13 +14,19 @@ import {
   RouterLinkActive,
 } from "@angular/router";
 import { filter, map } from "rxjs";
-import { ArticlesStore } from "../articles";
+import { ArticlesStore } from "../articles.service";
 import { groupByCategory } from "./article-order";
 import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
+import { IconComponent } from "../shared/icon.component";
 
 @Component({
   selector: "kb-side-nav",
-  imports: [RouterLink, RouterLinkActive, SlideIndicatorDirective],
+  imports: [
+    RouterLink,
+    RouterLinkActive,
+    SlideIndicatorDirective,
+    IconComponent,
+  ],
   template: `
     <nav
       class="side-nav glass"
@@ -43,21 +49,7 @@ import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
               (click)="toggle(group.category)"
             >
               <span>{{ titleCase(group.category) }}</span>
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 20 20"
-                fill="none"
-                width="15"
-                height="15"
-              >
-                <path
-                  d="m7.5 15 5-5-5-5"
-                  stroke="currentColor"
-                  stroke-width="2.2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
+              <kb-icon name="chevron" [size]="15" [stroke]="2.2" />
             </button>
             <div
               class="side-items"

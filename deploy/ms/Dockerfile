@@ -41,9 +41,9 @@ RUN chmod +x /tmp/setup-runtime.sh /tmp/install-nats.sh \
 
 COPY nats.conf /etc/kebab/nats.conf
 COPY deploy/ms/env /etc/kebab/env
-COPY deploy/common/scripts/*.sh /usr/local/lib/kebab/
-COPY deploy/common/systemd/kebab-nats.service deploy/common/systemd/kebab-api.service deploy/common/systemd/kebab-watchdog.service deploy/common/systemd/kebab.target /etc/systemd/system/
-COPY deploy/ms/systemd/ /etc/systemd/system/
+COPY deploy/common/scripts/wait-http.sh deploy/common/scripts/wait-bus.sh deploy/common/scripts/watchdog.sh /usr/local/lib/kebab/
+COPY deploy/ms/systemd/*.service deploy/ms/systemd/kebab.target /etc/systemd/system/
+COPY deploy/ms/systemd/health-plan.sh /etc/kebab/health-plan.sh
 COPY --from=build /out/api /opt/kebab/api
 COPY --from=build /out/sql /opt/kebab/sidecars/sql
 COPY --from=build /out/azure /opt/kebab/sidecars/azure

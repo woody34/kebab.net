@@ -13,7 +13,7 @@ import { parseMarkdown } from "./safe-markdown";
 import type { ImageSize } from "./safe-markdown";
 import { ArticleImageSize } from "../models";
 import { seekWalkthroughFromChapter } from "./seek-walkthrough";
-import { TenantStore } from "../tenant";
+import { TenantStore } from "../tenant.service";
 import {
   ImagePreviewRequest,
   MarkdownMediaDirective,

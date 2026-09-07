@@ -1,67 +1,30 @@
 import {
   Component,
-  HostListener,
   computed,
   effect,
+  linkedSignal,
   inject,
   input,
   signal,
   untracked,
 } from "@angular/core";
 import { RouterLink } from "@angular/router";
-import { ApiService, describeError, toastFailure } from "../api";
 import { downloadTextFile } from "../shared/download";
-import { ArticleImageSize, VersionEntry } from "../models";
+import { VersionEntry } from "../models";
 import { AvatarComponent } from "../shared/avatar.component";
-import { ArticlesStore } from "../articles";
-import { DataCache } from "../data-cache";
+import { DriveAction, ReviewsStore } from "./reviews-store.service";
+import { auditCsv } from "./review-export";
 import { runExclusive } from "../shared/busy";
 import { StatusBlockComponent } from "../shared/status-block.component";
-import { SessionStore } from "../session";
+import { SessionStore } from "../session.service";
 import { ReviewDiffComponent } from "./review-diff.component";
 import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
-import { ToastStore } from "../shared/toast";
-import { KebabTitleStrategy } from "../shared/title-strategy";
-import { ViewTransitions } from "../shared/view-transitions";
+import { ToastStore } from "../shared/toast.service";
+import { KebabTitleStrategy } from "../shared/title-strategy.service";
+import { ViewTransitions } from "../shared/view-transitions.service";
 import { AutoGrowDirective } from "../shared/auto-grow.directive";
-
-interface ReviewDetail {
-  article: { id: string; slug: string; title: string; category: string };
-  publishedBody?: string | null;
-  proposedBody?: string | null;
-  proposedVersion?: string | null;
-  proposedSourceRunId?: string | null;
-  publishedVersion?: string | null;
-  images?: ArticleImageSize[];
-  review?: {
-    state: string;
-    headRevisionId: string;
-    assignees: string[];
-    verdicts: {
-      kind: string;
-      actor: string;
-      actorName?: string | null;
-      comment?: string | null;
-      createdAt: string;
-    }[];
-    merge: {
-      approvals: string[];
-      approvalsRemaining: number;
-      unmetReasons: string[];
-      overrideRequired: boolean;
-    };
-  } | null;
-  audit: {
-    event: string;
-    createdAt: string;
-    createdBy?: string | null;
-    createdByName?: string | null;
-    fromStatus?: string | null;
-    toStatus?: string | null;
-    overrideReasons: string[];
-  }[];
-  versions: VersionEntry[];
-}
+import { BusyButtonComponent } from "../shared/busy-button.component";
+import { DismissableDirective } from "../shared/dismissable.directive";
 
 @Component({
   selector: "kb-review-detail",
@@ -72,6 +35,8 @@ interface ReviewDetail {
     ReviewDiffComponent,
     StatusBlockComponent,
     SlideIndicatorDirective,
+    BusyButtonComponent,
+    DismissableDirective,
   ],
   template: `
     <main
@@ -150,49 +115,51 @@ interface ReviewDetail {
                 <div class="verdict-actions">
                   <div class="verdict-buttons">
                     <button
+                      kbBusyButton
                       type="button"
                       class="primary"
-                      [disabled]="busy() !== null"
+                      key="Approve"
+                      [busy]="busy()"
+                      idle="Approve"
+                      active="Approving…"
                       (click)="verdict('Approve')"
-                    >
-                      {{ busy() === "Approve" ? "Approving…" : "Approve" }}
-                    </button>
+                    ></button>
                     <button
+                      kbBusyButton
                       type="button"
                       class="secondary"
-                      [disabled]="busy() !== null"
+                      key="RequestChanges"
+                      [busy]="busy()"
+                      idle="Request changes"
+                      active="Sending…"
                       (click)="verdict('RequestChanges')"
-                    >
-                      {{
-                        busy() === "RequestChanges"
-                          ? "Sending…"
-                          : "Request changes"
-                      }}
-                    </button>
+                    ></button>
                     <button
+                      kbBusyButton
                       type="button"
                       class="deny"
-                      [disabled]="busy() !== null"
+                      key="Deny"
+                      [busy]="busy()"
+                      idle="Deny"
+                      active="Denying…"
                       (click)="deny()"
-                    >
-                      {{ busy() === "Deny" ? "Denying…" : "Deny" }}
-                    </button>
+                    ></button>
                   </div>
                   @if (session.mayAdmin()) {
                     <button
+                      kbBusyButton
                       type="button"
                       class="linkish"
-                      [disabled]="busy() !== null"
+                      key="publish"
+                      [busy]="busy()"
+                      [idle]="
+                        review.merge.overrideRequired
+                          ? 'Override & publish…'
+                          : 'Publish'
+                      "
+                      active="Publishing…"
                       (click)="drive('publish')"
-                    >
-                      {{
-                        busy() === "publish"
-                          ? "Publishing…"
-                          : review.merge.overrideRequired
-                            ? "Override & publish…"
-                            : "Publish"
-                      }}
-                    </button>
+                    ></button>
                   }
                 </div>
                 @if (review.verdicts.length) {
@@ -239,16 +206,23 @@ interface ReviewDetail {
                 </label>
                 <div class="export-wrap">
                   <button
+                    #exportButton
                     type="button"
                     class="quiet"
                     [attr.aria-expanded]="exportOpen()"
                     aria-haspopup="menu"
-                    (click)="toggleExport($event)"
+                    (click)="exportOpen.update((open) => !open)"
                   >
                     Export
                   </button>
                   @if (exportOpen()) {
-                    <div class="export-menu" role="menu">
+                    <div
+                      class="export-menu"
+                      role="menu"
+                      kbDismissable
+                      [dismissIgnore]="exportButton"
+                      (dismissed)="exportOpen.set(false)"
+                    >
                       <button
                         type="button"
                         role="menuitem"
@@ -301,14 +275,16 @@ interface ReviewDetail {
                   />
                 </label>
                 <button
+                  kbBusyButton
                   type="button"
                   class="secondary"
                   style="margin-top: 10px"
-                  [disabled]="busy() !== null"
+                  key="assignees"
+                  [busy]="busy()"
+                  idle="Save"
+                  active="Saving…"
                   (click)="saveAssignees()"
-                >
-                  {{ busy() === "assignees" ? "Saving…" : "Save" }}
-                </button>
+                ></button>
               } @else if (detail()!.review?.assignees?.length) {
                 <div class="chips" style="margin-top: 10px">
                   @for (uid of detail()!.review!.assignees; track uid) {
@@ -353,13 +329,15 @@ interface ReviewDetail {
             </div>
             @if (session.mayAdmin()) {
               <button
+                kbBusyButton
                 type="button"
                 class="danger-quiet"
-                [disabled]="busy() !== null"
+                key="archive"
+                [busy]="busy()"
+                idle="Archive"
+                active="Archiving…"
                 (click)="drive('archive')"
-              >
-                {{ busy() === "archive" ? "Archiving…" : "Archive" }}
-              </button>
+              ></button>
             }
           </aside>
         </div>
@@ -371,18 +349,18 @@ export class ReviewDetailPage {
   readonly vt = inject(ViewTransitions);
   readonly articleId = input.required<string>();
 
-  private readonly api = inject(ApiService);
-  private readonly articles = inject(ArticlesStore);
-  private readonly kbCache = inject(DataCache).scope("kb");
-  private readonly reviews = inject(DataCache).scope("reviews");
+  private readonly reviews = inject(ReviewsStore);
   private readonly toasts = inject(ToastStore);
   readonly session = inject(SessionStore);
-  readonly detail = signal<ReviewDetail | null>(null);
-  readonly loadError = signal<string | null>(null);
-  readonly loading = signal(true);
+  readonly detail = this.reviews.detail;
+  readonly loadError = this.reviews.detailError;
+  readonly loading = this.reviews.detailLoading;
   readonly changedOnly = signal(true);
   readonly mode = signal<"diff" | "full">("diff");
-  readonly assigneeDraft = signal("");
+  /** Editable copy of the assignees; follows the record until edited. */
+  readonly assigneeDraft = linkedSignal(
+    () => this.detail()?.review?.assignees.join(", ") ?? "",
+  );
   readonly assigning = signal(false);
   readonly comment = signal("");
   readonly exportOpen = signal(false);
@@ -408,21 +386,17 @@ export class ReviewDetailPage {
     effect(() => {
       const articleId = this.articleId();
       untracked(() => {
-        this.detail.set(null);
-        this.loadError.set(null);
-        this.loading.set(true);
         this.changedOnly.set(true);
         this.mode.set("diff");
-        this.assigneeDraft.set("");
         this.assigning.set(false);
         this.comment.set("");
         this.exportOpen.set(false);
-        void this.load(articleId);
+        void this.reviews.loadDetail(articleId);
       });
     });
   }
 
-  stateChip(): string {
+  readonly stateChip = computed(() => {
     const state = this.detail()?.review?.state;
     switch (state) {
       case "Open":
@@ -437,9 +411,9 @@ export class ReviewDetailPage {
       default:
         return "No open review";
     }
-  }
+  });
 
-  byline(): string {
+  readonly byline = computed(() => {
     const detail = this.detail();
     if (!detail) {
       return "";
@@ -454,24 +428,26 @@ export class ReviewDetailPage {
       parts.push(detail.article.slug);
     }
     return parts.join(" · ");
-  }
+  });
 
-  proposalRow(): { label: string; chip: string } | null {
-    const detail = this.detail();
-    const review = detail?.review;
-    if (!review || review.state === "Merged" || review.state === "Closed") {
-      return null;
-    }
-    const version = detail?.proposedVersion;
-    return {
-      label: version ? `v${version} proposal` : "Current proposal",
-      chip: review.state === "Approved" ? "Approved" : "In review",
-    };
-  }
+  readonly proposalRow = computed<{ label: string; chip: string } | null>(
+    () => {
+      const detail = this.detail();
+      const review = detail?.review;
+      if (!review || review.state === "Merged" || review.state === "Closed") {
+        return null;
+      }
+      const version = detail?.proposedVersion;
+      return {
+        label: version ? `v${version} proposal` : "Current proposal",
+        chip: review.state === "Approved" ? "Approved" : "In review",
+      };
+    },
+  );
 
-  publishedRows(): VersionEntry[] {
-    return this.detail()?.versions ?? [];
-  }
+  readonly publishedRows = computed<VersionEntry[]>(
+    () => this.detail()?.versions ?? [],
+  );
 
   versionLabel(version: string | null | undefined): string {
     return version ? `v${version}` : "unversioned";
@@ -493,34 +469,15 @@ export class ReviewDetailPage {
     this.assigning.update((open) => !open);
   }
 
-  toggleExport(event: Event): void {
-    event.stopPropagation();
-    this.exportOpen.update((open) => !open);
-  }
-
-  @HostListener("document:click")
-  closeExport(): void {
-    this.exportOpen.set(false);
-  }
-
   async saveAssignees(): Promise<void> {
     const uids = this.assigneeDraft()
       .split(",")
       .map((uid) => uid.trim())
       .filter(Boolean);
     await runExclusive(this.busy, "assignees", async () => {
-      try {
-        await this.api.put(`/api/reviews/${this.articleId()}/assignees`, {
-          uids,
-        });
-      } catch (cause) {
-        toastFailure(this.toasts, cause);
-        return;
+      if (await this.reviews.saveAssignees(this.articleId(), uids)) {
+        this.assigning.set(false);
       }
-      this.assigning.set(false);
-      this.reviews.invalidate();
-      this.toasts.success("Assignees saved.");
-      await this.load(this.articleId(), { quiet: true });
     });
   }
 
@@ -529,23 +486,22 @@ export class ReviewDetailPage {
       this.toasts.error("A comment is required when requesting changes.");
       return;
     }
+    const id = this.articleId();
     await runExclusive(this.busy, kind, async () => {
-      try {
-        await this.api.post(`/api/reviews/${this.articleId()}/verdicts`, {
-          kind,
-          comment: this.comment() || null,
-        });
-      } catch (cause) {
-        toastFailure(this.toasts, cause);
+      const cast = await this.reviews.castVerdict(
+        id,
+        kind,
+        this.comment() || null,
+      );
+      if (!cast) {
         return;
       }
-      this.reviews.invalidate();
       if (kind === "Approve") {
-        await this.drive("approve", { nested: true });
+        await this.reviews.drive(id, "approve");
         return;
       }
       this.toasts.success("Changes requested.");
-      await this.load(this.articleId(), { quiet: true });
+      await this.reviews.loadDetail(id, { quiet: true });
     });
   }
 
@@ -554,96 +510,18 @@ export class ReviewDetailPage {
       this.toasts.error("A comment is required when denying.");
       return;
     }
+    const id = this.articleId();
     await runExclusive(this.busy, "Deny", async () => {
-      try {
-        await this.api.post(`/api/reviews/${this.articleId()}/verdicts`, {
-          kind: "Comment",
-          comment: this.comment(),
-        });
-      } catch (cause) {
-        toastFailure(this.toasts, cause);
-        return;
+      if (await this.reviews.castVerdict(id, "Comment", this.comment())) {
+        await this.reviews.drive(id, "reject");
       }
-      await this.drive("reject", { nested: true });
     });
   }
 
-  async drive(
-    action: "approve" | "reject" | "publish" | "archive",
-    options?: { nested?: boolean },
-  ): Promise<void> {
-    const run = async () => {
-      const body =
-        action === "approve"
-          ? { revisionId: this.detail()?.review?.headRevisionId }
-          : {};
-      try {
-        await this.api.post(
-          `/api/articles/${this.articleId()}/${action}`,
-          body,
-        );
-      } catch (cause) {
-        toastFailure(this.toasts, cause);
-        return;
-      }
-      // Any decision changes this review and can change what readers see;
-      // drop both caches so the queue, this detail, and the knowledge base
-      // are re-read on next view.
-      this.reviews.invalidate();
-      this.kbCache.invalidate();
-      switch (action) {
-        case "approve":
-          this.toasts.success("Revision approved.");
-          break;
-        case "reject":
-          this.toasts.success("Revision denied.");
-          break;
-        case "publish":
-          this.toasts.success("Article published.");
-          await this.articles.refresh();
-          break;
-        case "archive":
-          this.toasts.success("Article archived.");
-          break;
-      }
-      await this.load(this.articleId(), { quiet: true });
-    };
-    if (options?.nested) {
-      await run();
-      return;
-    }
-    await runExclusive(this.busy, action, run);
-  }
-
-  private async load(
-    articleId: string,
-    options?: { quiet?: boolean },
-  ): Promise<void> {
-    const path = `/api/reviews/${encodeURIComponent(articleId)}`;
-    const apply = (detail: ReviewDetail) => {
-      this.detail.set(detail);
-      this.assigneeDraft.set(detail.review?.assignees.join(", ") ?? "");
-      this.loadError.set(null);
-    };
-    const cached = this.reviews.peek<ReviewDetail>(path);
-    if (cached) {
-      apply(cached.value);
-      this.loading.set(false);
-      if (cached.fresh) {
-        return;
-      }
-    } else if (!options?.quiet) {
-      this.loading.set(true);
-    }
-    try {
-      apply(await this.reviews.get<ReviewDetail>(path));
-    } catch (cause) {
-      if (!cached) {
-        this.loadError.set(describeError(cause));
-      }
-    } finally {
-      this.loading.set(false);
-    }
+  drive(action: DriveAction): Promise<void> {
+    return runExclusive(this.busy, action, () =>
+      this.reviews.drive(this.articleId(), action).then(() => undefined),
+    );
   }
 
   downloadProposed(): void {
@@ -663,37 +541,15 @@ export class ReviewDetailPage {
 
   downloadAudit(): void {
     this.exportOpen.set(false);
-    const rows = [
-      [
-        "event",
-        "createdAt",
-        "createdBy",
-        "fromStatus",
-        "toStatus",
-        "overrideReasons",
-      ],
-      ...this.detail()!.audit.map((entry) => [
-        entry.event,
-        entry.createdAt,
-        entry.createdByName || entry.createdBy || "",
-        entry.fromStatus || "",
-        entry.toStatus || "",
-        entry.overrideReasons.join("; "),
-      ]),
-    ];
-    const csv = rows.map((row) => row.map(csvCell).join(",")).join("\n");
+    const detail = this.detail();
+    if (!detail) {
+      return;
+    }
     downloadTextFile(
-      csv,
-      `${this.detail()!.article.slug || "review"}-audit.csv`,
+      auditCsv(detail),
+      `${detail.article.slug || "review"}-audit.csv`,
       "text/csv",
     );
     this.toasts.success("Download started.");
   }
-}
-
-function csvCell(value: string): string {
-  if (/[",\n]/.test(value)) {
-    return `"${value.replaceAll('"', '""')}"`;
-  }
-  return value;
 }

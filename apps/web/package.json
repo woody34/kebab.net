@@ -4,31 +4,31 @@
   "private": true,
   "scripts": {
     "start": "ng serve --proxy-config proxy.conf.json",
-    "build": "ng build",
-    "test": "node --experimental-strip-types --test src/app/assistant/prompt-api.test.ts src/app/assistant/retrieval.test.ts src/app/assistant/answer-format.test.ts src/app/assistant/web-llm.test.ts src/app/markdown/safe-markdown.test.ts src/app/markdown/seek-walkthrough.test.ts src/app/review/review-comparison.test.ts src/app/shared/download.test.ts src/app/auth/return-path.test.ts src/app/shared/memory-cache.test.ts",
+    "build": "ng build && node tools/precompress.mjs dist/kebab-web/browser",
+    "test": "node --experimental-strip-types --test src/app/assistant/prompt-api.test.ts src/app/assistant/retrieval.test.ts src/app/assistant/answer-format.test.ts src/app/assistant/web-llm.test.ts src/app/markdown/safe-markdown.test.ts src/app/markdown/seek-walkthrough.test.ts src/app/review/review-comparison.test.ts src/app/shared/download.test.ts src/app/auth/return-path.test.ts src/app/shared/memory-cache.test.ts src/app/shared/latest.test.ts",
     "lint": "eslint src --max-warnings=0",
     "format": "prettier --check src"
   },
   "dependencies": {
-    "@angular/common": "^19.2.0",
-    "@angular/compiler": "^19.2.0",
-    "@angular/core": "^19.2.0",
-    "@angular/forms": "^19.2.0",
-    "@angular/platform-browser": "^19.2.0",
-    "@angular/router": "^19.2.0",
+    "@angular/common": "^22.1.5",
+    "@angular/compiler": "^22.1.5",
+    "@angular/core": "^22.1.5",
+    "@angular/forms": "^22.1.5",
+    "@angular/platform-browser": "^22.1.5",
+    "@angular/router": "^22.1.5",
     "@mlc-ai/web-llm": "^0.2.84",
     "rxjs": "^7.8.1",
     "tslib": "^2.8.1",
     "zone.js": "^0.15.0"
   },
   "devDependencies": {
-    "@angular/build": "^19.2.0",
-    "@angular/cli": "^19.2.0",
-    "@angular/compiler-cli": "^19.2.0",
+    "@angular/build": "^22.1.7",
+    "@angular/cli": "^22.1.7",
+    "@angular/compiler-cli": "^22.1.5",
     "@eslint/js": "^9.24.0",
     "eslint": "^9.24.0",
     "prettier": "^3.5.3",
-    "typescript": "~5.8.2",
+    "typescript": "~6.0.3",
     "typescript-eslint": "^8.29.0"
   }
 }

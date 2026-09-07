@@ -1,22 +1,13 @@
-import {
-  Component,
-  computed,
-  DestroyRef,
-  effect,
-  inject,
-  input,
-  signal,
-  untracked,
-} from "@angular/core";
+import { Component, computed, DestroyRef, inject, input } from "@angular/core";
 import { Router, RouterLink } from "@angular/router";
-import { ArticlesStore, matchesQuery } from "../articles";
+import { ArticlesStore, matchesQuery } from "../articles.service";
 import { ArticleSummary } from "../models";
 import { SideNavComponent } from "./side-nav.component";
 import { StatusBlockComponent } from "../shared/status-block.component";
-import { SearchOverlay } from "../search/search-overlay";
-import { TenantStore } from "../tenant";
-import { ViewTransitions } from "../shared/view-transitions";
-import { DataCache } from "../data-cache";
+import { SearchOverlay } from "../search/search-overlay.service";
+import { TenantStore } from "../tenant.service";
+import { ViewTransitions } from "../shared/view-transitions.service";
+import { ReaderStore } from "./reader-store.service";
 import { HeroNameDirective } from "../shared/hero-name.directive";
 import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
 import {
@@ -24,6 +15,7 @@ import {
   SelectOption,
 } from "../shared/glass-select.component";
 import { KeyHintDirective } from "../shared/key-hint.directive";
+import { IconComponent } from "../shared/icon.component";
 
 export type KbFilter = "all" | "saved";
 export type KbSort = "category" | "title" | "newest";
@@ -50,6 +42,7 @@ const SORTS: SelectOption<KbSort>[] = [
     SlideIndicatorDirective,
     GlassSelectComponent,
     KeyHintDirective,
+    IconComponent,
   ],
   template: `
     <main id="kb-main">
@@ -61,19 +54,7 @@ const SORTS: SelectOption<KbSort>[] = [
             class="search-trigger glass2"
             (click)="search.show()"
           >
-            <svg
-              aria-hidden="true"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="M20 20l-3.5-3.5" />
-            </svg>
+            <kb-icon name="search" [size]="20" />
             <span class="grow">Search the knowledge base</span>
             <kbd kbKey="k">⌘K</kbd>
           </button>
@@ -102,18 +83,7 @@ const SORTS: SelectOption<KbSort>[] = [
                       aria-label="Clear category filter"
                     >
                       <span>{{ category() }}</span>
-                      <svg
-                        aria-hidden="true"
-                        width="11"
-                        height="11"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.8"
-                        stroke-linecap="round"
-                      >
-                        <path d="M6 6l12 12M18 6L6 18" />
-                      </svg>
+                      <kb-icon name="close" [size]="11" />
                     </button>
                   }
                   @if (query().q) {
@@ -123,32 +93,9 @@ const SORTS: SelectOption<KbSort>[] = [
                       (click)="clearSearch()"
                       aria-label="Clear search filter"
                     >
-                      <svg
-                        aria-hidden="true"
-                        width="11"
-                        height="11"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.8"
-                        stroke-linecap="round"
-                      >
-                        <circle cx="11" cy="11" r="7" />
-                        <path d="M20 20l-3.5-3.5" />
-                      </svg>
+                      <kb-icon name="search" [size]="11" [stroke]="2.8" />
                       <span>“{{ query().q }}”</span>
-                      <svg
-                        aria-hidden="true"
-                        width="11"
-                        height="11"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2.8"
-                        stroke-linecap="round"
-                      >
-                        <path d="M6 6l12 12M18 6L6 18" />
-                      </svg>
+                      <kb-icon name="close" [size]="11" />
                     </button>
                   }
                 } @else {
@@ -272,20 +219,7 @@ const SORTS: SelectOption<KbSort>[] = [
                           @if (article.stale && tenant.copy().showStale) {
                             <span class="chip stale">Stale</span>
                           }
-                          <svg
-                            class="chevron"
-                            aria-hidden="true"
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2.4"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                          >
-                            <path d="M9 6l6 6-6 6" />
-                          </svg>
+                          <kb-icon class="chevron" name="chevron" />
                         </a>
                       }
                     </div>
@@ -305,7 +239,7 @@ export class KnowledgeBasePage {
   readonly search = inject(SearchOverlay);
   readonly vt = inject(ViewTransitions);
   private readonly router = inject(Router);
-  private readonly reader = inject(DataCache).scope("reader");
+  readonly reader = inject(ReaderStore);
   readonly sorts = SORTS;
 
   /** Query params, bound by withComponentInputBinding. */
@@ -333,9 +267,8 @@ export class KnowledgeBasePage {
   readonly category = computed(() => this.query().category);
   /** Whether a narrowing filter (category or search) is in the URL. */
   readonly filtered = computed(() => !!(this.category() || this.query().q));
-  readonly saved = signal<Set<string>>(new Set());
-  readonly savedBusy = signal(false);
-  readonly savedKnown = signal(false);
+  readonly saved = this.reader.bookmarks;
+  readonly savedKnown = this.reader.known;
 
   readonly groups = computed(() => {
     const saved = this.saved();
@@ -355,7 +288,11 @@ export class KnowledgeBasePage {
   );
 
   readonly listing = computed(() => {
-    if (this.store.loading() || this.savedBusy()) {
+    // Only the Saved view has nothing to show until bookmarks are known.
+    if (
+      this.store.loading() ||
+      (this.filter() === "saved" && this.reader.loading())
+    ) {
       return "loading";
     }
     if (this.store.error()) {
@@ -374,13 +311,6 @@ export class KnowledgeBasePage {
     // The hero carries the search field; the toolbar copy morphs into it.
     this.search.inlineHost.set(true);
     inject(DestroyRef).onDestroy(() => this.search.inlineHost.set(false));
-    effect(() => {
-      // Bookmarks are read up front so the Saved count is always shown, and
-      // re-read whenever the reader cache is invalidated (Save / unsave).
-      this.reader.version();
-      this.store.articles();
-      untracked(() => void this.loadSaved());
-    });
   }
 
   /** Stable custom-ident for a view-transition-name. */
@@ -411,32 +341,6 @@ export class KnowledgeBasePage {
       queryParams,
       queryParamsHandling: "merge",
     });
-  }
-
-  private async loadSaved(): Promise<void> {
-    const cached = this.reader.peek<{ slug: string }[]>("/api/me/bookmarks");
-    if (cached) {
-      this.saved.set(new Set(cached.value.map((item) => item.slug)));
-      this.savedKnown.set(true);
-      if (cached.fresh) {
-        return;
-      }
-    } else if (this.filter() === "saved") {
-      // Only the Saved view has nothing to show without them.
-      this.savedBusy.set(true);
-    }
-    try {
-      const bookmarks =
-        await this.reader.get<{ slug: string }[]>("/api/me/bookmarks");
-      this.saved.set(new Set(bookmarks.map((item) => item.slug)));
-      this.savedKnown.set(true);
-    } catch {
-      if (!cached) {
-        this.saved.set(new Set());
-      }
-    } finally {
-      this.savedBusy.set(false);
-    }
   }
 }
 

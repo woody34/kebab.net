@@ -1,9 +1,6 @@
 import {
   Component,
   ElementRef,
-  HostListener,
-  Injector,
-  afterNextRender,
   computed,
   effect,
   inject,
@@ -11,36 +8,46 @@ import {
   viewChild,
 } from "@angular/core";
 import { Router } from "@angular/router";
-import { ApiService, toastFailure } from "../api";
-import { ArticlesStore, matchesQuery } from "../articles";
-import { SKIP_VIEW_TRANSITION } from "../shared/view-transitions";
-import { SearchOverlay } from "./search-overlay";
-import { TenantStore } from "../tenant";
-import { ToastStore } from "../shared/toast";
+import { toastFailure } from "../api.service";
+import { ArticleRequests } from "./article-requests.service";
+import { ArticlesStore, matchesQuery } from "../articles.service";
+import { SKIP_VIEW_TRANSITION } from "../shared/view-transitions.service";
+import { SearchOverlay } from "./search-overlay.service";
+import { TenantStore } from "../tenant.service";
+import { ToastStore } from "../shared/toast.service";
 import { StatusBlockComponent } from "../shared/status-block.component";
 import { runExclusive } from "../shared/busy";
 import { KeyHintDirective } from "../shared/key-hint.directive";
 import { AutoGrowDirective } from "../shared/auto-grow.directive";
+import { BusyButtonComponent } from "../shared/busy-button.component";
+import { DismissableDirective } from "../shared/dismissable.directive";
+import { FocusTrapDirective } from "../shared/focus-trap.directive";
 
 type SearchMode = "results" | "request" | "sent";
 
 @Component({
   selector: "kb-search-modal",
-  imports: [AutoGrowDirective, StatusBlockComponent, KeyHintDirective],
+  host: { "(document:keydown)": "onKey($event)" },
+  imports: [
+    AutoGrowDirective,
+    StatusBlockComponent,
+    KeyHintDirective,
+    BusyButtonComponent,
+    DismissableDirective,
+    FocusTrapDirective,
+  ],
   template: `
     @if (overlay.open()) {
-      <div
-        class="modal"
-        [class.closing]="overlay.closing()"
-        (click)="dismiss()"
-      >
+      <div class="modal" [class.closing]="overlay.closing()">
         <div
-          #panel
           class="panel"
           role="dialog"
           aria-modal="true"
           aria-label="Search the knowledge base"
-          (click)="$event.stopPropagation()"
+          kbDismissable
+          kbFocusTrap
+          [restoreFocus]="false"
+          (dismissed)="dismiss()"
         >
           <div class="search-head">
             <svg
@@ -122,6 +129,7 @@ type SearchMode = "results" | "request" | "sent";
                 <label class="field">
                   <span>What should it cover?</span>
                   <input
+                    #topicField
                     [value]="requestTopic()"
                     (input)="onRequestTopic($event)"
                     required
@@ -150,14 +158,14 @@ type SearchMode = "results" | "request" | "sent";
                     Cancel
                   </button>
                   <button
+                    kbBusyButton
                     type="submit"
                     class="primary"
-                    [disabled]="busy() !== null"
-                  >
-                    {{
-                      busy() === "request" ? "Submitting…" : "Submit request"
-                    }}
-                  </button>
+                    key="request"
+                    [busy]="busy()"
+                    idle="Submit request"
+                    active="Submitting…"
+                  ></button>
                 </div>
               </form>
             } @else if (matches().length === 0 && term().trim()) {
@@ -206,10 +214,9 @@ type SearchMode = "results" | "request" | "sent";
 })
 export class SearchModalComponent {
   private readonly tenant = inject(TenantStore);
-  private readonly api = inject(ApiService);
+  private readonly requests = inject(ArticleRequests);
   private readonly toasts = inject(ToastStore);
   private readonly router = inject(Router);
-  private readonly injector = inject(Injector);
   readonly store = inject(ArticlesStore);
   readonly overlay = inject(SearchOverlay);
   readonly term = signal("");
@@ -221,9 +228,8 @@ export class SearchModalComponent {
   readonly requestDetails = signal("");
   readonly busy = signal<string | null>(null);
 
-  private readonly queryInput =
-    viewChild<ElementRef<HTMLInputElement>>("query");
-  private readonly panel = viewChild<ElementRef<HTMLElement>>("panel");
+  private readonly requestTopicInput =
+    viewChild<ElementRef<HTMLInputElement>>("topicField");
 
   readonly matches = computed(() => {
     const term = this.term();
@@ -252,9 +258,6 @@ export class SearchModalComponent {
         this.error.set(null);
         this.active.set(0);
         this.mode.set("results");
-        afterNextRender(() => this.queryInput()?.nativeElement.focus(), {
-          injector: this.injector,
-        });
       }
     });
     effect(() => {
@@ -329,9 +332,7 @@ export class SearchModalComponent {
 
   keepEditing(): void {
     this.confirmDiscard.set(false);
-    this.panel()
-      ?.nativeElement.querySelector<HTMLInputElement>(".request-box input")
-      ?.focus();
+    this.requestTopicInput()?.nativeElement.focus();
   }
 
   discardRequest(): void {
@@ -376,7 +377,11 @@ export class SearchModalComponent {
     this.overlay.close();
   }
 
-  @HostListener("document:keydown", ["$event"])
+  /**
+   * ⌘K toggles the palette from anywhere; the arrows and Enter drive the
+   * result list. Escape, Tab, and outside clicks are the panel's own
+   * (kbDismissable, kbFocusTrap).
+   */
   onKey(event: KeyboardEvent): void {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       if (!this.tenant.copy().showSearch) {
@@ -392,15 +397,6 @@ export class SearchModalComponent {
       return;
     }
     if (!this.overlay.active()) {
-      return;
-    }
-    if (event.key === "Escape") {
-      event.preventDefault();
-      this.dismiss();
-      return;
-    }
-    if (event.key === "Tab") {
-      this.trapFocus(event);
       return;
     }
     if (this.mode() !== "results") {
@@ -456,7 +452,7 @@ export class SearchModalComponent {
     if (!topic) return;
     await runExclusive(this.busy, "request", async () => {
       try {
-        await this.api.post("/api/kb/requests", {
+        await this.requests.submit({
           topic,
           query: this.term() || topic,
           context: this.requestDetails().trim() || null,
@@ -469,26 +465,5 @@ export class SearchModalComponent {
       this.mode.set("sent");
       this.toasts.success("Article request sent.");
     });
-  }
-
-  private trapFocus(event: KeyboardEvent): void {
-    const root = this.panel()?.nativeElement;
-    if (!root) return;
-    const focusable = [
-      ...root.querySelectorAll<HTMLElement>(
-        'button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])',
-      ),
-    ].filter((el) => !el.hasAttribute("disabled"));
-    if (focusable.length === 0) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    const current = document.activeElement as HTMLElement | null;
-    if (event.shiftKey && current === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && current === last) {
-      event.preventDefault();
-      first.focus();
-    }
   }
 }

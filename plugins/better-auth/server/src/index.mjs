@@ -1,17 +1,14 @@
-import Database from "better-sqlite3";
-import fs from "node:fs";
-import path from "node:path";
 import { connect } from "nats";
 import { createApp, createAuth, migrateAndSeed } from "./server.mjs";
+import { openStore } from "./store.mjs";
 import { handleAuth } from "./bus.mjs";
 
-const dataDir = process.env.BETTER_AUTH_DATA_DIR ?? "/data";
-fs.mkdirSync(dataDir, { recursive: true });
-const database = new Database(path.join(dataDir, "auth.db"));
-const seed = JSON.parse(process.env.BETTER_AUTH_SEED ?? "[]");
+const { database, kind, migrate } = await openStore();
+console.log(`kebab auth sidecar using the ${kind} store`);
 
+const seed = JSON.parse(process.env.BETTER_AUTH_SEED ?? "[]");
 const auth = createAuth(database);
-await migrateAndSeed(auth, seed);
+await migrateAndSeed(auth, seed, { migrate });
 
 if (process.env.NATS_URL) {
   const nc = await connect({ servers: process.env.NATS_URL, name: "kebab-auth" });

@@ -1,0 +1,18 @@
+# What Cloud Build does NOT need uploaded. Without this the tarball carries
+# every node_modules and bin/obj tree in the monorepo.
+# Note: unlike .dockerignore, .gcloudignore does not honour .gitignore unless
+# asked, and the Dockerfile still needs files git does not track.
+.git/
+**/node_modules/
+**/bin/
+**/obj/
+apps/web/dist/
+apps/web/.angular/
+apps/e2e/
+tests/
+**/.kebab-assets/
+.moon/cache
+.proto
+lighthouse-reports/
+deploy/cloudrun/config.env
+.env

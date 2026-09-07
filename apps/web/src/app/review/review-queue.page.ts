@@ -1,35 +1,22 @@
 import { Component, inject, signal } from "@angular/core";
 import { RouterLink } from "@angular/router";
-import { ApiError, ApiService, describeError } from "../api";
-import { queueAge } from "../models";
-import { ArticlesStore } from "../articles";
-import { SessionStore } from "../session";
+import { ReviewQueueItem, queueAge } from "../models";
+import { SessionStore } from "../session.service";
 import { runExclusive } from "../shared/busy";
 import { StatusBlockComponent } from "../shared/status-block.component";
-import { TenantStore } from "../tenant";
-import { DataCache } from "../data-cache";
-
-interface ReviewQueueItem {
-  articleId: string;
-  slug: string;
-  title: string;
-  category: string;
-  status: string;
-  updatedAt?: string | null;
-  noteCount?: number;
-  version?: string | null;
-  staleReason?: string | null;
-}
-
-interface ReviewQueue {
-  inReview: ReviewQueueItem[];
-  awaitingPublish: ReviewQueueItem[];
-  needsReverification: ReviewQueueItem[];
-}
+import { TenantStore } from "../tenant.service";
+import { ReviewsStore } from "./reviews-store.service";
+import { IconComponent } from "../shared/icon.component";
+import { BusyButtonComponent } from "../shared/busy-button.component";
 
 @Component({
   selector: "kb-review-queue",
-  imports: [RouterLink, StatusBlockComponent],
+  imports: [
+    RouterLink,
+    StatusBlockComponent,
+    IconComponent,
+    BusyButtonComponent,
+  ],
   template: `
     <main id="kb-main" class="narrow">
       <div class="page-head">
@@ -50,11 +37,8 @@ interface ReviewQueue {
           }
         </div>
       </div>
-      @if (error()) {
-        <p class="notice" role="alert">{{ error() }}</p>
-      }
-      @if (message()) {
-        <p class="page-lede">{{ message() }}</p>
+      @if (error(); as message) {
+        <kb-status kind="error" [title]="message" />
       }
       @if (loading()) {
         <kb-status
@@ -78,20 +62,7 @@ interface ReviewQueue {
                   <span class="note-count">{{ notes(item.noteCount) }}</span>
                 }
                 <span class="chip">In review</span>
-                <svg
-                  class="chevron"
-                  aria-hidden="true"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.4"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M9 6l6 6-6 6" />
-                </svg>
+                <kb-icon class="chevron" name="chevron" />
               </span>
             </a>
           }
@@ -115,17 +86,15 @@ interface ReviewQueue {
             </div>
             @if (session.mayAdmin() && queue().awaitingPublish.length) {
               <button
+                kbBusyButton
                 type="button"
                 class="primary"
-                [disabled]="busy() !== null"
+                key="publish-all"
+                [busy]="busy()"
+                [idle]="'Publish all (' + queue().awaitingPublish.length + ')'"
+                active="Publishing…"
                 (click)="publishAll()"
-              >
-                {{
-                  busy() === "publish-all"
-                    ? "Publishing…"
-                    : "Publish all (" + queue().awaitingPublish.length + ")"
-                }}
-              </button>
+              ></button>
             }
           </div>
           <div class="list-card glass flat">
@@ -201,21 +170,14 @@ interface ReviewQueue {
 export class ReviewQueuePage {
   readonly tenant = inject(TenantStore);
   readonly session = inject(SessionStore);
-  private readonly api = inject(ApiService);
-  private readonly articles = inject(ArticlesStore);
-  private readonly reviews = inject(DataCache).scope("reviews");
-  readonly queue = signal<ReviewQueue>({
-    inReview: [],
-    awaitingPublish: [],
-    needsReverification: [],
-  });
-  readonly error = signal<string | null>(null);
-  readonly message = signal<string | null>(null);
-  readonly loading = signal(true);
+  private readonly reviews = inject(ReviewsStore);
+  readonly queue = this.reviews.queue;
+  readonly error = this.reviews.queueError;
+  readonly loading = this.reviews.queueLoading;
   readonly busy = signal<string | null>(null);
 
   constructor() {
-    void this.load();
+    void this.reviews.loadQueue();
   }
 
   meta(item: ReviewQueueItem, verb: "submitted" | "approved"): string {
@@ -233,54 +195,9 @@ export class ReviewQueuePage {
     return count === 1 ? "1 note" : `${count} notes`;
   }
 
-  async publishAll(): Promise<void> {
-    await runExclusive(this.busy, "publish-all", async () => {
-      let published = 0;
-      let failed = 0;
-      for (const item of this.queue().awaitingPublish) {
-        try {
-          await this.api.post(`/api/articles/${item.articleId}/publish`);
-          published += 1;
-        } catch {
-          failed += 1;
-        }
-      }
-      this.message.set(
-        failed === 0
-          ? `Published ${published} article(s).`
-          : `Published ${published} article(s), ${failed} failed.`,
-      );
-      this.reviews.invalidate();
-      await this.articles.refresh();
-      await this.load({ quiet: true });
-    });
-  }
-
-  private async load(options?: { quiet?: boolean }): Promise<void> {
-    const cached = this.reviews.peek<ReviewQueue>("/api/reviews");
-    if (cached) {
-      // Paint the last known queue at once; refresh behind it if stale.
-      this.queue.set(cached.value);
-      this.error.set(null);
-      this.loading.set(false);
-      if (cached.fresh) {
-        return;
-      }
-    } else if (!options?.quiet) {
-      this.loading.set(true);
-    }
-    try {
-      this.queue.set(await this.reviews.get<ReviewQueue>("/api/reviews"));
-      this.error.set(null);
-    } catch (cause) {
-      this.error.set(
-        cause instanceof ApiError &&
-          (cause.status === 401 || cause.status === 403)
-          ? "Review queue is restricted to reviewers and admins."
-          : describeError(cause),
-      );
-    } finally {
-      this.loading.set(false);
-    }
+  publishAll(): Promise<void> {
+    return runExclusive(this.busy, "publish-all", () =>
+      this.reviews.publishAll(this.queue().awaitingPublish),
+    );
   }
 }

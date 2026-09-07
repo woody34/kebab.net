@@ -7,10 +7,11 @@ import {
   changedRegionCount,
   compareReviewBodies,
 } from "./review-comparison";
+import { IconComponent } from "../shared/icon.component";
 
 @Component({
   selector: "kb-review-diff",
-  imports: [ArticleBodyComponent, StatusBlockComponent],
+  imports: [ArticleBodyComponent, StatusBlockComponent, IconComponent],
   template: `
     @if (mode() === "full") {
       <div class="surface-card pad glass">
@@ -30,7 +31,7 @@ import {
         {{ summary() }}
       </p>
       <div class="diff-stack">
-        @for (region of visible(); track region.heading) {
+        @for (region of visible(); track region.id) {
           <section class="diff-region glass flat">
             <button
               type="button"
@@ -38,22 +39,12 @@ import {
               [attr.aria-expanded]="opened(region)"
               (click)="toggle(region)"
             >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 20 20"
-                fill="none"
-                width="13"
-                height="13"
+              <kb-icon
+                name="chevron"
+                [size]="13"
+                [stroke]="1.8"
                 [class.turned]="opened(region)"
-              >
-                <path
-                  d="m7.5 15 5-5-5-5"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
+              />
               <h2>{{ region.heading }}</h2>
               @if (region.status !== "unchanged") {
                 <span
@@ -142,27 +133,34 @@ export class ReviewDiffComponent {
     return `${count} changed ${noun} in the proposed update${vs}.`;
   });
 
-  publishedEyebrow(): string {
+  readonly publishedEyebrow = computed(() => {
     const version = this.publishedVersion();
     return version ? `Published v${version}` : "Published";
-  }
+  });
 
-  proposedEyebrow(): string {
+  readonly proposedEyebrow = computed(() => {
     const version = this.proposedVersion();
     return version ? `Proposed v${version}` : "Proposed";
-  }
+  });
+
+  /** Open state per region id: the reader's toggle, else open when changed. */
+  readonly openState = computed<ReadonlyMap<string, boolean>>(() => {
+    const toggled = this.toggled();
+    return new Map(
+      this.regions().map((region) => [
+        region.id,
+        toggled[region.id] ?? region.status !== "unchanged",
+      ]),
+    );
+  });
 
   opened(region: ReviewRegion): boolean {
-    const override = this.toggled()[region.heading];
-    if (override !== undefined) {
-      return override;
-    }
-    return region.status !== "unchanged";
+    return this.openState().get(region.id) ?? false;
   }
 
   toggle(region: ReviewRegion): void {
     const next = !this.opened(region);
-    this.toggled.update((current) => ({ ...current, [region.heading]: next }));
+    this.toggled.update((current) => ({ ...current, [region.id]: next }));
   }
 
   regionLabel(status: ReviewRegion["status"]): string {

@@ -56,9 +56,14 @@ export async function seedUsers(auth, ctx, seed) {
   }
 }
 
-export async function migrateAndSeed(auth, seed) {
+// Only the Kysely-backed adapters have a schema to migrate. MongoDB is
+// schemaless, and better-auth still exposes runMigrations on its context there
+// -- it throws when called -- so the caller has to say, not the context.
+export async function migrateAndSeed(auth, seed, { migrate = true } = {}) {
   const ctx = await auth.$context;
-  await ctx.runMigrations();
+  if (migrate) {
+    await ctx.runMigrations();
+  }
   await seedUsers(auth, ctx, seed);
   return ctx;
 }

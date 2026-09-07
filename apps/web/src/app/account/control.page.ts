@@ -1,52 +1,32 @@
 import { Component, DestroyRef, inject, signal } from "@angular/core";
-import { ApiService, describeError, isCancelled, toastFailure } from "../api";
 import { StatusBlockComponent } from "../shared/status-block.component";
-import { TenantStore } from "../tenant";
+import {
+  COPY_KEYS,
+  FLAG_KEYS,
+  FlagKey,
+  AppearanceOverlay,
+  TenantStore,
+} from "../tenant.service";
 import { RequestScope } from "../shared/request-scope";
-import { ToastStore } from "../shared/toast";
+import { ToastStore } from "../shared/toast.service";
 import { isAllowedImage } from "../shared/image-file";
-import { DataCache } from "../data-cache";
+import { AppearanceStore } from "./appearance-store.service";
 import { AutoGrowDirective } from "../shared/auto-grow.directive";
-
-interface AppearanceOverlay {
-  companyName?: string | null;
-  logoObjectKey?: string | null;
-  knowledgeBaseNavTitle?: string | null;
-  reviewNavTitle?: string | null;
-  feedbackNavTitle?: string | null;
-  settingsNavTitle?: string | null;
-  controlNavTitle?: string | null;
-  signOutTitle?: string | null;
-  notificationsTitle?: string | null;
-  notificationsEmpty?: string | null;
-  notificationsMarkAll?: string | null;
-  notificationsViewAll?: string | null;
-  knowledgeBaseTitle?: string | null;
-  knowledgeBaseLede?: string | null;
-  reviewTitle?: string | null;
-  reviewLede?: string | null;
-  feedbackTitle?: string | null;
-  feedbackLede?: string | null;
-  settingsTitle?: string | null;
-  settingsLede?: string | null;
-  showKnowledgeBaseNav?: boolean | null;
-  showSideNav?: boolean | null;
-  showSaved?: boolean | null;
-  showSearch?: boolean | null;
-  showStale?: boolean | null;
-}
-
-interface AppearanceEditor {
-  overlay: AppearanceOverlay;
-  resolved: Record<string, unknown>;
-}
+import { runExclusive } from "../shared/busy";
+import { BusyButtonComponent } from "../shared/busy-button.component";
+import { CheckboxComponent } from "../shared/checkbox.component";
 
 type ControlSurface =
   "brand" | "knowledgeBase" | "review" | "feedback" | "settings" | "control";
 
 @Component({
   selector: "kb-control",
-  imports: [AutoGrowDirective, StatusBlockComponent],
+  imports: [
+    AutoGrowDirective,
+    StatusBlockComponent,
+    BusyButtonComponent,
+    CheckboxComponent,
+  ],
   template: `
     <main id="kb-main" class="wide">
       <div class="page-head">
@@ -58,13 +38,13 @@ type ControlSurface =
           </p>
         </div>
       </div>
-      @if (error()) {
-        <p class="notice" role="alert">
-          {{ error() }}
-          <button type="button" class="linkish" (click)="error.set(null)">
-            Dismiss
-          </button>
-        </p>
+      @if (error(); as message) {
+        <kb-status
+          kind="error"
+          [title]="message"
+          dismissible
+          (dismissed)="error.set(null)"
+        />
       }
       @if (saved()) {
         <p class="page-lede">Saved.</p>
@@ -276,105 +256,28 @@ type ControlSurface =
             <p class="page-lede">
               Choose which pieces of the published listing readers see.
             </p>
-            <label class="consent">
-              <input
-                type="checkbox"
-                name="showKnowledgeBaseNav"
-                [checked]="flag('showKnowledgeBaseNav')"
-              />
-              <span class="check" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M5 12.5l4.5 4.5L19 7.5" />
-                </svg>
-              </span>
-              <span>Show the knowledge base item in the top nav</span>
+            <label
+              kbCheckbox
+              name="showKnowledgeBaseNav"
+              [checked]="flag('showKnowledgeBaseNav')"
+            >
+              Show the knowledge base item in the top nav
             </label>
-            <label class="consent">
-              <input
-                type="checkbox"
-                name="showSideNav"
-                [checked]="flag('showSideNav')"
-              />
-              <span class="check" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M5 12.5l4.5 4.5L19 7.5" />
-                </svg>
-              </span>
-              <span>Show the category side nav</span>
+            <label
+              kbCheckbox
+              name="showSideNav"
+              [checked]="flag('showSideNav')"
+            >
+              Show the category side nav
             </label>
-            <label class="consent">
-              <input
-                type="checkbox"
-                name="showSaved"
-                [checked]="flag('showSaved')"
-              />
-              <span class="check" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M5 12.5l4.5 4.5L19 7.5" />
-                </svg>
-              </span>
-              <span>Show the Saved filter</span>
+            <label kbCheckbox name="showSaved" [checked]="flag('showSaved')">
+              Show the Saved filter
             </label>
-            <label class="consent">
-              <input
-                type="checkbox"
-                name="showSearch"
-                [checked]="flag('showSearch')"
-              />
-              <span class="check" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M5 12.5l4.5 4.5L19 7.5" />
-                </svg>
-              </span>
-              <span>Show search (toolbar and ⌘K)</span>
+            <label kbCheckbox name="showSearch" [checked]="flag('showSearch')">
+              Show search (toolbar and ⌘K)
             </label>
-            <label class="consent">
-              <input
-                type="checkbox"
-                name="showStale"
-                [checked]="flag('showStale')"
-              />
-              <span class="check" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.6"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M5 12.5l4.5 4.5L19 7.5" />
-                </svg>
-              </span>
-              <span>Show stale chips</span>
+            <label kbCheckbox name="showStale" [checked]="flag('showStale')">
+              Show stale chips
             </label>
           </div>
 
@@ -490,15 +393,15 @@ type ControlSurface =
           </div>
 
           <div class="form-foot">
-            <button type="submit" class="primary" [disabled]="busy() !== null">
-              {{
-                busy() === "save"
-                  ? "Saving…"
-                  : busy() === "logo"
-                    ? "Uploading…"
-                    : "Save appearance"
-              }}
-            </button>
+            <button
+              kbBusyButton
+              type="submit"
+              class="primary"
+              key="save"
+              [busy]="busy()"
+              [idle]="busy() === 'logo' ? 'Uploading…' : 'Save appearance'"
+              active="Saving…"
+            ></button>
           </div>
         </form>
       }
@@ -507,33 +410,25 @@ type ControlSurface =
 })
 export class ControlPage {
   readonly tenant = inject(TenantStore);
-  private readonly api = inject(ApiService);
   private readonly toasts = inject(ToastStore);
   private readonly uploads = new RequestScope(inject(DestroyRef));
-  private readonly control = inject(DataCache).scope("control");
-  readonly overlay = signal<AppearanceOverlay>({});
-  readonly error = signal<string | null>(null);
+  private readonly appearance = inject(AppearanceStore);
+  readonly overlay = this.appearance.overlay;
+  readonly error = this.appearance.error;
+  readonly loading = this.appearance.loading;
   readonly saved = signal(false);
-  readonly loading = signal(true);
   readonly busy = signal<string | null>(null);
   readonly tab = signal<ControlSurface>("knowledgeBase");
 
   constructor() {
-    void this.load();
+    void this.appearance.load();
   }
 
   selectTab(surface: ControlSurface): void {
     this.tab.set(surface);
   }
 
-  flag(
-    key:
-      | "showKnowledgeBaseNav"
-      | "showSideNav"
-      | "showSaved"
-      | "showSearch"
-      | "showStale",
-  ): boolean {
+  flag(key: FlagKey): boolean {
     const overlay = this.overlay()[key];
     if (typeof overlay === "boolean") {
       return overlay;
@@ -543,67 +438,38 @@ export class ControlPage {
 
   async save(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.busy() !== null) {
-      return;
-    }
     const form = new FormData(event.target as HTMLFormElement);
-    this.busy.set("save");
-    this.saved.set(false);
-    try {
-      // Text left at the shown default is stored as unset, so a tenant that
-      // never customised it keeps following the product copy when it changes.
-      const text = (form: FormData, name: string): string | null => {
-        const value = fieldText(form, name);
-        const copy = this.tenant.copy() as Record<string, unknown>;
-        return value !== null && copy[name] === value ? null : value;
-      };
-      const editor = await this.api.put<AppearanceEditor>(
-        "/api/control/appearance",
-        {
-          companyName: text(form, "companyName"),
-          knowledgeBaseNavTitle: text(form, "knowledgeBaseNavTitle"),
-          reviewNavTitle: text(form, "reviewNavTitle"),
-          feedbackNavTitle: text(form, "feedbackNavTitle"),
-          settingsNavTitle: text(form, "settingsNavTitle"),
-          controlNavTitle: text(form, "controlNavTitle"),
-          signOutTitle: text(form, "signOutTitle"),
-          notificationsTitle: text(form, "notificationsTitle"),
-          notificationsEmpty: text(form, "notificationsEmpty"),
-          notificationsMarkAll: text(form, "notificationsMarkAll"),
-          notificationsViewAll: text(form, "notificationsViewAll"),
-          knowledgeBaseTitle: text(form, "knowledgeBaseTitle"),
-          knowledgeBaseLede: text(form, "knowledgeBaseLede"),
-          reviewTitle: text(form, "reviewTitle"),
-          reviewLede: text(form, "reviewLede"),
-          feedbackTitle: text(form, "feedbackTitle"),
-          feedbackLede: text(form, "feedbackLede"),
-          settingsTitle: text(form, "settingsTitle"),
-          settingsLede: text(form, "settingsLede"),
-          showKnowledgeBaseNav: form.get("showKnowledgeBaseNav") === "on",
-          showSideNav: form.get("showSideNav") === "on",
-          showSaved: form.get("showSaved") === "on",
-          showSearch: form.get("showSearch") === "on",
-          showStale: form.get("showStale") === "on",
-          logoObjectKey: this.overlay().logoObjectKey ?? null,
-        },
-      );
-      this.overlay.set(editor.overlay);
-      this.control.put("/api/control/appearance", editor);
-      await this.tenant.reload();
-      this.saved.set(true);
-      this.toasts.success("Appearance saved.");
-    } catch (cause) {
-      toastFailure(this.toasts, cause);
-    } finally {
-      this.busy.set(null);
+    await runExclusive(this.busy, "save", async () => {
+      this.saved.set(false);
+      this.saved.set(await this.appearance.save(this.overlayFrom(form)));
+    });
+  }
+
+  /**
+   * The form's field names are the tenant copy keys. Text left at the shown
+   * default is stored as unset, so a tenant that never customised it keeps
+   * following the product copy when it changes.
+   */
+  private overlayFrom(form: FormData): AppearanceOverlay {
+    const copy = this.tenant.copy();
+    const overlay: AppearanceOverlay = {
+      logoObjectKey: this.overlay().logoObjectKey ?? null,
+    };
+    for (const key of COPY_KEYS) {
+      const value = fieldText(form, key);
+      overlay[key] = value !== null && copy[key] === value ? null : value;
     }
+    for (const key of FLAG_KEYS) {
+      overlay[key] = form.get(key) === "on";
+    }
+    return overlay;
   }
 
   async uploadLogo(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = "";
-    if (!file || this.busy() !== null) {
+    if (!file) {
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
@@ -614,54 +480,12 @@ export class ControlPage {
       this.toasts.error("Logo must be png, jpeg, webp, or svg.");
       return;
     }
-    const body = new FormData();
-    body.append("logo", file);
     const signal = this.uploads.signal();
-    this.busy.set("logo");
-    try {
-      const editor = await this.api.post<AppearanceEditor>(
-        "/api/control/logo",
-        body,
-        { signal },
-      );
-      this.overlay.set(editor.overlay);
-      this.control.put("/api/control/appearance", editor);
-      await this.tenant.reload();
-      this.saved.set(true);
-      this.toasts.success("Logo updated.");
-    } catch (cause) {
-      if (isCancelled(cause)) {
-        return;
+    await runExclusive(this.busy, "logo", async () => {
+      if (await this.appearance.uploadLogo(file, signal)) {
+        this.saved.set(true);
       }
-      toastFailure(this.toasts, cause);
-    } finally {
-      this.busy.set(null);
-    }
-  }
-
-  private async load(): Promise<void> {
-    const cached = this.control.peek<AppearanceEditor>(
-      "/api/control/appearance",
-    );
-    if (cached) {
-      this.overlay.set(cached.value.overlay ?? {});
-      this.loading.set(false);
-      if (cached.fresh) {
-        return;
-      }
-    } else {
-      this.loading.set(true);
-    }
-    try {
-      const editor = await this.control.get<AppearanceEditor>(
-        "/api/control/appearance",
-      );
-      this.overlay.set(editor.overlay ?? {});
-    } catch (cause) {
-      this.error.set(describeError(cause));
-    } finally {
-      this.loading.set(false);
-    }
+    });
   }
 }
 

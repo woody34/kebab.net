@@ -1,4 +1,4 @@
-import { Component, HostListener, effect, inject, signal } from "@angular/core";
+import { Component, effect, inject, signal } from "@angular/core";
 import {
   NavigationCancel,
   NavigationEnd,
@@ -12,18 +12,21 @@ import { takeUntilDestroyed, toSignal } from "@angular/core/rxjs-interop";
 import { filter, map, startWith } from "rxjs";
 import { AssistantWidgetComponent } from "./assistant/assistant-widget.component";
 import { SearchModalComponent } from "./search/search-modal.component";
-import { SearchOverlay } from "./search/search-overlay";
-import { SessionStore } from "./session";
-import { TenantStore } from "./tenant";
-import { InboxStore } from "./inbox";
+import { SearchOverlay } from "./search/search-overlay.service";
+import { SessionStore } from "./session.service";
+import { TenantStore } from "./tenant.service";
+import { InboxStore } from "./inbox.service";
 import { relativeWhen } from "./models";
-import { ProfileStore } from "./profile";
+import { ProfileStore } from "./profile.service";
 import { Presence } from "./shared/presence";
+import { SignOutFlow } from "./auth/sign-out.service";
 import { AvatarComponent } from "./shared/avatar.component";
 import { SlideIndicatorDirective } from "./shared/slide-indicator.directive";
 import { StatusBlockComponent } from "./shared/status-block.component";
 import { ToastsComponent } from "./shared/toasts.component";
 import { KeyHintDirective } from "./shared/key-hint.directive";
+import { IconComponent } from "./shared/icon.component";
+import { DismissableDirective } from "./shared/dismissable.directive";
 
 /**
  * App shell: the orb field, one floating glass toolbar (brand, role-aware
@@ -43,6 +46,8 @@ import { KeyHintDirective } from "./shared/key-hint.directive";
     SlideIndicatorDirective,
     StatusBlockComponent,
     ToastsComponent,
+    IconComponent,
+    DismissableDirective,
   ],
   template: `
     <a class="skip-link" href="#kb-main" (click)="skipToContent($event)">
@@ -74,7 +79,7 @@ import { KeyHintDirective } from "./shared/key-hint.directive";
         </div>
       }
       @if (session.identity(); as identity) {
-        <div class="toolbar-wrap">
+        <div class="toolbar-wrap" [class.leaving]="session.signingOut()">
           <header class="toolbar glass2">
             <a routerLink="/" class="brand" title="Knowledge Base home">
               @if (copy().logoUrl) {
@@ -129,30 +134,19 @@ import { KeyHintDirective } from "./shared/key-hint.directive";
                 title="Search (⌘K)"
                 (click)="search.show()"
               >
-                <svg
-                  aria-hidden="true"
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.2"
-                  stroke-linecap="round"
-                >
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="M20 20l-3.5-3.5" />
-                </svg>
+                <kb-icon name="search" />
                 <span>Search</span>
                 <kbd kbKey="k">⌘K</kbd>
               </button>
             }
             <button
+              #bell
               type="button"
               class="icon-btn"
               [class.ringing]="bellRinging()"
               [attr.aria-label]="copy().notificationsTitle"
               [attr.aria-expanded]="inboxOpen()"
-              (click)="toggleInbox($event)"
+              (click)="toggleInbox()"
               (animationend)="bellRinging.set(false)"
             >
               <svg
@@ -250,11 +244,12 @@ import { KeyHintDirective } from "./shared/key-hint.directive";
               </svg>
             </button>
             <button
+              #account
               type="button"
               class="tb-avatar"
               aria-label="Account"
               [attr.aria-expanded]="acctOpen()"
-              (click)="toggleAccount($event)"
+              (click)="toggleAccount()"
             >
               <kb-avatar
                 [photoUrl]="profiles.photoUrl()"
@@ -269,7 +264,8 @@ import { KeyHintDirective } from "./shared/key-hint.directive";
                 tabindex="-1"
                 role="group"
                 [attr.aria-label]="copy().notificationsTitle"
-                (click)="$event.stopPropagation()"
+                [kbDismissable]="inboxPop"
+                [dismissIgnore]="bell"
               >
                 <div class="notif-head">
                   <span>{{ copy().notificationsTitle }}</span>
@@ -342,7 +338,8 @@ import { KeyHintDirective } from "./shared/key-hint.directive";
                 tabindex="-1"
                 role="group"
                 aria-label="Account"
-                (click)="$event.stopPropagation()"
+                [kbDismissable]="acctPop"
+                [dismissIgnore]="account"
               >
                 <div class="acct-head">
                   <kb-avatar
@@ -378,13 +375,24 @@ import { KeyHintDirective } from "./shared/key-hint.directive";
             }
           </header>
         </div>
-        <div class="page-wrap">
-          <router-outlet />
-        </div>
-        <kb-search-modal />
-        <kb-assistant />
-      } @else {
+      }
+      <!-- One outlet for both signed-in and signed-out routes: swapping
+           outlets recreates the page (and replays its entrance) whenever
+           the identity changes. -->
+      <div class="page-wrap" [class.bare]="!session.identity()">
         <router-outlet />
+      </div>
+      @if (session.identity()) {
+        <div [class.leaving]="session.signingOut()">
+          <kb-search-modal />
+          @defer (on idle) {
+            <kb-assistant />
+          } @error {
+            <p class="assistant-unavailable" role="status">
+              The assistant could not be loaded.
+            </p>
+          }
+        </div>
       }
     }
     <kb-toasts />
@@ -393,12 +401,13 @@ import { KeyHintDirective } from "./shared/key-hint.directive";
 export class AppComponent {
   readonly tenant = inject(TenantStore);
   readonly session = inject(SessionStore);
+  private readonly signOutFlow = inject(SignOutFlow);
   readonly inbox = inject(InboxStore);
   readonly profiles = inject(ProfileStore);
   readonly search = inject(SearchOverlay);
   private readonly router = inject(Router);
-  private readonly inboxPop = new Presence(140);
-  private readonly acctPop = new Presence(140);
+  readonly inboxPop = new Presence(140);
+  readonly acctPop = new Presence(140);
   readonly inboxOpen = this.inboxPop.mounted;
   readonly inboxClosing = this.inboxPop.closing;
   readonly acctOpen = this.acctPop.mounted;
@@ -423,8 +432,6 @@ export class AppComponent {
    * a polite live region is what tells the reader where they landed.
    */
   readonly announced = signal("");
-  /** Element that opened the current popover, so Escape can hand focus back. */
-  private trigger: HTMLElement | null = null;
 
   constructor() {
     void this.session.ensure();
@@ -498,45 +505,18 @@ export class AppComponent {
   /** True while the bell's one-shot ring plays after a click. */
   readonly bellRinging = signal(false);
 
-  toggleInbox(event: Event): void {
-    event.stopPropagation();
-    const opening = !this.inboxOpen();
-    if (opening) {
+  /** The popovers take focus on open and hand it back on close (kbDismissable). */
+  toggleInbox(): void {
+    if (!this.inboxOpen()) {
       this.bellRinging.set(true);
     }
     this.acctPop.hide();
     this.inboxPop.toggle();
-    this.moveFocus(event, opening, ".notif-panel");
   }
 
-  toggleAccount(event: Event): void {
-    event.stopPropagation();
-    const opening = !this.acctOpen();
+  toggleAccount(): void {
     this.inboxPop.hide();
     this.acctPop.toggle();
-    this.moveFocus(event, opening, ".acct-menu");
-  }
-
-  /**
-   * A popover that opens without taking focus leaves a screen-reader or
-   * keyboard user stranded behind it, so send focus to its first control on
-   * open and remember the trigger for Escape.
-   */
-  private moveFocus(event: Event, opening: boolean, selector: string): void {
-    const trigger = event.currentTarget as HTMLElement | null;
-    if (!opening) {
-      this.trigger = null;
-      trigger?.focus();
-      return;
-    }
-    this.trigger = trigger;
-    setTimeout(() => {
-      const pop = document.querySelector<HTMLElement>(selector);
-      const first = pop?.querySelector<HTMLElement>(
-        'a, button, input, [tabindex]:not([tabindex="-1"])',
-      );
-      (first ?? pop)?.focus();
-    });
   }
 
   inboxRoute(href: string | null | undefined): string | null {
@@ -550,21 +530,11 @@ export class AppComponent {
 
   async signOut(): Promise<void> {
     this.closeMenus();
-    await this.session.signOut();
-    await this.router.navigateByUrl("/login");
+    await this.signOutFlow.run();
   }
 
-  @HostListener("document:click")
   closeMenus(): void {
-    this.trigger = null;
     this.inboxPop.hide();
     this.acctPop.hide();
-  }
-
-  @HostListener("document:keydown.escape")
-  onEscape(): void {
-    const restore = this.trigger;
-    this.closeMenus();
-    restore?.focus();
   }
 }

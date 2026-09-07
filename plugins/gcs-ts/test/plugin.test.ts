@@ -54,6 +54,8 @@ before(async () => {
     ],
     { stdio: "ignore" },
   );
+  // Deliberately set: deployments have carried this for a long time, and the
+  // store must read correctly in spite of it. See the regression test below.
   process.env.STORAGE_EMULATOR_HOST = endpoint;
   try {
     await waitForServer();
@@ -85,6 +87,27 @@ test("gcs object store round-trips bytes against fake-gcs-server", async (t) => 
   const fetched = await store.get("slug/rev-1/01-list.png");
   assert.deepEqual(fetched, Buffer.from([1, 2, 3]));
   assert.equal(await store.get("slug/rev-1/absent.png"), null);
+});
+
+// STORAGE_EMULATOR_HOST replaces the client's entire base URL, so the JSON API
+// loses its /storage/v1 prefix. Uploads use a separate upload path and keep
+// working, which is what made this look like a broken upload rather than a
+// broken read: the bytes were in the bucket the whole time.
+test("reads survive a stale STORAGE_EMULATOR_HOST in the environment", async (t) => {
+  if (!emulatorReady) {
+    t.skip("Docker cannot start fake-gcs-server in this environment");
+    return;
+  }
+
+  const previous = process.env.STORAGE_EMULATOR_HOST;
+  process.env.STORAGE_EMULATOR_HOST = endpoint;
+  t.after(() => {
+    process.env.STORAGE_EMULATOR_HOST = previous;
+  });
+
+  const store = new GcsObjectStore({ projectId: "test", bucket, apiEndpoint: endpoint });
+  await store.put("legacy/photo.png", Buffer.from([9, 8, 7]));
+  assert.deepEqual(await store.get("legacy/photo.png"), Buffer.from([9, 8, 7]));
 });
 
 test("object bus envelope round-trips base64 bytes through an in-memory store", async () => {

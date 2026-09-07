@@ -66,7 +66,6 @@ services:
       NATS_URL: nats://nats:4222
       KEBAB_NATS_URL: nats://nats:4222
       KEBAB_GCS_ENDPOINT: http://gcs:4443
-      STORAGE_EMULATOR_HOST: http://gcs:4443
       KEBAB_GCS_PROJECT: kebab
       KEBAB_GCS_BUCKET: kebab
     depends_on:

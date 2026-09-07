@@ -1,10 +1,11 @@
 import { Component, inject, input, signal } from "@angular/core";
 import { Router } from "@angular/router";
-import { ApiError, ApiService } from "../api";
+import { ViewTransitions } from "../shared/view-transitions.service";
+import { ApiError, ApiService } from "../api.service";
 import { inAppPath } from "./return-path";
 import { DemoAccount } from "../models";
-import { SessionStore } from "../session";
-import { TenantStore } from "../tenant";
+import { SessionStore } from "../session.service";
+import { TenantStore } from "../tenant.service";
 import { AvatarComponent } from "../shared/avatar.component";
 
 @Component({
@@ -32,6 +33,7 @@ import { AvatarComponent } from "../shared/avatar.component";
       </div>
       <form
         class="login-card glass"
+        [class.enter]="enter"
         [class.is-waiting]="session.signingIn()"
         (submit)="submit($event)"
         [attr.aria-busy]="session.loading() || session.signingIn()"
@@ -109,6 +111,12 @@ export class LoginPage {
   readonly tenant = inject(TenantStore);
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
+  /**
+   * Slide the card in from the right on a cold load. When the page arrives
+   * through a router view transition the transition does that instead, so
+   * the in-page animation stays off to avoid doubling the motion.
+   */
+  readonly enter = !inject(ViewTransitions).active();
   /** Where to go after signing in (`?next=`), bound from the route. */
   readonly next = input<string>();
   readonly email = signal("");

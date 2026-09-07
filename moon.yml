@@ -96,6 +96,72 @@ tasks:
     options:
       cache: false
 
+  local-up:
+    description: "Build and run the whole open stack locally (Mongo, GCS, kebab on :8080)"
+    toolchain: "system"
+    options:
+      cache: false
+      runInCI: false
+    script: |
+      set -euo pipefail
+      docker compose -f deploy/docker-compose.local.yml up --build "$@"
+
+  local-down:
+    description: "Stop the local stack and drop its MongoDB volume"
+    toolchain: "system"
+    options:
+      cache: false
+      runInCI: false
+    script: |
+      set -euo pipefail
+      docker compose -f deploy/docker-compose.local.yml down -v
+
+  deploy-check:
+    description: "Fail if the systemd units drift from deploy/services.json"
+    toolchain: "system"
+    script: |
+      set -euo pipefail
+      ./deploy/render-systemd.sh --check
+
+  deploy-test:
+    description: "Manifest and Cloud Run supervisor tests"
+    toolchain: "system"
+    options:
+      cache: false
+    script: |
+      set -euo pipefail
+      node --test --test-concurrency=1 "deploy/test/*.test.mjs"
+
+  build-cloudrun:
+    description: "Build the Cloud Run image (supervisor PID 1, no systemd)"
+    toolchain: "system"
+    options:
+      cache: false
+      runInCI: false
+    script: |
+      set -euo pipefail
+      ./deploy/cloudrun/deploy.sh --local-build --build-only
+
+  deploy-preflight:
+    description: "Check the Cloud Run project, secrets, and IAM without changing anything"
+    toolchain: "system"
+    options:
+      cache: false
+      runInCI: false
+    script: |
+      set -euo pipefail
+      ./deploy/cloudrun/deploy.sh --preflight
+
+  deploy-cloudrun:
+    description: "Build on Cloud Build, push, and apply the Cloud Run service"
+    toolchain: "system"
+    options:
+      cache: false
+      runInCI: false
+    script: |
+      set -euo pipefail
+      ./deploy/cloudrun/deploy.sh
+
   build-prod-ms:
     description: "Build the Microsoft production image (systemd + NATS + SQL/Azure/Entra sidecars + API)"
     toolchain: "system"

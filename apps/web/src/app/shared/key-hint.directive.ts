@@ -1,12 +1,12 @@
-import { DOCUMENT } from "@angular/common";
 import {
   DestroyRef,
   Directive,
-  Injectable,
+  Service,
   effect,
   inject,
   input,
   signal,
+  DOCUMENT,
 } from "@angular/core";
 
 /** Logical names for the shortcuts the UI shows hints for. */
@@ -29,7 +29,7 @@ export function isEditable(target: EventTarget | null): boolean {
  * Watches the document for the shortcuts the app advertises and announces
  * each press, so every visible hint for that key can react at once.
  */
-@Injectable({ providedIn: "root" })
+@Service()
 export class Shortcuts {
   /** Last press, with a counter so repeats of the same key still notify. */
   readonly pressed = signal<{ key: ShortcutKey; seq: number } | null>(null);

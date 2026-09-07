@@ -41,8 +41,9 @@ services:
     build:
       context: ..
       dockerfile: deploy/os/Dockerfile
-    volumes:
-      - better-auth-data:/var/lib/kebab/better-auth
+      # Without this, docker builds the last stage in the file, which is the
+      # Cloud Run image and has no systemd.
+      target: systemd
     ports:
       - "3000:3000"
       - "3301:3301"
@@ -54,4 +55,3 @@ services:
 
 volumes:
   mongo-data:
-  better-auth-data:

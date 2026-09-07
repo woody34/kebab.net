@@ -104,6 +104,12 @@ moon run docs-capture
 moon run e2e:a11y         # WCAG 2.1 AA gate (axe-core + keyboard/focus checks)
 moon run build-prod-ms    # systemd image: NATS + SQL/Azure/Entra sidecars + API
 moon run build-prod-os    # systemd image: NATS + Mongo/GCS/Better Auth sidecars + API
+moon run local-up         # whole open stack in Docker on :8080 (Mongo + GCS + kebab)
+moon run local-down       # stop it and drop the MongoDB volume
+moon run build-cloudrun   # Cloud Run image: same stack, supervisor instead of systemd
+moon run deploy-cloudrun  # build, push, and apply the Cloud Run service
+moon run deploy-check     # fail if the systemd units drift from deploy/services.json
+moon run deploy-test      # manifest and supervisor tests
 ```
 
 `build-prod-ms` and `build-prod-os` publish the Angular SPA into the API, then pack NATS, the three sidecars, and the API into one image. systemd starts NATS, waits until each sidecar answers on the bus, then starts the API. A watchdog process exits (and takes the container with it) if any unit dies or `/api/health` fails. The container needs host cgroups and `SYS_ADMIN`, not `--privileged` — privileged systemd flushes host netfilter and takes down Docker networking.
@@ -115,6 +121,123 @@ docker compose -f deploy/docker-compose.prod-os.yml up
 # Compare image size, RSS, and time to /api/health:
 ./deploy/benchmark.sh
 ```
+
+## Deployment
+
+`deploy/services.json` is the single source of truth for the process topology:
+what runs, in what order, which probe proves it ready, and which environment
+each one needs. Two things read it.
+
+| target | PID 1 | built by |
+| --- | --- | --- |
+| VM, GKE, Compute Engine, compose | systemd | `moon run build-prod-os` (`--target systemd`) |
+| Cloud Run | `deploy/supervisor/init.mjs` | `moon run build-cloudrun` (`--target cloudrun`) |
+
+The systemd units under `deploy/*/systemd/` are **generated**. Edit
+`deploy/services.json` and re-render:
+
+```bash
+./deploy/render-systemd.sh
+```
+
+`moon run deploy-check` fails the build if they drift. `moon run deploy-test`
+covers the manifest and drives the supervisor against a stub stack, including
+every way the container is supposed to die.
+
+Both runtimes enforce the same contract: a service that exits, or a probe that
+stays red past the failure limit, takes PID 1 down with a non-zero exit. An
+unhealthy container is a stopped container.
+
+### Running the whole stack locally
+
+```bash
+moon run local-up      # or: docker compose -f deploy/docker-compose.local.yml up --build
+```
+
+MongoDB, a fake Cloud Storage, and kebab itself with NATS and all three
+sidecars in one container. The API is on **http://127.0.0.1:8080** and MongoDB
+on `27017` so you can point `mongosh` at it. The demo accounts from
+`deploy/os/env` are seeded on first start.
+
+It builds the Cloud Run image, so it needs no cgroup mount and no `SYS_ADMIN`
+and runs on Docker Desktop as-is. `deploy/docker-compose.prod-os.yml` runs the
+systemd image instead and wants a Linux host.
+
+The container is capped at 1 GB on purpose. .NET reads the cgroup limit to size
+its garbage collector, and with no limit it sees the whole host, gives Server GC
+one heap per core, and grows to roughly 1.8 GB with nothing to force a
+collection. Capped, the same workload settles near 150 MB. Set a limit wherever
+this image runs; Cloud Run always sets one.
+
+`docker compose ps` reports kebab unhealthy, then exited `1`, if a sidecar dies
+or `/api/health` goes red. The backends stay up so you can read the logs:
+
+```bash
+docker compose -f deploy/docker-compose.local.yml logs kebab
+```
+
+### Cloud Run
+
+systemd cannot be PID 1 on Cloud Run — it needs `SYS_ADMIN` and a writable
+cgroup mount, and Cloud Run grants neither. `deploy/supervisor/init.mjs` stands
+in. It reads the same manifest, starts the same services in the same order,
+runs the same probe scripts, and applies the same watchdog rule.
+
+Cloud Run picks the ingress port and passes it as `PORT`. The supervisor moves
+the API onto it using the `portEnv` template in the manifest, and leaves the
+sidecars on their own ports — the Better Auth sidecar pins `PORT=3301` for
+itself so Cloud Run's value cannot reach it.
+
+```bash
+gcloud auth login
+cp deploy/cloudrun/config.example.env deploy/cloudrun/config.env
+$EDITOR deploy/cloudrun/config.env          # PROJECT_ID, REGION, BUCKET, ...
+
+./deploy/cloudrun/bootstrap.sh              # one time: APIs, registry, bucket, SA, secrets
+printf '%s' 'mongodb+srv://...' \
+  | gcloud secrets versions add kebab-mongo-url --data-file=-
+
+./deploy/cloudrun/deploy.sh --preflight     # checks everything, changes nothing
+./deploy/cloudrun/deploy.sh                 # build on Cloud Build, push, apply
+```
+
+`bootstrap.sh` is idempotent and generates every secret except the MongoDB
+connection string. It does not provision MongoDB; point it at Atlas or your own
+cluster.
+
+Run `--preflight` first. It verifies the project, the enabled APIs, the
+registry, the bucket, the service account, and that every secret has an enabled
+version, then exits non-zero listing what is wrong. A secret that exists with no
+version deploys cleanly and crashes on first read, which is why it checks
+versions rather than existence.
+
+The build runs on Cloud Build by default. Cloud Run is amd64-only, so building
+on an Apple Silicon machine means qemu emulation and a long wait; `--local-build`
+does that anyway when you want the image locally. `.gcloudignore` keeps the
+source upload at roughly 29 MB rather than the 1.9 GB the working tree weighs.
+
+The service deploys **private**. `deploy.sh --public` grants `allUsers` the
+invoker role as a separate, explicit step, because opening a service to the
+internet should not be a side effect of shipping a revision.
+
+The deployment targets are Cloud Run for compute, Cloud Storage for objects,
+MongoDB for content, and Better Auth for identity. Better Auth stores its state
+in MongoDB (`KEBAB_AUTH_STORE=mongodb`), not on the container's disk: a Cloud
+Run instance is ephemeral and horizontally scaled, so a local SQLite file would
+be lost on every cold start and diverge between instances. SQLite remains the
+default for `moon run dev` and the unit tests.
+
+Demo seeding is off in the Cloud Run service. `BETTER_AUTH_SEED` there is `[]`,
+because seeding would recreate the four known-password demo accounts on every
+cold start.
+
+Two things to know before scaling past one instance. Each instance runs its own
+NATS and its own sidecars, so the bus is per-instance — fine today, because
+nothing in the repo subscribes to `kebab.events.*` and only the ingress port is
+reachable, but an external event consumer would see one instance's traffic
+rather than all of it. And `BusEventPublisher` keeps per-aggregate sequence
+numbers in memory, so those restart per instance. Content, objects, and auth
+are all in MongoDB and Cloud Storage and are unaffected.
 
 ## Accessibility
 
@@ -162,7 +285,7 @@ apps/e2e        Playwright living-docs captures
 src/            domain, contract, application, bus, API
 tests/          domain, contract, application, and HTTP suites
 plugins/        NATS sidecars (memory, sqlserver, azure, mongodb-ts, gcs-ts, entra-auth, better-auth, …)
-deploy/         systemd production images (Microsoft and open stack)
+deploy/         services.json topology, generated systemd units, Cloud Run supervisor
 scripts/        deps, seed, capture, prod image wrappers
 ```
 

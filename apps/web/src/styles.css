@@ -1112,6 +1112,21 @@ kbd.pressed {
   padding: 96px 20px 120px;
 }
 
+/* Signed-out routes (login) lay themselves out; no toolbar to clear. */
+.page-wrap.bare {
+  max-width: none;
+  padding: 0;
+}
+
+/* Signing out: the chrome fades first, then the page transition runs, and
+   the chrome is removed once the login page has landed. */
+.toolbar-wrap.leaving,
+.leaving {
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  pointer-events: none;
+}
+
 .narrow,
 .narrower,
 .wide {
@@ -2514,6 +2529,13 @@ input:disabled {
   font-size: 15px;
 }
 
+/* Line icons sit on the text baseline and never stretch in a flex row. */
+kb-icon {
+  display: inline-flex;
+  flex: none;
+  line-height: 0;
+}
+
 /* ---------- Skeletons ---------- */
 
 .skeleton-row {
@@ -2745,6 +2767,12 @@ input:disabled {
   margin: 6px 0 14px;
   font-size: 13px;
   color: var(--kb-muted);
+}
+
+.crumb-part {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .crumb [aria-current] {
@@ -3754,7 +3782,7 @@ article.is-loading > :not(kb-status) {
   transition: transform 160ms ease;
 }
 
-.diff-region-head svg.turned {
+.diff-region-head kb-icon.turned svg {
   transform: rotate(90deg);
 }
 
@@ -4062,7 +4090,21 @@ article.is-loading > :not(kb-status) {
   max-width: 440px;
   padding: 28px;
   border-radius: 28px;
-  animation: kb-fade 0.3s ease-out;
+  view-transition-name: login-card;
+}
+
+/* Cold load: the card slides in from the right. Arriving via a router
+   transition, the login-card group below does the same instead. */
+.login-card.enter {
+  animation: 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both vt-in-right-far;
+}
+
+::view-transition-new(login-card):only-child {
+  animation: 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both vt-in-right-far;
+}
+
+::view-transition-old(login-card):only-child {
+  animation: 0.18s cubic-bezier(0.4, 0, 1, 1) both vt-out-right-far;
 }
 
 .login-card h2 {
@@ -4930,36 +4972,77 @@ kb-side-nav {
   view-transition-name: article-top;
 }
 
-/* Breadcrumb and the back/actions row stay put during a swap: the crumb
-   text cross-fades in place and the actions do not animate at all. */
-.crumb {
-  view-transition-name: article-crumb;
+/* Breadcrumb and the back/actions row stay put during a swap. Each crumb
+   is its own group: the ones whose text is unchanged show the new page
+   directly (no cross-fade, which would dip on translucent text), and only
+   the ones that change fade out and back in. The title crumb always
+   changes; the category crumb only when `data-crumbs` says so. */
+.crumb-root {
+  view-transition-name: article-crumb-root;
+}
+
+.crumb-cat {
+  view-transition-name: article-crumb-cat;
+}
+
+.crumb-page {
+  view-transition-name: article-crumb-page;
 }
 
 .article-head {
   view-transition-name: article-actions;
 }
 
-:root[data-vt^="swap-"]::view-transition-group(article-crumb),
+:root[data-vt^="swap-"]::view-transition-group(article-crumb-root),
+:root[data-vt^="swap-"]::view-transition-group(article-crumb-cat),
+:root[data-vt^="swap-"]:not([data-crumbs~="cat"])::view-transition-group(
+    article-crumb-page
+  ),
 :root[data-vt^="swap-"]::view-transition-group(article-actions) {
   animation: none;
 }
 
-:root[data-vt^="swap-"]::view-transition-old(article-crumb) {
-  animation: 0.12s ease-in both vt-fade-out;
+/* When the category changes width, the title crumb keeps its default group
+   motion and glides to its new start instead of jumping onto the category. */
+
+/* A crumb's group takes the new text's width; the snapshots keep their
+   own, or a longer title would stretch the old one up like a headline. */
+:root[data-vt^="swap-"]::view-transition-old(article-crumb-root),
+:root[data-vt^="swap-"]::view-transition-old(article-crumb-cat),
+:root[data-vt^="swap-"]::view-transition-old(article-crumb-page),
+:root[data-vt^="swap-"]::view-transition-new(article-crumb-root),
+:root[data-vt^="swap-"]::view-transition-new(article-crumb-cat),
+:root[data-vt^="swap-"]::view-transition-new(article-crumb-page) {
+  inline-size: auto;
+  block-size: 100%;
 }
 
-:root[data-vt^="swap-"]::view-transition-new(article-crumb) {
-  animation: 0.2s ease-out 0.12s both vt-fade-in;
-}
-
+:root[data-vt^="swap-"]::view-transition-old(article-crumb-root),
+:root[data-vt^="swap-"]::view-transition-old(article-crumb-cat),
 :root[data-vt^="swap-"]::view-transition-old(article-actions) {
   animation: none;
   visibility: hidden;
 }
 
+:root[data-vt^="swap-"]::view-transition-new(article-crumb-root),
+:root[data-vt^="swap-"]::view-transition-new(article-crumb-cat),
 :root[data-vt^="swap-"]::view-transition-new(article-actions) {
   animation: none;
+}
+
+:root[data-vt^="swap-"][data-crumbs~="cat"]::view-transition-old(
+    article-crumb-cat
+  ),
+:root[data-vt^="swap-"]::view-transition-old(article-crumb-page) {
+  visibility: visible;
+  animation: 0.12s ease-in both vt-fade-out;
+}
+
+:root[data-vt^="swap-"][data-crumbs~="cat"]::view-transition-new(
+    article-crumb-cat
+  ),
+:root[data-vt^="swap-"]::view-transition-new(article-crumb-page) {
+  animation: 0.2s ease-out 0.12s both vt-fade-in;
 }
 
 /* The list-to-article hero morph names the title; on a swap the header
@@ -5544,6 +5627,17 @@ main:focus {
 
 /* Bottom right, under the search overlay (60) and toasts (80) so neither is
    ever covered by the bubble. */
+/* Shown in the dock's place when its chunk fails to load (@defer @error). */
+.assistant-unavailable {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 55;
+  margin: 0;
+  font-size: 12px;
+  color: var(--kb-muted);
+}
+
 .assistant-dock {
   position: fixed;
   right: 24px;
@@ -5852,12 +5946,15 @@ main:focus {
   pointer-events: none;
 }
 
+/* The slash glyph hangs below the baseline, so its ink sits low in a
+   box-centred line; the bottom padding lifts it back to optical centre. */
 .assistant-hint kbd {
   display: inline-grid;
   place-items: center;
   min-width: 20px;
   height: 20px;
-  padding: 0 6px;
+  padding: 0 6px 2px;
+  line-height: 1;
   border-radius: 6px;
   background: var(--pill);
   color: var(--kb-ink);

@@ -1,7 +1,11 @@
 import "zone.js";
 import { bootstrapApplication } from "@angular/platform-browser";
-import { provideHttpClient, withInterceptors } from "@angular/common/http";
-import { inject } from "@angular/core";
+import {
+  provideHttpClient,
+  withInterceptors,
+  withXhr,
+} from "@angular/common/http";
+import { inject, provideZoneChangeDetection } from "@angular/core";
 import {
   provideRouter,
   Routes,
@@ -11,9 +15,9 @@ import {
   withViewTransitions,
 } from "@angular/router";
 import { AppComponent } from "./app/app.component";
-import { ViewTransitions } from "./app/shared/view-transitions";
-import { KebabTitleStrategy } from "./app/shared/title-strategy";
-import { authInterceptor } from "./app/api";
+import { ViewTransitions } from "./app/shared/view-transitions.service";
+import { KebabTitleStrategy } from "./app/shared/title-strategy.service";
+import { authInterceptor } from "./app/api.service";
 import {
   adminGuard,
   authGuard,
@@ -139,8 +143,9 @@ const routes: Routes = [
 
 bootstrapApplication(AppComponent, {
   providers: [
+    provideZoneChangeDetection(),
     { provide: TitleStrategy, useClass: KebabTitleStrategy },
-    provideHttpClient(withInterceptors([authInterceptor])),
+    provideHttpClient(withXhr(), withInterceptors([authInterceptor])),
     provideRouter(
       routes,
       withComponentInputBinding(),

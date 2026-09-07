@@ -53,3 +53,4 @@ src/Kebab.Api/wwwroot/*
 .DS_Store
 lighthouse-reports/
 .claude/
+deploy/cloudrun/config.env
