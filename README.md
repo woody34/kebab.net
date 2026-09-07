@@ -65,7 +65,7 @@ Without Docker: `cp .env.example .env` (`KEBAB_BUS=loopback`) then `moon run dev
 
 Root opens `/control`. Login issues an HttpOnly `kebab.sid` cookie.
 
-The API is the default moon project, so `moon run dev` is the same as `moon run api:dev`.
+The repo project is the default, so the repo-wide tasks need no prefix; the API's own tasks live under `api:`.
 
 ## Configuration
 
@@ -89,7 +89,7 @@ moon run web:format
 moon run web:build
 moon run :test            # every project with a test task (API, web, e2e units, Node sidecars)
 moon run plugin-test      # Node sidecars only
-moon run run              # API only
+moon run api:run          # API only
 moon run dev-api          # API on :3000
 moon run dev-ui           # Angular on :4200 (waits for API health)
 moon run web:dev          # Angular only
@@ -280,13 +280,15 @@ Two known gaps, both deliberate:
 ```
 .moon/          workspace, toolchains, inherited tasks
 .prototools     Node, npm, and moon pins
+apps/api        Kebab HTTP API
 apps/web        Angular reader, review, and account surfaces
 apps/e2e        Playwright living-docs captures
-src/            domain, contract, application, bus, API
-tests/          domain, contract, application, and HTTP suites
-plugins/        NATS sidecars (memory, sqlserver, azure, mongodb-ts, gcs-ts, entra-auth, better-auth, …)
-infra/         services.json topology, generated systemd units, Cloud Run supervisor
-scripts/        deps, seed, capture, prod image wrappers
+apps/sidecar-*  NATS sidecars (memory, sqlserver, azure, mongodb, gcs, entra-auth, better-auth, …)
+libs/           domain, contract, application, bus, and the tests beside them
+tests/          the integration suite spanning the API and the sidecars
+infra/          services.json topology, generated systemd units, Cloud Run supervisor
+tools/          deps, seed, capture, prod image wrappers
+docs/           plans
 ```
 
 Each deployable has its own `moon.yml`. Shared .NET settings live in `Directory.Build.props` and `.editorconfig` at the repo root so every csproj inherits them. Angular stays per-project (`apps/web`) — moon's Angular guide, and `ng`, expect config next to the app.
