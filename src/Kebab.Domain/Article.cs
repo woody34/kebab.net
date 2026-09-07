@@ -30,6 +30,21 @@ public sealed class Article
     private readonly List<ArticleRevision> _revisions;
     private readonly List<AuditEntry> _audit;
 
+    // Where the loaded record ended. Revisions and audit entries are only ever
+    // appended, so everything past these marks is this unit of work's own, and
+    // that is what Changes() hands a store. _movedIds names the revisions whose
+    // status was driven; their final state is read back off the revision itself,
+    // so two moves in one call (in review, approved, published) collapse to the
+    // one status that ends up stored.
+    private readonly int _loadedRevisions;
+    private readonly int _loadedAudit;
+    private readonly List<string> _movedIds = [];
+
+    // False until this article has come back out of a store. A patch has
+    // nothing to attach itself to before then, so Changes() stays silent and
+    // callers fall through to a whole-record write.
+    private readonly bool _stored;
+
     public Article(string id, string slug, string category, string title)
     {
         Id = id;
@@ -39,6 +54,9 @@ public sealed class Article
         PublishedRevisionId = null;
         _revisions = [];
         _audit = [];
+        _loadedRevisions = 0;
+        _loadedAudit = 0;
+        _stored = false;
     }
 
     private Article(ArticleState state)
@@ -50,6 +68,9 @@ public sealed class Article
         PublishedRevisionId = state.PublishedRevisionId;
         _revisions = [.. state.Revisions];
         _audit = [.. state.Audit];
+        _loadedRevisions = _revisions.Count;
+        _loadedAudit = _audit.Count;
+        _stored = true;
     }
 
     public string Id { get; }
@@ -80,6 +101,35 @@ public sealed class Article
 
     public ArticleState ToState() =>
         new(Id, Slug, Category, Title, PublishedRevisionId, [.. _revisions], [.. _audit]);
+
+    /// <summary>
+    /// What this unit of work changed, or null when it changed nothing and
+    /// when the article has never been stored. A revision added here is not
+    /// also reported as moved: the appended document already carries the
+    /// status it ended on.
+    /// </summary>
+    public ArticlePatch? Changes()
+    {
+        if (!_stored)
+        {
+            return null;
+        }
+
+        var added = _revisions.Skip(_loadedRevisions).ToList();
+        var audit = _audit.Skip(_loadedAudit).ToList();
+        var addedIds = added.Select(revision => revision.Id).ToHashSet(StringComparer.Ordinal);
+        var moved = _movedIds
+            .Distinct(StringComparer.Ordinal)
+            .Where(id => !addedIds.Contains(id))
+            .Select(Revision)
+            .OfType<ArticleRevision>()
+            .Select(revision => new RevisionMove(revision.Id, revision.Status, revision.Version))
+            .ToList();
+
+        return added.Count == 0 && audit.Count == 0 && moved.Count == 0
+            ? null
+            : new ArticlePatch(PublishedRevisionId, added, moved, audit);
+    }
 
     public Result<AuditEntry, DomainError> AddRevision(NewRevision revision, Actor actor, string? at = null)
     {
@@ -129,6 +179,7 @@ public sealed class Article
             : null;
         PublishedRevisionId = NextPublishedRevisionId(revisionId, to);
         revision!.MoveTo(to, version);
+        _movedIds.Add(revisionId);
         var entry = CreateEntry(revisionId, from.Value, to, actor, overrideReasons, at);
         _audit.Add(entry);
         return Result<AuditEntry, DomainError>.Ok(entry);

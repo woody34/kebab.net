@@ -125,7 +125,7 @@ public sealed class WorkflowService(
 
         var verdict = new Verdict(kind, session.ToActor(), review.HeadRevisionId, comment, Clock.Now());
         review.RecordVerdict(verdict);
-        var saved = await reviews.Save(review);
+        var saved = await reviews.Update(review);
         if (!saved.IsOk)
         {
             return Result<Verdict, WorkflowError>.Err(new WorkflowError.Backend(saved.Error!));
@@ -151,7 +151,7 @@ public sealed class WorkflowService(
 
         var review = resolved.Value!.Review;
         review.AssignReviewers(uids);
-        var saved = await reviews.Save(review);
+        var saved = await reviews.Update(review);
         if (!saved.IsOk)
         {
             return Result<Review, WorkflowError>.Err(new WorkflowError.Backend(saved.Error!));
@@ -225,7 +225,10 @@ public sealed class WorkflowService(
             return Result<AuditEntry, WorkflowError>.Err(new WorkflowError.Domain(moved.Error!));
         }
 
-        var saved = await articles.Save(article);
+        // A transition moves one revision's status, the published pointer and
+        // one or two audit entries. Saving would rewrite every revision body
+        // the article has ever carried to record that.
+        var saved = await articles.Update(article);
         if (!saved.IsOk)
         {
             return Result<AuditEntry, WorkflowError>.Err(new WorkflowError.Backend(saved.Error!));
@@ -233,10 +236,10 @@ public sealed class WorkflowService(
 
         if (to == ArticleStatus.Published)
         {
-            await FanOutPublish(saved.Value!, session);
+            await FanOutPublish(article, session);
         }
 
-        await _events.Announce(EventAnnouncer.StatusChanged(EventAnnouncer.TypeFor(to), saved.Value!, moved.Value!));
+        await _events.Announce(EventAnnouncer.StatusChanged(EventAnnouncer.TypeFor(to), article, moved.Value!));
         return Result<AuditEntry, WorkflowError>.Ok(moved.Value!);
     }
 

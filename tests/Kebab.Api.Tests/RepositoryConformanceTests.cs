@@ -19,12 +19,14 @@ public sealed class RepositoryConformanceTests
     public async Task In_memory_review_and_record_stores_round_trip()
     {
         await ProveReviews(new InMemoryReviewRepository());
+        await ProvePatches(new InMemoryArticleRepository(), new InMemoryReviewRepository());
         await ProveBookmarks(new InMemoryBookmarkRepository());
         await ProveVerifications(new InMemoryVerificationRepository());
         await ProveSubscriptions(new InMemorySubscriptionRepository());
         await ProveFeedback(new InMemoryFeedbackRepository());
         await ProveRequests(new InMemoryArticleRequestRepository());
         await ProveInbox(new InMemoryNotificationRepository());
+        await ProveMarkAllRead(new InMemoryNotificationRepository());
         await ProveProfiles(new InMemoryProfileRepository());
         await ProveHelpfulness(new InMemoryHelpfulnessRepository());
         await ProvePrints(new InMemoryPrintAuditRepository());
@@ -267,6 +269,168 @@ public sealed class RepositoryConformanceTests
             (await repository.ListForArticle("a1")).Value!.Select(entry => entry.Id).ToArray());
     }
 
+    /// <summary>
+    /// Marking a whole inbox read moves this reader's unread rows and nothing
+    /// else, keeps the time an already-read row was first read, and is
+    /// idempotent — whether a store sweeps in one write or falls back to
+    /// writing each row.
+    /// </summary>
+    internal static async Task ProveMarkAllRead(INotificationRepository repository)
+    {
+        // Its own recipients, so the sweep is independent of whatever else the
+        // store already holds when this runs.
+        const string reader = "sweep-reader";
+        const string bystander = "sweep-bystander";
+
+        Assert.True((await repository.Save(Notice("m1", reader, "2026-03-01T00:00:00.000Z"))).IsOk);
+        Assert.True((await repository.Save(Notice("m2", reader, "2026-03-02T00:00:00.000Z"))).IsOk);
+
+        var alreadyRead = Notice("m3", reader, "2026-03-03T00:00:00.000Z");
+        alreadyRead.MarkRead("2026-03-03T01:00:00.000Z");
+        Assert.True((await repository.Save(alreadyRead)).IsOk);
+        Assert.True((await repository.Save(Notice("m4", bystander, "2026-03-04T00:00:00.000Z"))).IsOk);
+
+        var swept = await repository.MarkAllRead(reader, "2026-04-01T00:00:00.000Z");
+        Assert.True(swept.IsOk);
+        Assert.Equal(2, swept.Value);
+
+        var mine = (await repository.ListInbox(reader)).Value!;
+        Assert.All(mine, item => Assert.False(item.IsUnread()));
+        // An already-read row keeps the time it was first read.
+        Assert.Equal("2026-03-03T01:00:00.000Z", mine.Single(item => item.Id == "m3").ReadAt);
+        Assert.True((await repository.ListInbox(bystander)).Value!.Single().IsUnread());
+
+        // Nothing left unread, so a second sweep moves nothing.
+        Assert.Equal(0, (await repository.MarkAllRead(reader, "2026-04-02T00:00:00.000Z")).Value);
+    }
+
+    /// <summary>
+    /// A patch has to describe a change completely, because a store applies it
+    /// to what it already holds rather than taking the caller's entity. The
+    /// property that catches an incomplete change set is that patching and
+    /// saving reach the same stored record, so that is what this asserts —
+    /// against a store that patches natively and, through the default, one
+    /// that does not.
+    /// </summary>
+    internal static async Task ProvePatches(IArticleRepository articles, IReviewRepository reviews)
+    {
+        var patched = await Ingested(articles, "patched-slug", "Patched");
+        var saved = await Ingested(articles, "saved-slug", "Saved");
+
+        // Publishing an in-review head is two transitions, so the change set
+        // carries two audit entries. Reporting only the last would lose one.
+        Drive(patched);
+        Drive(saved);
+        Assert.True((await articles.Update(patched)).IsOk);
+        Assert.True((await articles.Save(saved)).IsOk);
+
+        var storedPatch = (await articles.FindById(patched.Id)).Value!;
+        var storedSave = (await articles.FindById(saved.Id)).Value!;
+        Assert.Equal(Shape(storedSave), Shape(storedPatch));
+
+        Assert.Equal("rev-1", storedPatch.PublishedRevisionId);
+        Assert.Equal(ArticleStatus.Published, storedPatch.Revisions()[0].Status);
+        Assert.NotNull(storedPatch.Revisions()[0].Version);
+        // The body was never on the wire, so a patch must have left it alone.
+        Assert.Equal(Body, storedPatch.Revisions()[0].Body);
+        Assert.Equal(3, storedPatch.Audit().Count);
+
+        // A record that was never stored is an error, not a silent insert.
+        var orphan = Seed("orphan-slug", "Orphan");
+        Assert.False((await articles.Patch(orphan, new ArticlePatch(null, [], [], []))).IsOk);
+        Assert.Null((await articles.FindBySlug("orphan-slug")).Value);
+
+        await ProveReviewPatches(reviews, storedPatch);
+    }
+
+    private static async Task ProveReviewPatches(IReviewRepository reviews, Article article)
+    {
+        var review = Review.Open(
+            Guid.NewGuid().ToString(),
+            article.Id,
+            article.Slug,
+            null,
+            "rev-1",
+            "2026-01-01T00:00:00.000Z",
+            "docs-pipeline");
+        review.RecordVerdict(new Verdict(
+            VerdictType.Comment,
+            new Actor("u1", "Rhea", [Role.Reviewer]),
+            "rev-1",
+            "first",
+            "2026-01-01T00:00:00.000Z"));
+        Assert.True((await reviews.Update(review)).IsOk);
+
+        // Nothing that has not been stored reports a change, so Update always
+        // falls through to a whole-record write for a new record however much
+        // was done to it first.
+        Assert.Null(review.Changes());
+        Assert.Null(Seed("never-stored", "Never stored").Changes());
+
+        var reloaded = (await reviews.FindByArticleId(article.Id)).Value!;
+        reloaded.AssignReviewers(["u2", "u3"]);
+        reloaded.RecordVerdict(new Verdict(
+            VerdictType.Approve,
+            new Actor("u2", "Rae", [Role.Reviewer]),
+            "rev-1",
+            null,
+            "2026-01-02T00:00:00.000Z"));
+        Assert.True((await reviews.Update(reloaded)).IsOk);
+
+        var stored = (await reviews.FindByArticleId(article.Id)).Value!;
+        Assert.Equal(["u2", "u3"], stored.Assignees);
+        // The earlier verdict was never re-sent, so it must still be there.
+        Assert.Equal(
+            [VerdictType.Comment, VerdictType.Approve],
+            stored.Verdicts.Select(verdict => verdict.Kind).ToArray());
+        Assert.Equal("first", stored.Verdicts[0].Comment);
+    }
+
+    private static async Task<Article> Ingested(IArticleRepository articles, string slug, string title)
+    {
+        var article = Seed(slug, title);
+        Assert.True((await articles.Create(article)).IsOk);
+        var fresh = (await articles.FindById(article.Id)).Value!;
+        Assert.True(fresh.AddRevision(
+            new NewRevision(
+                "rev-1",
+                Body,
+                "run-1",
+                null,
+                ["tag"],
+                [],
+                [],
+                [],
+                [],
+                "2026-01-01T00:00:00.000Z",
+                "docs-pipeline"),
+            Pipeline).IsOk);
+        Assert.True((await articles.Update(fresh)).IsOk);
+        return (await articles.FindById(article.Id)).Value!;
+    }
+
+    private static void Drive(Article article)
+    {
+        Assert.True(article.Transition("rev-1", ArticleStatus.Approved, Pipeline).IsOk);
+        Assert.True(article.Transition("rev-1", ArticleStatus.Published, Pipeline).IsOk);
+    }
+
+    /// <summary>Everything a patch is allowed to move, flattened for comparison.</summary>
+    private static string Shape(Article article) =>
+        string.Join(
+            "|",
+            [
+                article.PublishedRevisionId ?? "-",
+                .. article.Revisions().Select(revision =>
+                    $"{revision.Id}:{revision.Status}:{revision.Version ?? "-"}:{revision.Body.Length}"),
+                .. article.Audit().Select(entry => $"{entry.RevisionId}:{entry.ToStatus}"),
+            ]);
+
+    private static readonly Actor Pipeline = new("docs-pipeline", "Docs pipeline", [Role.Admin]);
+
+    /// <summary>The same for both articles, so the two shapes are comparable.</summary>
+    private const string Body = "# Body";
+
     private static Article Seed(string slug, string title) =>
         new(Guid.NewGuid().ToString(), slug, "incident-reporting", title);
 
@@ -275,6 +439,9 @@ public sealed class RepositoryConformanceTests
 
     private static ArticleRequest Request(string id, string at) =>
         ArticleRequest.New(id, "filing", "How do I file?", "nights", "u1", "Rhea", at);
+
+    private static InboxNotification Notice(string id, string uid, string at) =>
+        InboxNotification.New(id, uid, NotificationKind.ReleasePublished, "a1", "alpha-slug", "Reporting", "Published", at);
 
     private static InboxNotification Inbox(string id, string at) =>
         InboxNotification.New(id, "u1", NotificationKind.ReleasePublished, "a1", "alpha-slug", "Reporting", "Published", at);

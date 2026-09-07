@@ -55,6 +55,26 @@ public sealed class InMemoryArticleRepository : IArticleRepository
         }
     }
 
+    /// <summary>
+    /// Applies the patch to the stored state rather than taking the caller's
+    /// article, so a change the patch failed to describe does not survive the
+    /// round trip and the conformance suite catches it.
+    /// </summary>
+    public Task<Result<Article, PortError>> Patch(Article article, ArticlePatch patch)
+    {
+        lock (_gate)
+        {
+            if (!_articles.TryGetValue(article.Id, out var stored))
+            {
+                return Task.FromResult(Result<Article, PortError>.Err(new PortError.Backend(
+                    $"Cannot patch article {article.Id}: it is not stored")));
+            }
+
+            _articles[article.Id] = Copy(stored.Apply(patch));
+            return Task.FromResult(Result<Article, PortError>.Ok(Article.FromState(Copy(_articles[article.Id]))));
+        }
+    }
+
     public Task<Result<IReadOnlyList<Article>, PortError>> FindPublished()
     {
         lock (_gate)
@@ -144,6 +164,21 @@ public sealed class InMemoryReviewRepository : IReviewRepository
         {
             _reviews[review.Id] = Clone(review);
             return Task.FromResult(Result<Review, PortError>.Ok(Clone(review)));
+        }
+    }
+
+    public Task<Result<Review, PortError>> Patch(Review review, ReviewPatch patch)
+    {
+        lock (_gate)
+        {
+            if (!_reviews.TryGetValue(review.Id, out var stored))
+            {
+                return Task.FromResult(Result<Review, PortError>.Err(new PortError.Backend(
+                    $"Cannot patch review {review.Id}: it is not stored")));
+            }
+
+            _reviews[review.Id] = stored.Apply(patch);
+            return Task.FromResult(Result<Review, PortError>.Ok(Clone(_reviews[review.Id])));
         }
     }
 

@@ -124,6 +124,36 @@ public interface INotificationRepository
     Task<Result<InboxNotification, PortError>> Save(InboxNotification notification);
     Task<Result<InboxNotification?, PortError>> FindById(string id);
     Task<Result<IReadOnlyList<InboxNotification>, PortError>> ListInbox(string recipientUid);
+
+    /// <summary>
+    /// Mark every unread notification for one recipient read, and answer how
+    /// many moved. The default reads the inbox and writes each unread row back
+    /// whole, which is one round trip per notification; a store that can
+    /// express a conditional bulk update does it in a single write.
+    /// </summary>
+    async Task<Result<int, PortError>> MarkAllRead(string recipientUid, string at)
+    {
+        var listed = await ListInbox(recipientUid);
+        if (!listed.IsOk)
+        {
+            return Result<int, PortError>.Err(listed.Error!);
+        }
+
+        var read = 0;
+        foreach (var item in listed.Value!.Where(item => item.IsUnread()))
+        {
+            item.MarkRead(at);
+            var saved = await Save(item);
+            if (!saved.IsOk)
+            {
+                return Result<int, PortError>.Err(saved.Error!);
+            }
+
+            read += 1;
+        }
+
+        return Result<int, PortError>.Ok(read);
+    }
 }
 
 public sealed class UserProfile

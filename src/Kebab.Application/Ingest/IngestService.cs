@@ -142,7 +142,9 @@ public sealed class IngestService(
             return Result<IngestOutcome, IngestError>.Err(new IngestError.Domain(ingested.Error!));
         }
 
-        var saved = await articles.Save(existing);
+        // One new revision, one superseded status, and the audit entries for
+        // both. Saving would rewrite every earlier revision body to add one.
+        var saved = await articles.Update(existing);
         if (!saved.IsOk)
         {
             return Result<IngestOutcome, IngestError>.Err(MapPort(saved.Error!));
@@ -189,7 +191,7 @@ public sealed class IngestService(
             return Result<IngestOutcome, IngestError>.Err(new IngestError.Domain(ingested.Error!));
         }
 
-        var saved = await articles.Save(article);
+        var saved = await articles.Update(article);
         if (!saved.IsOk)
         {
             return Result<IngestOutcome, IngestError>.Err(MapPort(saved.Error!));
@@ -368,24 +370,24 @@ public sealed class IngestService(
         string revisionId,
         string at)
     {
-        var review = openReview;
-        if (review is null)
+        Result<Review, PortError> saved;
+        if (openReview is { } review)
         {
-            review = Review.Open(
+            review.AddCommit(revisionId);
+            saved = await reviews.Update(review);
+        }
+        else
+        {
+            saved = await reviews.Save(Review.Open(
                 Guid.NewGuid().ToString(),
                 article.Id,
                 article.Slug,
                 article.PublishedRevisionId,
                 revisionId,
                 at,
-                Pipeline.Uid);
-        }
-        else
-        {
-            review.AddCommit(revisionId);
+                Pipeline.Uid));
         }
 
-        var saved = await reviews.Save(review);
         return saved.IsOk
             ? Result<bool, IngestError>.Ok(true)
             : Result<bool, IngestError>.Err(MapPort(saved.Error!));

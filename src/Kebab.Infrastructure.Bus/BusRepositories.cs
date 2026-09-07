@@ -18,6 +18,21 @@ public sealed class BusArticleRepository(IMessageBus bus) : IArticleRepository
     public Task<Result<Article, PortError>> Save(Article article) =>
         MapRequired(_client.Ask<ArticleWire>(BusSubjects.ArticlesSave, ArticleWire.From(article)));
 
+    /// <summary>
+    /// Ships the change, not the article, and answers with the caller's own
+    /// copy. Reading the record back would put every revision body on the wire
+    /// again and give away exactly the saving the patch just made.
+    /// </summary>
+    public async Task<Result<Article, PortError>> Patch(Article article, ArticlePatch patch)
+    {
+        var acked = await _client.Ask<WriteAck>(
+            BusSubjects.ArticlesPatch,
+            ArticlePatchWire.From(article.Id, patch));
+        return acked.IsOk
+            ? Result<Article, PortError>.Ok(article)
+            : Result<Article, PortError>.Err(acked.Error!);
+    }
+
     public Task<Result<IReadOnlyList<Article>, PortError>> FindPublished() =>
         MapArticles(_client.Ask<List<ArticleWire>>(BusSubjects.ArticlesFindPublished, new EmptyQuery()));
 
@@ -68,6 +83,17 @@ public sealed class BusReviewRepository(IMessageBus bus) : IReviewRepository
 
     public Task<Result<Review, PortError>> Save(Review review) =>
         MapSaved(_client.Ask<ReviewWire>(BusSubjects.ReviewsSave, ReviewWire.From(review)));
+
+    /// <summary>Ships the change, not the review; see the article repository.</summary>
+    public async Task<Result<Review, PortError>> Patch(Review review, ReviewPatch patch)
+    {
+        var acked = await _client.Ask<WriteAck>(
+            BusSubjects.ReviewsPatch,
+            ReviewPatchWire.From(review, patch));
+        return acked.IsOk
+            ? Result<Review, PortError>.Ok(review)
+            : Result<Review, PortError>.Err(acked.Error!);
+    }
 
     public async Task<Result<IReadOnlyList<Review>, PortError>> ListByArticle(string articleId)
     {
@@ -304,6 +330,13 @@ public sealed class BusNotificationRepository(IMessageBus bus) : INotificationRe
                 result.Value!.Select(wire => wire.ToNotification()).ToList())
             : Result<IReadOnlyList<InboxNotification>, PortError>.Err(result.Error!);
     }
+
+    /// <summary>
+    /// One round trip whatever the inbox holds, where the default reads the
+    /// whole inbox and writes each unread row back over the wire on its own.
+    /// </summary>
+    public Task<Result<int, PortError>> MarkAllRead(string recipientUid, string at) =>
+        _client.Ask<int>(BusSubjects.InboxMarkAllRead, new MarkAllReadCommand(recipientUid, at));
 
     private static async Task<Result<InboxNotification, PortError>> Map(Task<Result<InboxWire, PortError>> pending)
     {

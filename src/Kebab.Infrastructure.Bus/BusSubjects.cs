@@ -11,12 +11,14 @@ public static class BusSubjects
     public const string ArticlesFindById = "kebab.data.articles.findById";
     public const string ArticlesCreate = "kebab.data.articles.create";
     public const string ArticlesSave = "kebab.data.articles.save";
+    public const string ArticlesPatch = "kebab.data.articles.patch";
     public const string ArticlesFindPublished = "kebab.data.articles.findPublished";
     public const string ArticlesFindByRevisionStatus = "kebab.data.articles.findByRevisionStatus";
 
     public const string ReviewsFindOpenByArticle = "kebab.data.reviews.findOpenByArticle";
     public const string ReviewsFindByArticleId = "kebab.data.reviews.findByArticleId";
     public const string ReviewsSave = "kebab.data.reviews.save";
+    public const string ReviewsPatch = "kebab.data.reviews.patch";
     public const string ReviewsListByArticle = "kebab.data.reviews.listByArticle";
 
     public const string VerificationsRecord = "kebab.data.verifications.record";
@@ -44,6 +46,7 @@ public static class BusSubjects
     public const string InboxSave = "kebab.data.inbox.save";
     public const string InboxFindById = "kebab.data.inbox.findById";
     public const string InboxListInbox = "kebab.data.inbox.listInbox";
+    public const string InboxMarkAllRead = "kebab.data.inbox.markAllRead";
 
     public const string ProfilesSave = "kebab.data.profiles.save";
     public const string ProfilesFindByUid = "kebab.data.profiles.findByUid";

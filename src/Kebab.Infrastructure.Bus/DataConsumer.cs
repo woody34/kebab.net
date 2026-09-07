@@ -23,6 +23,8 @@ public sealed class DataConsumer : IHostedService, IDisposable
             Map(await stores.Articles.Create(wire.ToArticle()), ArticleWire.From));
         Bind(bus, BusSubjects.ArticlesSave, async (ArticleWire wire, CancellationToken _) =>
             Map(await stores.Articles.Save(wire.ToArticle()), ArticleWire.From));
+        Bind(bus, BusSubjects.ArticlesPatch, async (ArticlePatchWire wire, CancellationToken _) =>
+            Map(await PatchArticle(stores, wire), _ => new WriteAck(true)));
         Bind(bus, BusSubjects.ArticlesFindPublished, async (EmptyQuery _, CancellationToken _) =>
             Map(await stores.Articles.FindPublished(), list => list.Select(ArticleWire.From).ToList()));
         Bind(bus, BusSubjects.ArticlesFindByRevisionStatus, async (StatusQuery query, CancellationToken _) =>
@@ -34,6 +36,8 @@ public sealed class DataConsumer : IHostedService, IDisposable
             Map(await stores.Reviews.FindByArticleId(query.ArticleId), review => review is null ? null : ReviewWire.From(review)));
         Bind(bus, BusSubjects.ReviewsSave, async (ReviewWire wire, CancellationToken _) =>
             Map(await stores.Reviews.Save(wire.ToReview()), ReviewWire.From));
+        Bind(bus, BusSubjects.ReviewsPatch, async (ReviewPatchWire wire, CancellationToken _) =>
+            Map(await PatchReview(stores, wire), _ => new WriteAck(true)));
         Bind(bus, BusSubjects.ReviewsListByArticle, async (ArticleIdQuery query, CancellationToken _) =>
             Map(await stores.Reviews.ListByArticle(query.ArticleId), list => list.Select(ReviewWire.From).ToList()));
 
@@ -83,6 +87,8 @@ public sealed class DataConsumer : IHostedService, IDisposable
         Bind(bus, BusSubjects.InboxListInbox, async (UidQuery query, CancellationToken _) =>
             Map(await stores.Inbox.ListInbox(query.Uid), list => list.Select(InboxWire.From).ToList()));
 
+        Bind(bus, BusSubjects.InboxMarkAllRead, async (MarkAllReadCommand command, CancellationToken _) =>
+            await stores.Inbox.MarkAllRead(command.Uid, command.At));
         Bind(bus, BusSubjects.ProfilesSave, async (ProfileWire wire, CancellationToken _) =>
             Map(await stores.Profiles.Save(wire.ToProfile()), ProfileWire.From));
         Bind(bus, BusSubjects.ProfilesFindByUid, async (UidQuery query, CancellationToken _) =>
@@ -140,4 +146,46 @@ public sealed class DataConsumer : IHostedService, IDisposable
 
     private static Result<TOut, PortError> Map<TIn, TOut>(Result<TIn, PortError> result, Func<TIn, TOut> map) =>
         result.Map(map);
+
+    /// <summary>
+    /// A patch arrives without the entity, so the record is read and the patch
+    /// applied to build one. A store that updates inside the document ignores
+    /// it; one that rewrites the record needs it, and would have read the row
+    /// anyway to do so.
+    /// </summary>
+    private static async Task<Result<Article, PortError>> PatchArticle(DataStores stores, ArticlePatchWire wire)
+    {
+        var found = await stores.Articles.FindById(wire.Id);
+        if (!found.IsOk)
+        {
+            return Result<Article, PortError>.Err(found.Error!);
+        }
+
+        if (found.Value is not { } stored)
+        {
+            return Result<Article, PortError>.Err(new PortError.Backend(
+                $"Cannot patch article \"{wire.Id}\": no such article"));
+        }
+
+        var patch = wire.ToPatch();
+        return await stores.Articles.Patch(Article.FromState(stored.ToState().Apply(patch)), patch);
+    }
+
+    private static async Task<Result<Review, PortError>> PatchReview(DataStores stores, ReviewPatchWire wire)
+    {
+        var listed = await stores.Reviews.ListByArticle(wire.ArticleId);
+        if (!listed.IsOk)
+        {
+            return Result<Review, PortError>.Err(listed.Error!);
+        }
+
+        if (listed.Value!.FirstOrDefault(review => review.Id == wire.Id) is not { } stored)
+        {
+            return Result<Review, PortError>.Err(new PortError.Backend(
+                $"Cannot patch review \"{wire.Id}\": no such review"));
+        }
+
+        var patch = wire.ToPatch();
+        return await stores.Reviews.Patch(stored.Apply(patch), patch);
+    }
 }

@@ -74,6 +74,69 @@ const fromArticlePayload = (payload: Record<string, unknown>): ArticleDoc => ({
   audit: (payload.audit as unknown[]) ?? [],
 });
 
+
+type RevisionMove = { revisionId: string; status: string; version: string | null };
+
+type ArticlePatchPayload = {
+  id: string;
+  publishedRevisionId: string | null;
+  addedRevisions: ArticleDoc["revisions"];
+  movedRevisions: RevisionMove[];
+  addedAudit: unknown[];
+};
+
+/**
+ * The update an article patch becomes. Appending to `revisions` and rewriting a
+ * status inside `revisions` are two operators over one path, which Mongo
+ * refuses as a conflict — and ingest does both at once, adding a revision while
+ * superseding the previous head. So the whole patch is one aggregation-pipeline
+ * stage instead: `$map` rewrites the statuses that moved, `$concatArrays`
+ * appends, and the two land in a single atomic update. A pair of ordered writes
+ * would be simpler to read but could half-apply, leaving an article carrying a
+ * new revision with the old one never superseded.
+ */
+const articlePatchPipeline = (patch: ArticlePatchPayload) => {
+  const moved = patch.movedRevisions ?? [];
+  const added = patch.addedRevisions ?? [];
+  const audit = patch.addedAudit ?? [];
+
+  const rewritten = moved.length
+    ? {
+        $map: {
+          input: "$revisions",
+          as: "revision",
+          in: {
+            $mergeObjects: [
+              "$$revision",
+              {
+                $switch: {
+                  branches: moved.map((move) => ({
+                    case: { $eq: ["$$revision.id", move.revisionId] },
+                    then:
+                      move.version === null || move.version === undefined
+                        ? { status: move.status }
+                        : { status: move.status, version: move.version },
+                  })),
+                  default: {},
+                },
+              },
+            ],
+          },
+        },
+      }
+    : "$revisions";
+
+  return [
+    {
+      $set: {
+        publishedRevisionId: patch.publishedRevisionId ?? null,
+        revisions: added.length ? { $concatArrays: [rewritten, added] } : rewritten,
+        ...(audit.length ? { audit: { $concatArrays: ["$audit", audit] } } : {}),
+      },
+    },
+  ];
+};
+
 async function newest<T extends { createdAt: string }>(
   db: Db,
   collection: string,
@@ -191,6 +254,15 @@ async function dispatch(db: Db, subject: string, request: BusRequest): Promise<B
         throw error;
       }
     }
+    case subjects.articlesPatch: {
+      const patch = payload as unknown as ArticlePatchPayload;
+      const result = await db
+        .collection<ArticleDoc>("articles")
+        .updateOne({ _id: String(patch.id) }, articlePatchPipeline(patch));
+      return result.matchedCount === 1
+        ? ok(id, { applied: true })
+        : fail(id, backend(`Cannot patch article "${patch.id}": no such article`));
+    }
     case subjects.articlesFindPublished: {
       const docs = await db
         .collection<ArticleDoc>("articles")
@@ -237,6 +309,31 @@ async function dispatch(db: Db, subject: string, request: BusRequest): Promise<B
       const review = { ...payload, _id: String(payload.id) };
       await db.collection("reviews").replaceOne({ _id: review._id }, review, { upsert: true });
       return ok(id, payload);
+    }
+    case subjects.reviewsPatch: {
+      // Nothing here shares a path, so plain operators do: head and assignees
+      // are replaced, commits and verdicts appended.
+      const commits = (payload.addedCommitRevisionIds as string[]) ?? [];
+      const verdicts = (payload.addedVerdicts as unknown[]) ?? [];
+      const assignees = payload.assignees as string[] | null | undefined;
+      const update: Record<string, unknown> = {
+        $set: {
+          headRevisionId: payload.headRevisionId,
+          ...(assignees ? { assignees } : {}),
+        },
+      };
+      if (commits.length || verdicts.length) {
+        update.$push = {
+          ...(commits.length ? { commitRevisionIds: { $each: commits } } : {}),
+          ...(verdicts.length ? { verdicts: { $each: verdicts } } : {}),
+        };
+      }
+      const result = await db
+        .collection<{ _id: string }>("reviews")
+        .updateOne({ _id: String(payload.id) }, update);
+      return result.matchedCount === 1
+        ? ok(id, { applied: true })
+        : fail(id, backend(`Cannot patch review "${payload.id}": no such review`));
     }
     case subjects.reviewsListByArticle: {
       const reviews = await listNewest(db, "reviews", { articleId: payload.articleId }, "createdAt");
@@ -340,6 +437,17 @@ async function dispatch(db: Db, subject: string, request: BusRequest): Promise<B
           "createdAt",
         ),
       );
+    }
+    case subjects.inboxMarkAllRead: {
+      // One write however full the inbox is, where the caller's fallback reads
+      // every row and writes each unread one back on its own.
+      const result = await db
+        .collection("inbox")
+        .updateMany(
+          { recipientUid: payload.uid, redactedAt: null, readAt: null },
+          { $set: { readAt: payload.at } },
+        );
+      return ok(id, result.modifiedCount);
     }
     case subjects.profilesSave: {
       await db

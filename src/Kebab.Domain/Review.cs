@@ -43,6 +43,14 @@ public sealed class Review
     private readonly List<Verdict> _verdicts;
     private List<string> _assignees;
 
+    // Commits and verdicts are only ever appended, so everything past these
+    // marks belongs to this unit of work. Assignees are replaced outright, so
+    // that one needs a flag rather than a count.
+    private readonly int _loadedCommits;
+    private readonly int _loadedVerdicts;
+    private readonly bool _stored;
+    private bool _reassigned;
+
     private Review(
         string id,
         string articleId,
@@ -53,7 +61,8 @@ public sealed class Review
         List<string> assignees,
         List<Verdict> verdicts,
         string createdAt,
-        string createdBy)
+        string createdBy,
+        bool stored)
     {
         Id = id;
         ArticleId = articleId;
@@ -65,6 +74,9 @@ public sealed class Review
         _verdicts = verdicts;
         CreatedAt = createdAt;
         CreatedBy = createdBy;
+        _loadedCommits = commitRevisionIds.Count;
+        _loadedVerdicts = verdicts.Count;
+        _stored = stored;
     }
 
     public string Id { get; }
@@ -87,7 +99,7 @@ public sealed class Review
         string headRevisionId,
         string createdAt,
         string createdBy) =>
-        new(id, articleId, slug, baseRevisionId, headRevisionId, [headRevisionId], [], [], createdAt, createdBy);
+        new(id, articleId, slug, baseRevisionId, headRevisionId, [headRevisionId], [], [], createdAt, createdBy, stored: false);
 
     public static Review Rehydrate(
         string id,
@@ -110,7 +122,8 @@ public sealed class Review
             [.. assignees],
             [.. verdicts],
             createdAt,
-            createdBy);
+            createdBy,
+            stored: true);
 
     public IEnumerable<Verdict> VerdictsOnHead() =>
         _verdicts.Where(verdict => verdict.RevisionId == HeadRevisionId);
@@ -123,7 +136,31 @@ public sealed class Review
 
     public void RecordVerdict(Verdict verdict) => _verdicts.Add(verdict);
 
-    public void AssignReviewers(IEnumerable<string> uids) => _assignees = uids.Distinct().ToList();
+    public void AssignReviewers(IEnumerable<string> uids)
+    {
+        _assignees = uids.Distinct().ToList();
+        _reassigned = true;
+    }
+
+    /// <summary>
+    /// What this unit of work changed, or null when it changed nothing and
+    /// when the review has never been stored. See
+    /// <see cref="ReviewPatch"/> for why assignees travel differently from
+    /// the two append-only lists.
+    /// </summary>
+    public ReviewPatch? Changes()
+    {
+        if (!_stored)
+        {
+            return null;
+        }
+
+        var commits = _commitRevisionIds.Skip(_loadedCommits).ToList();
+        var verdicts = _verdicts.Skip(_loadedVerdicts).ToList();
+        return commits.Count == 0 && verdicts.Count == 0 && !_reassigned
+            ? null
+            : new ReviewPatch(HeadRevisionId, _reassigned ? _assignees : null, commits, verdicts);
+    }
 }
 
 public static class Reviews

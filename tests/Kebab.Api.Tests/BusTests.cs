@@ -80,6 +80,9 @@ public sealed class BusConformanceTests
         {
             await RepositoryConformanceTests.ProveArticles(new BusArticleRepository(bus));
             await RepositoryConformanceTests.ProveReviews(new BusReviewRepository(bus));
+            await RepositoryConformanceTests.ProvePatches(
+                new BusArticleRepository(bus),
+                new BusReviewRepository(bus));
             await RepositoryConformanceTests.ProveBookmarks(new BusBookmarkRepository(bus));
             await RepositoryConformanceTests.ProveVerifications(new BusVerificationRepository(bus));
             await RepositoryConformanceTests.ProveSubscriptions(new BusSubscriptionRepository(bus));

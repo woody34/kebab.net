@@ -98,6 +98,63 @@ internal sealed record RevisionWire(
             AssetSizes);
 }
 
+/// <summary>
+/// An article patch on the wire: the article's id, so the store knows what to
+/// reach for, and only the parts that changed. The reply carries no document —
+/// the caller already holds the new truth, and shipping the record back would
+/// give away the saving the patch just made.
+/// </summary>
+internal sealed record ArticlePatchWire(
+    string Id,
+    string? PublishedRevisionId,
+    IReadOnlyList<RevisionWire> AddedRevisions,
+    IReadOnlyList<RevisionMove> MovedRevisions,
+    IReadOnlyList<AuditEntry> AddedAudit)
+{
+    public static ArticlePatchWire From(string id, ArticlePatch patch) =>
+        new(
+            id,
+            patch.PublishedRevisionId,
+            patch.AddedRevisions.Select(RevisionWire.From).ToList(),
+            patch.MovedRevisions,
+            patch.AddedAudit);
+
+    public ArticlePatch ToPatch() =>
+        new(
+            PublishedRevisionId,
+            AddedRevisions.Select(revision => revision.ToRevision()).ToList(),
+            MovedRevisions,
+            AddedAudit);
+}
+
+/// <summary>A review patch on the wire; see <see cref="ArticlePatchWire"/>.</summary>
+internal sealed record ReviewPatchWire(
+    string Id,
+    string ArticleId,
+    string HeadRevisionId,
+    IReadOnlyList<string>? Assignees,
+    IReadOnlyList<string> AddedCommitRevisionIds,
+    IReadOnlyList<Verdict> AddedVerdicts)
+{
+    public static ReviewPatchWire From(Review review, ReviewPatch patch) =>
+        new(
+            review.Id,
+            review.ArticleId,
+            patch.HeadRevisionId,
+            patch.Assignees,
+            patch.AddedCommitRevisionIds,
+            patch.AddedVerdicts);
+
+    public ReviewPatch ToPatch() =>
+        new(HeadRevisionId, Assignees, AddedCommitRevisionIds, AddedVerdicts);
+}
+
+/// <summary>Mark every unread notification for one recipient read, in one write.</summary>
+internal sealed record MarkAllReadCommand(string Uid, string At);
+
+/// <summary>A write that answers only whether it landed.</summary>
+internal sealed record WriteAck(bool Applied);
+
 internal sealed record ReviewWire(
     string Id,
     string ArticleId,

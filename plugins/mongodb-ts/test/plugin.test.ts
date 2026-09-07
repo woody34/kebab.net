@@ -273,3 +273,165 @@ for (const query of listQueries) {
     assert.ok(!plan.includes("SORT"), `${query.name} sorts in memory: ${plan.join(" > ")}`);
   });
 }
+
+test("an article patch appends and moves in one atomic update", async () => {
+  const body = "x".repeat(2048);
+  await ask(
+    subjects.articlesCreate,
+    article("p1", "patch-slug", "Patch", [
+      { id: "rev-1", status: "inReview", body, createdAt: "2026-01-01T00:00:00.000Z" },
+    ]),
+  );
+
+  // Ingest's shape: supersede the old head and append a new revision at once.
+  // Two operators over `revisions` would be a conflict, so this is the case
+  // that proves the pipeline form.
+  const patched = await ask(subjects.articlesPatch, {
+    id: "p1",
+    publishedRevisionId: null,
+    addedRevisions: [
+      { id: "rev-2", status: "inReview", body, createdAt: "2026-01-02T00:00:00.000Z" },
+    ],
+    movedRevisions: [{ revisionId: "rev-1", status: "superseded", version: null }],
+    addedAudit: [{ revisionId: "rev-2", toStatus: "inReview" }],
+  });
+  assert.equal(patched.ok, true);
+
+  const stored = (await ask(subjects.articlesFindById, { id: "p1" })).body as {
+    revisions: Array<{ id: string; status: string; body: string; version?: string }>;
+    audit: unknown[];
+    publishedRevisionId: string | null;
+  };
+  assert.deepEqual(
+    stored.revisions.map((revision) => [revision.id, revision.status]),
+    [["rev-1", "superseded"], ["rev-2", "inReview"]],
+  );
+  // The bodies were never sent, so they must have survived untouched.
+  assert.equal(stored.revisions[0].body, body);
+  assert.equal(stored.audit.length, 1);
+
+  // Publishing stamps a version on the revision that moved and nothing else.
+  await ask(subjects.articlesPatch, {
+    id: "p1",
+    publishedRevisionId: "rev-2",
+    addedRevisions: [],
+    movedRevisions: [{ revisionId: "rev-2", status: "published", version: "1.0" }],
+    addedAudit: [{ revisionId: "rev-2", toStatus: "published" }],
+  });
+  const live = (await ask(subjects.articlesFindById, { id: "p1" })).body as {
+    revisions: Array<{ id: string; status: string; version?: string }>;
+    audit: unknown[];
+    publishedRevisionId: string | null;
+  };
+  assert.equal(live.publishedRevisionId, "rev-2");
+  assert.equal(live.revisions[1].status, "published");
+  assert.equal(live.revisions[1].version, "1.0");
+  assert.equal(live.revisions[0].version, undefined);
+  assert.equal(live.audit.length, 2);
+});
+
+test("patching a record that is not there is an error, not a silent insert", async () => {
+  const missing = await ask(subjects.articlesPatch, {
+    id: "no-such-article",
+    publishedRevisionId: null,
+    addedRevisions: [],
+    movedRevisions: [],
+    addedAudit: [],
+  });
+  assert.equal(missing.ok, false);
+  assert.equal(await db.collection("articles").countDocuments({ _id: "no-such-article" }), 0);
+
+  const noReview = await ask(subjects.reviewsPatch, {
+    id: "no-such-review",
+    articleId: "p1",
+    headRevisionId: "rev-2",
+    assignees: null,
+    addedCommitRevisionIds: [],
+    addedVerdicts: [],
+  });
+  assert.equal(noReview.ok, false);
+});
+
+test("a review patch appends verdicts and replaces assignees", async () => {
+  await ask(subjects.reviewsSave, {
+    id: "r-patch",
+    articleId: "p1",
+    slug: "patch-slug",
+    baseRevisionId: null,
+    headRevisionId: "rev-1",
+    commitRevisionIds: ["rev-1"],
+    assignees: ["u1"],
+    verdicts: [{ kind: "comment", revisionId: "rev-1" }],
+    createdAt: "2026-01-01T00:00:00.000Z",
+    createdBy: "docs-pipeline",
+  });
+
+  assert.equal(
+    (await ask(subjects.reviewsPatch, {
+      id: "r-patch",
+      articleId: "p1",
+      headRevisionId: "rev-2",
+      assignees: ["u2", "u3"],
+      addedCommitRevisionIds: ["rev-2"],
+      addedVerdicts: [{ kind: "approve", revisionId: "rev-2" }],
+    })).ok,
+    true,
+  );
+
+  const stored = (await ask(subjects.reviewsFindByArticleId, { articleId: "p1" })).body as {
+    headRevisionId: string;
+    assignees: string[];
+    commitRevisionIds: string[];
+    verdicts: Array<{ kind: string }>;
+  };
+  assert.equal(stored.headRevisionId, "rev-2");
+  // Assignees are set, so the old list is gone; the append-only lists kept theirs.
+  assert.deepEqual(stored.assignees, ["u2", "u3"]);
+  assert.deepEqual(stored.commitRevisionIds, ["rev-1", "rev-2"]);
+  assert.deepEqual(stored.verdicts.map((verdict) => verdict.kind), ["comment", "approve"]);
+
+  // A patch that touches neither list leaves both alone.
+  await ask(subjects.reviewsPatch, {
+    id: "r-patch",
+    articleId: "p1",
+    headRevisionId: "rev-2",
+    assignees: null,
+    addedCommitRevisionIds: [],
+    addedVerdicts: [],
+  });
+  const after = (await ask(subjects.reviewsFindByArticleId, { articleId: "p1" })).body as {
+    assignees: string[];
+    verdicts: unknown[];
+  };
+  assert.deepEqual(after.assignees, ["u2", "u3"]);
+  assert.equal(after.verdicts.length, 2);
+});
+
+test("mark all read is one write and touches only this reader's unread rows", async () => {
+  const rows = [
+    { id: "n1", recipientUid: "u1", readAt: null, redactedAt: null, createdAt: "2026-01-01T00:00:00.000Z" },
+    { id: "n2", recipientUid: "u1", readAt: null, redactedAt: null, createdAt: "2026-01-02T00:00:00.000Z" },
+    { id: "n3", recipientUid: "u1", readAt: "2026-01-01T00:00:00.000Z", redactedAt: null, createdAt: "2026-01-03T00:00:00.000Z" },
+    { id: "n4", recipientUid: "u2", readAt: null, redactedAt: null, createdAt: "2026-01-04T00:00:00.000Z" },
+  ];
+  for (const row of rows) {
+    await ask(subjects.inboxSave, row);
+  }
+
+  const marked = await ask(subjects.inboxMarkAllRead, { uid: "u1", at: "2026-02-01T00:00:00.000Z" });
+  assert.equal(marked.body, 2);
+
+  const mine = (await ask(subjects.inboxListInbox, { uid: "u1" })).body as Array<{
+    id: string;
+    readAt: string;
+  }>;
+  assert.equal(mine.every((row) => row.readAt !== null), true);
+  // An already-read row keeps the time it was first read.
+  assert.equal(mine.find((row) => row.id === "n3")?.readAt, "2026-01-01T00:00:00.000Z");
+  // The other reader is untouched.
+  const theirs = (await ask(subjects.inboxListInbox, { uid: "u2" })).body as Array<{ readAt: string | null }>;
+  assert.equal(theirs[0].readAt, null);
+
+  // Nothing left unread, so a second sweep moves nothing.
+  assert.equal((await ask(subjects.inboxMarkAllRead, { uid: "u1", at: "2026-02-02T00:00:00.000Z" })).body, 0);
+});

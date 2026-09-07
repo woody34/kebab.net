@@ -449,31 +449,10 @@ public sealed partial class HumanEndpoints(
             return failure;
         }
 
-        var listed = await records.Inbox.ListInbox(session!.Uid);
-        if (!listed.IsOk)
-        {
-            return this.StorageFailure(logger, listed.Error!.Message);
-        }
-
-        var read = 0;
-        foreach (var item in listed.Value ?? [])
-        {
-            if (!item.IsUnread())
-            {
-                continue;
-            }
-
-            item.MarkRead(Clock.Now());
-            var saved = await records.Inbox.Save(item);
-            if (!saved.IsOk)
-            {
-                return this.StorageFailure(logger, saved.Error!.Message);
-            }
-
-            read += 1;
-        }
-
-        return Ok(new { read });
+        var read = await records.Inbox.MarkAllRead(session!.Uid, Clock.Now());
+        return read.IsOk
+            ? Ok(new { read = read.Value })
+            : this.StorageFailure(logger, read.Error!.Message);
     }
 
     [HttpPost("/api/me/inbox/{id}/read")]
