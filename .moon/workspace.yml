@@ -2,7 +2,8 @@
 # https://moonrepo.dev/docs/config/workspace
 
 projects:
-  api: "."
+  repo: "."
+  api: "apps/api"
   web: "apps/web"
   e2e: "apps/e2e"
   sidecar-memory: "plugins/memory"
@@ -15,8 +16,8 @@ projects:
   sidecar-gcs: "plugins/gcs-ts"
   sidecar-better-auth: "plugins/better-auth/server"
 
-# `moon run dev` / `moon run test` target the API without a project prefix.
-defaultProject: "api"
+# `moon run dev` / `moon run test` hit the repo-wide tasks without a prefix.
+defaultProject: "repo"
 
 vcs:
   provider: "github"

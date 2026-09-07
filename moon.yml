@@ -1,25 +1,15 @@
 # yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
-id: "api"
-language: "csharp"
-layer: "application"
-stack: "backend"
-tags: ["dotnet", "dotnet-app", "api"]
+id: "repo"
 
 project:
-  name: "api"
-  description: "Kebab HTTP API, domain libraries, and in-process test host"
+  name: "repo"
+  description: "Repo-wide development, deployment, and solution-wide checks"
   owner: "infra.platform"
   maintainers: ["woody34"]
 
 tasks:
-  run:
-    command: "dotnet run --project src/Kebab.Api --framework net10.0"
-    toolchain: "system"
-    options:
-      cache: false
-
   dev-api:
-    command: "dotnet run --project src/Kebab.Api --framework net10.0"
+    command: "dotnet run --project apps/api --framework net10.0"
     toolchain: "system"
     preset: "server"
     options:
@@ -208,3 +198,58 @@ tasks:
       cache: false
       runInCI: false
       timeout: 1800
+
+  build:
+    description: "Build the whole .NET solution"
+    command: "dotnet build kebab.sln --nologo"
+    toolchain: "system"
+    inputs:
+      - "apps/api/**/*"
+      - "libs/**/*"
+      - "plugins/**/*"
+      - "tests/**/*"
+      - "kebab.sln"
+      - "Directory.Build.props"
+      - ".editorconfig"
+
+  test:
+    command: "dotnet test kebab.sln --nologo --no-restore"
+    toolchain: "system"
+    deps:
+      - "~:build"
+    inputs:
+      - "apps/api/**/*"
+      - "libs/**/*"
+      - "plugins/**/*"
+      - "tests/**/*"
+      - "kebab.sln"
+      - "Directory.Build.props"
+      - ".editorconfig"
+
+  format:
+    command: "dotnet format kebab.sln --verify-no-changes"
+    toolchain: "system"
+    inputs:
+      - "apps/api/**/*"
+      - "libs/**/*"
+      - "plugins/**/*"
+      - "tests/**/*"
+      - "kebab.sln"
+      - "Directory.Build.props"
+      - ".editorconfig"
+
+  analyze:
+    description: "Run .NET Roslyn analyzers and code-style analysis"
+    toolchain: "system"
+    inputs:
+      - "apps/api/**/*"
+      - "libs/**/*"
+      - "plugins/**/*"
+      - "tests/**/*"
+      - "kebab.sln"
+      - "Directory.Build.props"
+      - ".editorconfig"
+    script: |
+      set -euo pipefail
+      dotnet format kebab.sln analyzers --verify-no-changes --severity warn
+      dotnet format kebab.sln style --verify-no-changes --severity warn

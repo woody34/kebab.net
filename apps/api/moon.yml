@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/project.json
+id: "api"
+language: "csharp"
+layer: "application"
+stack: "backend"
+tags: ["dotnet", "api"]
+
+project:
+  name: "api"
+  description: "Kebab HTTP API and in-process test host"
+  owner: "infra.platform"
+  maintainers: ["woody34"]
+
+tasks:
+  run:
+    command: "dotnet run --framework net10.0"
+    toolchain: "system"
+    options:
+      cache: false

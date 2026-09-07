@@ -26,7 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Kebab.Api\Kebab.Api.csproj" />
+    <ProjectReference Include="..\..\apps\api\Kebab.Api.csproj" />
     <ProjectReference Include="..\..\libs\Kebab.Domain\Kebab.Domain.csproj" />
     <ProjectReference Include="..\..\libs\Kebab.Contract\Kebab.Contract.csproj" />
     <ProjectReference Include="..\..\libs\Kebab.Application\Kebab.Application.csproj" />

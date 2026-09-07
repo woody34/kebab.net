@@ -19,10 +19,10 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY Directory.Build.props .editorconfig ./
 COPY libs/ libs/
-COPY src/ src/
-COPY --from=web /web/dist/kebab-web/browser/ src/Kebab.Api/wwwroot/
+COPY apps/api/ apps/api/
+COPY --from=web /web/dist/kebab-web/browser/ apps/api/wwwroot/
 RUN --mount=type=cache,target=/root/.nuget/packages \
-    dotnet publish src/Kebab.Api/Kebab.Api.csproj -c Release -o /out/api --nologo
+    dotnet publish apps/api/Kebab.Api.csproj -c Release -o /out/api --nologo
 
 FROM node:22-bookworm-slim AS node-sidecars
 RUN apt-get update \

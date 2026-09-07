@@ -14,13 +14,13 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY Directory.Build.props .editorconfig ./
 COPY libs/ libs/
-COPY src/ src/
+COPY apps/api/ apps/api/
 COPY plugins/sqlserver/ plugins/sqlserver/
 COPY plugins/azure/ plugins/azure/
 COPY plugins/entra-auth/ plugins/entra-auth/
-COPY --from=web /web/dist/kebab-web/browser/ src/Kebab.Api/wwwroot/
+COPY --from=web /web/dist/kebab-web/browser/ apps/api/wwwroot/
 RUN --mount=type=cache,target=/root/.nuget/packages \
-    dotnet publish src/Kebab.Api/Kebab.Api.csproj -c Release -o /out/api --nologo \
+    dotnet publish apps/api/Kebab.Api.csproj -c Release -o /out/api --nologo \
  && dotnet publish plugins/sqlserver/Kebab.Sidecar.Sql.csproj -c Release -o /out/sql --nologo \
  && dotnet publish plugins/azure/Kebab.Sidecar.AzureBlobs.csproj -c Release -o /out/azure --nologo \
  && dotnet publish plugins/entra-auth/Kebab.Sidecar.EntraAuth.csproj -c Release -o /out/entra --nologo

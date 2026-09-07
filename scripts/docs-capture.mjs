@@ -52,7 +52,7 @@ async function ensureApi() {
   const log = createWriteStream(logPath, { flags: "w" });
   apiChild = spawn(
     "dotnet",
-    ["run", "--project", "src/Kebab.Api", "--framework", "net10.0", "--no-launch-profile"],
+    ["run", "--project", "apps/api", "--framework", "net10.0", "--no-launch-profile"],
     {
       cwd: kebabRoot,
       env: {

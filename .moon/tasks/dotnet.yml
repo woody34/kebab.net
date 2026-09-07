@@ -14,7 +14,7 @@ implicitInputs:
   - "/.editorconfig"
   - "/global.json"
   - "/libs/**/*"
-  - "/src/**/*"
+  - "/apps/api/**/*"
 
 tasks:
   build:
