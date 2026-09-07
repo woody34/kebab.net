@@ -34,8 +34,8 @@ apps/e2e/test-results-a11y/
 apps/e2e/playwright-report/
 apps/**/node_modules/
 .kebab-assets/
-src/Kebab.Api/wwwroot/*
-!src/Kebab.Api/wwwroot/.gitkeep
+apps/api/wwwroot/*
+!apps/api/wwwroot/.gitkeep
 
 # Editor scratch
 .zed/

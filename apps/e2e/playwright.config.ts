@@ -60,7 +60,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        "dotnet run --project src/Kebab.Api --framework net10.0 --no-launch-profile",
+        "dotnet run --project apps/api --framework net10.0 --no-launch-profile",
       cwd: kebabRoot,
       url: `${apiUrl.replace(/\/$/, "")}/api/health`,
       reuseExistingServer: true,
