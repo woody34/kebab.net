@@ -32,7 +32,12 @@
  * the whole path there.
  *
  * Tokens follow the API: a non-empty environment variable wins, then .env,
- * then .env.example, then the built-in development defaults.
+ * then .env.example, then the built-in development defaults. Those defaults are
+ * only accepted against this machine; a deployment needs its own, and a remote
+ * target also needs --yes:
+ *
+ *   KEBAB_INGEST_TOKEN=... KEBAB_PUBLISH_TOKEN=... \
+ *     node tools/seed-captures.mjs --api https://docs.example.com --yes bundle.zip
  */
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import {
@@ -51,13 +56,27 @@ const kebabRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const exampleEnv = loadDotEnvFile(join(kebabRoot, ".env.example"));
 const localEnv = loadDotEnvFile(join(kebabRoot, ".env"));
 
+/** Built-in values, only ever right for a local development API. */
+const DEV_DEFAULTS = {
+  KEBAB_API_URL: "http://127.0.0.1:3000",
+  KEBAB_INGEST_TOKEN: "dev-ingest-token",
+  KEBAB_PUBLISH_TOKEN: "dev-publish-token",
+  KEBAB_REVIEWER_TOKEN: "dev-reviewer",
+};
+
 const options = parseArgs(process.argv.slice(2));
 const API = (
-  options.api ?? setting("KEBAB_API_URL", "http://127.0.0.1:3000")
+  options.api ?? setting("KEBAB_API_URL", DEV_DEFAULTS.KEBAB_API_URL)
 ).replace(/\/$/, "");
-const INGEST = setting("KEBAB_INGEST_TOKEN", "dev-ingest-token");
-const PUBLISH = setting("KEBAB_PUBLISH_TOKEN", "dev-publish-token");
-const REVIEWER = setting("KEBAB_REVIEWER_TOKEN", "dev-reviewer");
+const INGEST = setting("KEBAB_INGEST_TOKEN", DEV_DEFAULTS.KEBAB_INGEST_TOKEN);
+const PUBLISH = setting(
+  "KEBAB_PUBLISH_TOKEN",
+  DEV_DEFAULTS.KEBAB_PUBLISH_TOKEN,
+);
+const REVIEWER = setting(
+  "KEBAB_REVIEWER_TOKEN",
+  DEV_DEFAULTS.KEBAB_REVIEWER_TOKEN,
+);
 
 const REVISION_NOTE =
   "Draft revision raised by tools/seed-captures.mjs; the captured steps are unchanged.";
@@ -66,7 +85,11 @@ const REVISION_NOTE =
 let approvalUnavailable = false;
 
 async function main() {
-  await requireApi();
+  guardRemoteTarget();
+  if (!options.dryRun) {
+    // A dry run only reads local files, so it should work without the target up.
+    await requireApi();
+  }
   const sources = collectSources(options.paths);
   if (sources.length === 0) {
     fail(`No .zip packages found under ${options.paths.join(", ")}`);
@@ -191,6 +214,48 @@ async function seedOne(source) {
     state: settled ? "published from queue" : "published",
     detail: "",
   };
+}
+
+/**
+ * Publishing writes to whatever it is pointed at, and the default tokens are
+ * public knowledge, so a run against anything that is not this machine has to
+ * be deliberate: real tokens, and --yes to say the target is the intended one.
+ */
+function guardRemoteTarget() {
+  let host;
+  try {
+    host = new URL(API).hostname;
+  } catch {
+    fail(`--api is not a URL: ${API}`);
+  }
+  const local = ["localhost", "127.0.0.1", "::1", "0.0.0.0", "[::1]"].includes(
+    host,
+  );
+  if (local) {
+    return;
+  }
+
+  const borrowed = [
+    ["KEBAB_INGEST_TOKEN", INGEST],
+    ["KEBAB_PUBLISH_TOKEN", PUBLISH],
+  ].filter(([name, value]) => value === DEV_DEFAULTS[name]);
+  if (borrowed.length > 0) {
+    fail(
+      `Refusing to talk to ${host} with the built-in development ${plural(borrowed.length, "token")}: ` +
+        `${borrowed.map(([name]) => name).join(" and ")}. Export the deployment's own value(s) first.`,
+    );
+  }
+  if (!options.yes) {
+    fail(
+      `${API} is not this machine, and ${options.mode} writes to it. ` +
+        `Re-run with --yes once the target is right, or --dry-run to see what would be sent.`,
+    );
+  }
+  console.log(`target ${API} (remote, confirmed with --yes)`);
+}
+
+function plural(n, word) {
+  return n === 1 ? word : `${word}s`;
 }
 
 /** The workflow refuses Published -> Published, which is the happy path here. */
@@ -542,6 +607,7 @@ function parseArgs(argv) {
     mode: "publish",
     concurrency: 4,
     keepRaw: false,
+    yes: false,
     dryRun: false,
     // Matches IngestLimits.MaxRequestBytes so an oversized package is named
     // here rather than coming back as a 413.
@@ -563,6 +629,8 @@ function parseArgs(argv) {
       parsed.maxBytes = Number(argv[++i]);
     } else if (arg === "--keep-raw") {
       parsed.keepRaw = true;
+    } else if (arg === "--yes") {
+      parsed.yes = true;
     } else if (arg === "--dry-run") {
       parsed.dryRun = true;
     } else if (arg.startsWith("-")) {
@@ -594,6 +662,7 @@ function usage() {
   --concurrency N    parallel packages (default 4)
   --max-bytes N      per-package ceiling (default 104857600, the ingest cap)
   --keep-raw         keep *.raw.webm instead of stripping it
+  --yes              confirm a target that is not this machine
   --dry-run          list what would be sent
   -h, --help         this text
 
