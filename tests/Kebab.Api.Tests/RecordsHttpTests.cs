@@ -88,14 +88,58 @@ public sealed class RecordsHttpTests : IClassFixture<KebabWebFactory>
         var body = await response.Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal("Field \"message\" must be at most 10000 characters", body!["error"]!.GetValue<string>());
 
-        var profile = await _client.PutAsJsonAsync("/api/me/profile", new
+        var profile = await _client.PatchAsMergeAsync("/api/me/profile", new
         {
             displayName = new string('y', 501),
-            displayConsent = false,
         });
         Assert.Equal(HttpStatusCode.BadRequest, profile.StatusCode);
         var profileBody = await profile.Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal("Field \"displayName\" must be at most 500 characters", profileBody!["error"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_profile_patch_moves_only_the_fields_it_carries()
+    {
+        As("dev-reviewer");
+        Assert.Equal(HttpStatusCode.OK, (await _client.PatchAsMergeAsync("/api/me/profile", new
+        {
+            displayName = "Rae Patch",
+            title = "Clinical Lead",
+            bio = "Reviews credentialing guides.",
+            displayConsent = true,
+        })).StatusCode);
+
+        // The regression a whole-record write kept causing: a form that owns
+        // one field carried its own idea of the rest and reverted them.
+        var patched = await _client.PatchAsMergeAsync("/api/me/profile", new { title = "Director" });
+        Assert.Equal(HttpStatusCode.OK, patched.StatusCode);
+        var body = await patched.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("Director", body!["title"]!.GetValue<string>());
+        Assert.Equal("Rae Patch", body["displayName"]!.GetValue<string>());
+        Assert.Equal("Reviews credentialing guides.", body["bio"]!.GetValue<string>());
+        Assert.True(body["displayConsent"]!.GetValue<bool>());
+
+        // An explicit null is the one way to clear an optional field.
+        var cleared = await _client.PatchAsMergeAsync("/api/me/profile", new { bio = (string?)null });
+        var clearedBody = await cleared.Content.ReadFromJsonAsync<JsonObject>();
+        // A JSON null arrives as an absent node, which is the cleared field.
+        Assert.Null(clearedBody!["bio"]);
+        Assert.Equal("Director", clearedBody["title"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_profile_patch_refuses_a_cleared_display_name_and_a_plain_json_body()
+    {
+        As("dev-reader");
+        var cleared = await _client.PatchAsMergeAsync("/api/me/profile", new { displayName = (string?)null });
+        Assert.Equal(HttpStatusCode.BadRequest, cleared.StatusCode);
+        var body = await cleared.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("Field \"displayName\" cannot be cleared", body!["error"]!.GetValue<string>());
+
+        // Plain JSON is refused rather than guessed at: the two formats
+        // disagree about what a null in the body means.
+        var wrongType = await _client.PatchAsJsonAsync("/api/me/profile", new { title = "Nope" });
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, wrongType.StatusCode);
     }
 
     [Fact]

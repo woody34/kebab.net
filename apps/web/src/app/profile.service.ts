@@ -4,6 +4,7 @@ import { ToastStore } from "./shared/toast.service";
 import { SessionStore } from "./session.service";
 import { DataCache } from "./data-cache.service";
 import { Profile } from "./models";
+import { changedFields } from "./shared/changed-fields";
 import {
   cachedResource,
   errorText,
@@ -45,10 +46,19 @@ export class ProfileStore {
     this.cache.put(PATH, profile);
   }
 
-  /** Save the editable fields; the session's display name follows. */
+  /**
+   * Send the fields the reader actually changed; the session's display name
+   * follows. A whole-record write would have carried this copy's idea of every
+   * other field, reverting anything edited elsewhere since it was loaded.
+   */
   async save(changes: Omit<Profile, "photoUrl">): Promise<boolean> {
     try {
-      this.set(await this.api.put<Profile>(PATH, changes));
+      this.set(
+        await this.api.patch<Profile>(
+          PATH,
+          changedFields(this.profile(), changes),
+        ),
+      );
     } catch (cause) {
       toastFailure(this.toasts, cause);
       return false;

@@ -22,7 +22,7 @@ public sealed class ControlHttpTests : IClassFixture<KebabWebFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync("/api/control/appearance")).StatusCode);
 
         var root = _factory.CreateClient("dev-root");
-        var saved = await root.PutAsJsonAsync("/api/control/appearance", new
+        var saved = await root.PatchAsMergeAsync("/api/control/appearance", new
         {
             companyName = "Northwind",
             knowledgeBaseTitle = "How we work",
@@ -44,18 +44,58 @@ public sealed class ControlHttpTests : IClassFixture<KebabWebFactory>
     public async Task Clearing_an_override_restores_the_compiled_default()
     {
         var root = _factory.CreateClient("dev-root");
-        Assert.Equal(HttpStatusCode.OK, (await root.PutAsJsonAsync("/api/control/appearance", new
+        Assert.Equal(HttpStatusCode.OK, (await root.PatchAsMergeAsync("/api/control/appearance", new
         {
             knowledgeBaseTitle = "Temporary",
         })).StatusCode);
 
-        var cleared = await root.PutAsJsonAsync("/api/control/appearance", new
+        var cleared = await root.PatchAsMergeAsync("/api/control/appearance", new
         {
             knowledgeBaseTitle = "",
         });
         Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
         var config = await root.GetFromJsonAsync<JsonElement>("/config.json");
         Assert.Equal(BrandingDefaults.KnowledgeBaseTitle, config.GetProperty("knowledgeBaseTitle").GetString());
+    }
+
+    [Fact]
+    public async Task An_appearance_patch_leaves_the_overrides_it_does_not_name()
+    {
+        var root = _factory.CreateClient("dev-root");
+        Assert.Equal(HttpStatusCode.OK, (await root.PatchAsMergeAsync("/api/control/appearance", new
+        {
+            reviewTitle = "Approvals",
+            showStale = false,
+        })).StatusCode);
+
+        // A different tab of the Control page, saving what it owns. Under a
+        // whole-record write this reverted the two above to their defaults.
+        Assert.Equal(HttpStatusCode.OK, (await root.PatchAsMergeAsync("/api/control/appearance", new
+        {
+            feedbackTitle = "Reader notes",
+        })).StatusCode);
+
+        var config = await root.GetFromJsonAsync<JsonElement>("/config.json");
+        Assert.Equal("Approvals", config.GetProperty("reviewTitle").GetString());
+        Assert.Equal("Reader notes", config.GetProperty("feedbackTitle").GetString());
+        Assert.False(config.GetProperty("showStale").GetBoolean());
+
+        // Null is how an override is given back to the compiled default.
+        Assert.Equal(HttpStatusCode.OK, (await root.PatchAsMergeAsync("/api/control/appearance", new
+        {
+            reviewTitle = (string?)null,
+        })).StatusCode);
+        var restored = await root.GetFromJsonAsync<JsonElement>("/config.json");
+        Assert.Equal(BrandingDefaults.ReviewTitle, restored.GetProperty("reviewTitle").GetString());
+        Assert.Equal("Reader notes", restored.GetProperty("feedbackTitle").GetString());
+
+        // Patches accumulate where a replace used to wipe the record, so a
+        // test that shares the fixture has to put back what it set.
+        Assert.Equal(HttpStatusCode.OK, (await root.PatchAsMergeAsync("/api/control/appearance", new
+        {
+            feedbackTitle = (string?)null,
+            showStale = (bool?)null,
+        })).StatusCode);
     }
 
     [Fact]

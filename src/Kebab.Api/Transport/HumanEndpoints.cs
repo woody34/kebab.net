@@ -545,9 +545,15 @@ public sealed partial class HumanEndpoints(
         return Ok(HumanMaps.Profile(profile, PhotoUrl(profile)));
     }
 
-    [HttpPut("/api/me/profile")]
-    [JsonBody]
-    public async Task<IActionResult> SaveProfile([FromBody] ProfileBody body)
+    /// <summary>
+    /// A merge patch, not a replace: Settings sends the fields the reader
+    /// edited and the rest keep what they had. With a whole-record PUT, a form
+    /// that had gone stale in another tab silently reverted every other field
+    /// to what it happened to be holding.
+    /// </summary>
+    [HttpPatch("/api/me/profile")]
+    [MergePatchBody]
+    public async Task<IActionResult> PatchProfile([FromBody] ProfilePatchBody body)
     {
         var (session, failure) = await Require(Access.AnyRole);
         if (failure is not null)
@@ -561,12 +567,14 @@ public sealed partial class HumanEndpoints(
         }
 
         var profile = (await records.Profiles.FindByUid(session!.Uid)).Value
-            ?? UserProfile.New(session.Uid, body.DisplayName);
-        profile.DisplayName = body.DisplayName;
-        profile.Title = body.Title;
-        profile.Credentials = body.Credentials;
-        profile.Bio = body.Bio;
-        profile.DisplayConsent = body.DisplayConsent;
+            ?? UserProfile.New(session.Uid, session.Name ?? session.Uid);
+        profile.DisplayName = body.DisplayName.Or(profile.DisplayName)!;
+        profile.Title = body.Title.Or(profile.Title);
+        profile.Credentials = body.Credentials.Or(profile.Credentials);
+        profile.Bio = body.Bio.Or(profile.Bio);
+        profile.DisplayConsent = body.DisplayConsent.IsSet
+            ? body.DisplayConsent.Value ?? profile.DisplayConsent
+            : profile.DisplayConsent;
         var saved = await records.Profiles.Save(profile);
         if (!saved.IsOk)
         {
@@ -975,11 +983,17 @@ internal static class HumanValidation
         ?? TooLong("query", body.Query, HumanLimits.MaxMessageChars)
         ?? TooLong("context", body.Context, HumanLimits.MaxMessageChars);
 
-    public static string? FirstOffender(ProfileBody body) =>
-        TooLong("displayName", body.DisplayName, HumanLimits.MaxFieldChars)
-        ?? TooLong("title", body.Title, HumanLimits.MaxFieldChars)
-        ?? TooLong("credentials", body.Credentials, HumanLimits.MaxFieldChars)
-        ?? TooLong("bio", body.Bio, HumanLimits.MaxMessageChars);
+    /// <summary>
+    /// A patch may clear an optional field by sending null; a display name is
+    /// what the byline shows, so clearing that one is refused rather than
+    /// quietly ignored.
+    /// </summary>
+    public static string? FirstOffender(ProfilePatchBody body) =>
+        (body.DisplayName.Clears() ? "Field \"displayName\" cannot be cleared" : null)
+        ?? TooLong("displayName", body.DisplayName.Value, HumanLimits.MaxFieldChars)
+        ?? TooLong("title", body.Title.Value, HumanLimits.MaxFieldChars)
+        ?? TooLong("credentials", body.Credentials.Value, HumanLimits.MaxFieldChars)
+        ?? TooLong("bio", body.Bio.Value, HumanLimits.MaxMessageChars);
 
     public static string? FirstOffender(VerdictBody body) =>
         TooLong("comment", body.Comment, HumanLimits.MaxMessageChars);
@@ -1036,6 +1050,17 @@ public sealed record VerdictBody(string Kind, string? Comment);
 public sealed record RevisionBody(string RevisionId);
 public sealed record FeedbackBody(string Message);
 public sealed record RequestBody(string Topic, string Query, string? Context);
-public sealed record ProfileBody(string DisplayName, string? Title, string? Credentials, string? Bio, bool DisplayConsent);
+/// <summary>
+/// A merge patch over the editable profile fields. Every field is optional by
+/// construction: an absent one keeps what is stored, and a null clears it.
+/// </summary>
+public sealed record ProfilePatchBody
+{
+    public Patched<string> DisplayName { get; init; }
+    public Patched<string> Title { get; init; }
+    public Patched<string> Credentials { get; init; }
+    public Patched<string> Bio { get; init; }
+    public Patched<bool?> DisplayConsent { get; init; }
+}
 public sealed record RequestResolveBody(string Status, string? ArticleId);
 public sealed record HelpfulnessBody(bool Helpful, UnhelpfulReason? Reason);

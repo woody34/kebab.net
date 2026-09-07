@@ -17,8 +17,15 @@ namespace Kebab.Api;
 /// </summary>
 internal static class ApiContract
 {
-    /// <summary>The only body format any route accepts, bar the media uploads.</summary>
+    /// <summary>The body format for a whole record, bar the media uploads.</summary>
     public const string Json = "application/json";
+
+    /// <summary>
+    /// The body format for a partial update. Bound by the stock JSON formatter,
+    /// which reads any <c>application/*+json</c>; the type is what says how a
+    /// null in the body should be read.
+    /// </summary>
+    public const string MergePatch = "application/merge-patch+json";
 
     public static IMvcBuilder AddKebabApiContract(this IMvcBuilder mvc)
     {

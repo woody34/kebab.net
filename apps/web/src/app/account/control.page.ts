@@ -9,6 +9,7 @@ import {
 import { FormField, form, maxLength, submit } from "@angular/forms/signals";
 import { StatusBlockComponent } from "../shared/status-block.component";
 import {
+  BRANDING_DEFAULTS,
   COPY_KEYS,
   CopyKey,
   FLAG_KEYS,
@@ -472,21 +473,26 @@ export class ControlPage {
   }
 
   /**
-   * The model's keys are the tenant copy keys. Text left at the shown default
-   * is stored as unset, so a tenant that never customised it keeps following
-   * the product copy when it changes.
+   * The model's keys are the tenant copy keys. A field left at the compiled
+   * product default is stored as unset, so a tenant that never customised it
+   * keeps following the product copy when that changes.
+   *
+   * The comparison is against the compiled default, not the resolved copy:
+   * the resolved copy already has this tenant's overrides folded in, so
+   * measuring against it read every override as "same as the default" and
+   * cleared it on the next save of any other field.
    */
   private overlayFrom(edited: AppearanceModel): AppearanceOverlay {
-    const copy = this.tenant.copy();
     const overlay: AppearanceOverlay = {
       logoObjectKey: this.overlay().logoObjectKey ?? null,
     };
     for (const key of COPY_KEYS) {
       const value = edited[key].trim() || null;
-      overlay[key] = value !== null && copy[key] === value ? null : value;
+      overlay[key] = value === BRANDING_DEFAULTS[key] ? null : value;
     }
     for (const key of FLAG_KEYS) {
-      overlay[key] = edited[key];
+      overlay[key] =
+        edited[key] === BRANDING_DEFAULTS[key] ? null : edited[key];
     }
     return overlay;
   }

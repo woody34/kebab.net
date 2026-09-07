@@ -13,6 +13,7 @@ import {
   firstLoad,
   valueOr,
 } from "../shared/cached-resource";
+import { changedFields } from "../shared/changed-fields";
 
 const PATH = "/api/control/appearance";
 const NO_OVERLAY: AppearanceOverlay = {};
@@ -40,9 +41,20 @@ export class AppearanceStore {
   readonly error = errorText(this.editor);
   readonly loading = firstLoad(this.editor);
 
+  /**
+   * Send only the keys this operator changed. The logo key is left out
+   * whatever it says here: it names an uploaded object, and the upload route
+   * is the only thing allowed to move it.
+   */
   async save(overlay: AppearanceOverlay): Promise<boolean> {
+    const { logoObjectKey: _logo, ...edited } = overlay;
     try {
-      this.apply(await this.api.put<AppearanceEditor>(PATH, overlay));
+      this.apply(
+        await this.api.patch<AppearanceEditor>(
+          PATH,
+          changedFields(this.overlay(), edited),
+        ),
+      );
     } catch (cause) {
       toastFailure(this.toasts, cause);
       return false;

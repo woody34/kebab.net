@@ -43,6 +43,13 @@ export type RequestOptions = {
   signal?: AbortSignal;
 };
 
+/**
+ * RFC 7386. The type is what tells the server that an absent field means
+ * "leave it" and a null means "clear it"; sent as plain JSON the two are
+ * indistinguishable, so the API refuses that rather than guess.
+ */
+const MERGE_PATCH = "application/merge-patch+json";
+
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const session = inject(SessionStore);
   const token = session.token();
@@ -78,6 +85,19 @@ export class ApiService {
     return this.send<T>("PUT", url, body, options);
   }
 
+  /**
+   * Send only the fields that changed. The caller passes what it wants to
+   * move, not the whole record, so nothing it did not touch can be reverted by
+   * a stale copy it happened to be holding.
+   */
+  patch<T = unknown>(
+    url: string,
+    changes: object,
+    options?: RequestOptions,
+  ): Promise<T> {
+    return this.send<T>("PATCH", url, changes, options, MERGE_PATCH);
+  }
+
   delete<T = unknown>(url: string, options?: RequestOptions): Promise<T> {
     return this.send<T>("DELETE", url, undefined, options);
   }
@@ -87,11 +107,16 @@ export class ApiService {
     url: string,
     body?: unknown,
     options?: RequestOptions,
+    contentType?: string,
   ): Promise<T> {
     try {
       return await firstValueFrom(
         bindAbort(
-          this.http.request<T>(method, url, { body, withCredentials: true }),
+          this.http.request<T>(method, url, {
+            body,
+            withCredentials: true,
+            headers: contentType ? { "Content-Type": contentType } : undefined,
+          }),
           options?.signal,
         ),
       );

@@ -33,8 +33,14 @@ public sealed class ControlEndpoints(
         return Ok(new AppearanceEditorDto(overlay, Branding.Resolve(tenant, overlay, assets)));
     }
 
-    [HttpPut("/api/control/appearance")]
-    public async Task<IActionResult> Save([FromBody] SiteAppearance body)
+    /// <summary>
+    /// A merge patch, not a replace. The Control page edits four tabs of one
+    /// overlay, so a whole-record save from one tab reverted whatever another
+    /// operator had just changed on a different one.
+    /// </summary>
+    [HttpPatch("/api/control/appearance")]
+    [MergePatchBody]
+    public async Task<IActionResult> Patch([FromBody] AppearancePatchBody body)
     {
         var (_, failure) = await RequireRoot();
         if (failure is not null)
@@ -42,7 +48,13 @@ public sealed class ControlEndpoints(
             return failure;
         }
 
-        var saved = await appearance.Save(SiteAppearance.Normalized(body));
+        var loaded = await appearance.Load();
+        if (!loaded.IsOk)
+        {
+            return this.StorageFailure(logger, loaded.Error!.Message);
+        }
+
+        var saved = await appearance.Save(body.Onto(loaded.Value ?? SiteAppearance.Empty));
         if (!saved.IsOk)
         {
             return this.StorageFailure(logger, saved.Error!.Message);

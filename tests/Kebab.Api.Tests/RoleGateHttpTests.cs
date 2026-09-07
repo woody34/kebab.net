@@ -141,10 +141,10 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
     [InlineData("dev-reviewer", "DELETE", "/api/me/subscriptions/ops", 200)]
     [InlineData("dev-admin", "DELETE", "/api/me/subscriptions/ops", 200)]
     // Profile and photo.
-    [InlineData(null, "PUT", "/api/me/profile", 401)]
-    [InlineData("dev-reader", "PUT", "/api/me/profile", 200)]
-    [InlineData("dev-reviewer", "PUT", "/api/me/profile", 200)]
-    [InlineData("dev-admin", "PUT", "/api/me/profile", 200)]
+    [InlineData(null, "PATCH", "/api/me/profile", 401)]
+    [InlineData("dev-reader", "PATCH", "/api/me/profile", 200)]
+    [InlineData("dev-reviewer", "PATCH", "/api/me/profile", 200)]
+    [InlineData("dev-admin", "PATCH", "/api/me/profile", 200)]
     [InlineData(null, "PHOTO", "/api/me/profile/photo", 401)]
     [InlineData("dev-reader", "PHOTO", "/api/me/profile/photo", 200)]
     [InlineData("dev-reviewer", "PHOTO", "/api/me/profile/photo", 200)]
@@ -193,10 +193,10 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
     [InlineData("dev-reader", "POST", "/api/admin/feedback/missing/redact", 403)]
     [InlineData("dev-reviewer", "POST", "/api/admin/feedback/missing/redact", 403)]
     [InlineData("dev-admin", "POST", "/api/admin/feedback/missing/redact", 404)]
-    [InlineData(null, "PUT", "/api/control/appearance", 401)]
-    [InlineData("dev-reader", "PUT", "/api/control/appearance", 403)]
-    [InlineData("dev-admin", "PUT", "/api/control/appearance", 403)]
-    [InlineData("dev-root", "PUT", "/api/control/appearance", 200)]
+    [InlineData(null, "PATCH", "/api/control/appearance", 401)]
+    [InlineData("dev-reader", "PATCH", "/api/control/appearance", 403)]
+    [InlineData("dev-admin", "PATCH", "/api/control/appearance", 403)]
+    [InlineData("dev-root", "PATCH", "/api/control/appearance", 200)]
     public async Task Session_role_is_enforced_on_writes(string? token, string method, string path, int expected)
     {
         var response = await Send(token, method, path);
@@ -217,6 +217,14 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
         if (method is not "GET" and not "DELETE" and not "PHOTO")
         {
             request.Content = JsonContent.Create(BodyFor(path));
+            if (method == "PATCH")
+            {
+                // A patch route reads merge patch and refuses plain JSON, so a
+                // role check has to knock on the door the right way to reach
+                // the gate it is testing.
+                request.Content.Headers.ContentType =
+                    new MediaTypeHeaderValue("application/merge-patch+json");
+            }
         }
 
         return await client.SendAsync(request);
@@ -229,7 +237,7 @@ public sealed class RoleGateHttpTests : IClassFixture<KebabWebFactory>
         : path.Contains("/feedback", StringComparison.Ordinal) ? new { message = "note" }
         : path.Contains("/helpfulness", StringComparison.Ordinal) ? new { helpful = true }
         : path.Contains("/requests", StringComparison.Ordinal) ? new { topic = "role-gate", query = "How?", context = (string?)null }
-        : path.Contains("/profile", StringComparison.Ordinal) ? new { displayName = "Rhea", title = (string?)null, credentials = (string?)null, bio = (string?)null, displayConsent = false }
+        : path.Contains("/profile", StringComparison.Ordinal) ? new { displayName = "Rhea" }
         : new { revisionId = "missing" };
 
     private static HttpRequestMessage PhotoRequest(string path)
