@@ -1,0 +1,211 @@
+{
+  "$comment": [
+    "Portable service topology for the kebab production image.",
+    "One source of truth, two consumers:",
+    "  infra/render-systemd.mjs  -> /etc/systemd/system/*.service   (VM, GKE, bare metal)",
+    "  infra/supervisor/init.mjs -> PID 1 inside one container      (Cloud Run)",
+    "Both honour the same order, the same probes, and the same fail-the-container rule:",
+    "if a service dies or a probe stays red, the container exits non-zero.",
+    "Regenerate the units after editing: ./infra/render-systemd.sh",
+    "A service's `env` overrides the shared env file for that process only.",
+    "An ingress service's `portEnv` tells its runtime which port to bind; ${port} is substituted."
+  ],
+  "version": 1,
+  "defaults": {
+    "user": "kebab",
+    "group": "kebab",
+    "envFile": "/etc/kebab/env",
+    "startTimeoutSec": 120,
+    "stopTimeoutSec": 15
+  },
+  "common": {
+    "nats": {
+      "description": "Kebab NATS bus",
+      "exec": [
+        "/usr/local/bin/nats-server",
+        "-c",
+        "/etc/kebab/nats.conf"
+      ],
+      "needs": [],
+      "startTimeoutSec": 45,
+      "probe": {
+        "kind": "http",
+        "url": "http://127.0.0.1:8222/healthz",
+        "timeoutSec": 30
+      }
+    },
+    "api": {
+      "description": "Kebab API",
+      "workingDir": "/opt/kebab/api",
+      "exec": [
+        "/usr/share/dotnet/dotnet",
+        "Kebab.Api.dll"
+      ],
+      "needs": [
+        "data",
+        "objects",
+        "auth"
+      ],
+      "startTimeoutSec": 210,
+      "stopTimeoutSec": 20,
+      "ingress": true,
+      "port": 3000,
+      "portEnv": {
+        "ASPNETCORE_URLS": "http://0.0.0.0:${port}"
+      },
+      "probe": {
+        "kind": "http",
+        "url": "http://127.0.0.1:3000/api/health",
+        "timeoutSec": 180
+      }
+    }
+  },
+  "stacks": {
+    "os": {
+      "$comment": "Open stack: MongoDB, Google Cloud Storage, Better Auth.",
+      "data": {
+        "description": "Kebab MongoDB data sidecar",
+        "workingDir": "/opt/kebab/sidecars/mongo",
+        "exec": [
+          "/usr/local/bin/node",
+          "--import",
+          "tsx",
+          "src/sidecar.ts"
+        ],
+        "needs": [
+          "nats"
+        ],
+        "startTimeoutSec": 120,
+        "probe": {
+          "kind": "bus",
+          "subject": "kebab.data.appearance.load",
+          "payload": {},
+          "timeoutSec": 90
+        }
+      },
+      "objects": {
+        "description": "Kebab GCS object sidecar",
+        "workingDir": "/opt/kebab/sidecars/gcs",
+        "exec": [
+          "/usr/local/bin/node",
+          "--import",
+          "tsx",
+          "src/sidecar.ts"
+        ],
+        "needs": [
+          "nats"
+        ],
+        "startTimeoutSec": 120,
+        "probe": {
+          "kind": "bus",
+          "subject": "kebab.objects.get",
+          "payload": {
+            "key": "sidecar-readiness"
+          },
+          "timeoutSec": 90
+        }
+      },
+      "auth": {
+        "description": "Kebab Better Auth sidecar",
+        "workingDir": "/opt/kebab/sidecars/better-auth",
+        "exec": [
+          "/usr/local/bin/node",
+          "src/index.mjs"
+        ],
+        "needs": [
+          "nats"
+        ],
+        "startTimeoutSec": 90,
+        "port": 3301,
+        "env": {
+          "PORT": "3301"
+        },
+        "probe": {
+          "kind": "all",
+          "probes": [
+            {
+              "kind": "http",
+              "url": "http://127.0.0.1:3301/healthz",
+              "timeoutSec": 60
+            },
+            {
+              "kind": "bus",
+              "subject": "kebab.auth.verify",
+              "payload": {
+                "token": "sidecar-readiness"
+              },
+              "timeoutSec": 60
+            }
+          ]
+        }
+      }
+    },
+    "ms": {
+      "$comment": "Microsoft stack: SQL Server, Azure Storage, Entra ID.",
+      "data": {
+        "description": "Kebab SQL Server data sidecar",
+        "workingDir": "/opt/kebab/sidecars/sql",
+        "exec": [
+          "/usr/share/dotnet/dotnet",
+          "Kebab.Sidecar.Sql.dll"
+        ],
+        "needs": [
+          "nats"
+        ],
+        "startTimeoutSec": 150,
+        "probe": {
+          "kind": "bus",
+          "subject": "kebab.data.appearance.load",
+          "payload": {},
+          "timeoutSec": 120
+        }
+      },
+      "objects": {
+        "description": "Kebab Azure Storage object sidecar",
+        "workingDir": "/opt/kebab/sidecars/azure",
+        "exec": [
+          "/usr/share/dotnet/dotnet",
+          "Kebab.Sidecar.AzureBlobs.dll"
+        ],
+        "needs": [
+          "nats"
+        ],
+        "startTimeoutSec": 120,
+        "probe": {
+          "kind": "bus",
+          "subject": "kebab.objects.get",
+          "payload": {
+            "key": "sidecar-readiness"
+          },
+          "timeoutSec": 90
+        }
+      },
+      "auth": {
+        "description": "Kebab Entra auth sidecar",
+        "workingDir": "/opt/kebab/sidecars/entra",
+        "exec": [
+          "/usr/share/dotnet/dotnet",
+          "Kebab.Sidecar.EntraAuth.dll"
+        ],
+        "needs": [
+          "nats"
+        ],
+        "startTimeoutSec": 120,
+        "probe": {
+          "kind": "bus",
+          "subject": "kebab.auth.verify",
+          "payload": {
+            "token": "sidecar-readiness"
+          },
+          "timeoutSec": 90
+        }
+      }
+    }
+  },
+  "watchdog": {
+    "$comment": "Liveness after startup. Re-runs every probe plus the unit/child state.",
+    "pollSeconds": 2,
+    "failLimit": 2,
+    "startupTimeoutSec": 180
+  }
+}

@@ -10,7 +10,7 @@ const kebabRoot = join(e2eRoot, "..", "..");
 const win = process.platform === "win32";
 
 test("docs-capture runs Playwright via the e2e capture script so cwd is e2e", () => {
-  const source = readFileSync(join(kebabRoot, "scripts", "docs-capture.mjs"), "utf8");
+  const source = readFileSync(join(kebabRoot, "tools", "docs-capture.mjs"), "utf8");
   assert.match(source, /"--prefix", "apps\/e2e", "run", "capture"/);
   assert.equal(source.includes(`"exec", "--", "playwright", "test"`), false);
 });

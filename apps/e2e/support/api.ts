@@ -154,7 +154,7 @@ export async function verifySlug(slug: string, runId?: string) {
 export function loadSample(kind: "published" | "queued", filename: string) {
   return JSON.parse(
     readFileSync(
-      join(kebabRootDir, "scripts", "articles", kind, filename),
+      join(kebabRootDir, "tools", "articles", kind, filename),
       "utf8",
     ),
   ) as Record<string, unknown>;

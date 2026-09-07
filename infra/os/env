@@ -1,0 +1,43 @@
+# Open-stack defaults baked into the kebab production image.
+#
+# The supervisor and systemd both read this file, and the real process
+# environment wins over it. That is how Cloud Run env vars and Secret Manager
+# mounts override these without a rebuild. Every value below is a local-compose
+# default; none of them are safe in production.
+ASPNETCORE_ENVIRONMENT=Production
+ASPNETCORE_URLS=http://0.0.0.0:3000
+DOTNET_NOLOGO=1
+DOTNET_CLI_TELEMETRY_OPTOUT=1
+
+KEBAB_BUS=nats
+KEBAB_NATS_URL=nats://127.0.0.1:4222
+NATS_URL=nats://127.0.0.1:4222
+KEBAB_INGEST_TOKEN=dev-ingest-token
+KEBAB_PUBLISH_TOKEN=dev-publish-token
+KEBAB_SESSION_SECRET=kebab-dev-session-secret-change-me!!
+KEBAB_ASSET_BASE_URL=/assets
+
+KEBAB_MONGO_URL=mongodb://mongodb:27017
+KEBAB_MONGO_DATABASE=kebab
+
+# Clear KEBAB_GCS_ENDPOINT to talk to real Google Cloud Storage with the runtime
+# service account's credentials. Do not set STORAGE_EMULATOR_HOST: it replaces
+# the client's whole base URL and silently breaks every read.
+KEBAB_GCS_ENDPOINT=http://gcs:4443
+KEBAB_GCS_PROJECT=kebab
+KEBAB_GCS_BUCKET=kebab
+
+# Better Auth. mongodb keeps auth state off the container's disk, which is what
+# lets the service run more than one instance. sqlite is dev-only.
+KEBAB_AUTH_STORE=mongodb
+KEBAB_AUTH_DATABASE=kebab_auth
+# PORT for the auth sidecar is set per-service in infra/services.json, not here:
+# Cloud Run injects PORT for the ingress container and it must not leak sideways.
+BETTER_AUTH_SECRET=kebab-better-auth-dev-secret-change-me!!
+BETTER_AUTH_URL=http://127.0.0.1:3301
+BETTER_AUTH_TRUSTED_ORIGINS=http://127.0.0.1:3000,http://localhost:3000
+BETTER_AUTH_SEED=[{"email":"rhea@kebab.local","password":"reader","name":"Rhea","role":"Reader"},{"email":"rae@kebab.local","password":"reviewer","name":"Rae","role":"Reviewer"},{"email":"ada@kebab.local","password":"admin","name":"Ada","role":"Admin"},{"email":"root@kebab.local","password":"root","name":"Root","role":"Root"}]
+KEBAB_BETTER_AUTH_DEMO=[{"email":"rhea@kebab.local","password":"reader","name":"Rhea","roles":["Reader"]},{"email":"rae@kebab.local","password":"reviewer","name":"Rae","roles":["Reviewer"]},{"email":"ada@kebab.local","password":"admin","name":"Ada","roles":["Admin"]},{"email":"root@kebab.local","password":"root","name":"Root","roles":["Root"]}]
+
+KEBAB_HEALTH_POLL_SECONDS=2
+KEBAB_HEALTH_FAIL_LIMIT=2

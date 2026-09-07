@@ -27,7 +27,7 @@
   <ItemGroup>
     <None Include="fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="goldens\**\*" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\scripts\articles\**\*.json"
+    <None Include="..\..\tools\articles\**\*.json"
           Link="seed-articles\%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

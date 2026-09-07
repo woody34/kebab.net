@@ -66,7 +66,7 @@ public sealed class SeedArticleTests
 
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            var candidate = Path.Combine(dir.FullName, "scripts", "articles");
+            var candidate = Path.Combine(dir.FullName, "tools", "articles");
             if (Directory.Exists(candidate))
             {
                 return candidate;
@@ -74,6 +74,6 @@ public sealed class SeedArticleTests
         }
 
         throw new DirectoryNotFoundException(
-            "Could not find seed articles. Expected scripts/articles next to the kebab project, or seed-articles in the test output directory.");
+            "Could not find seed articles. Expected tools/articles next to the kebab project, or seed-articles in the test output directory.");
     }
 }

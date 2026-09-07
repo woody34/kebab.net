@@ -36,11 +36,11 @@
     <ProjectReference Include="..\..\libs\Kebab.Infrastructure.Images\Kebab.Infrastructure.Images.csproj" />
     <ProjectReference Include="..\..\libs\Kebab.Infrastructure.Memory\Kebab.Infrastructure.Memory.csproj" />
     <ProjectReference Include="..\..\libs\Kebab.Infrastructure.MemoryAuth\Kebab.Infrastructure.MemoryAuth.csproj" />
-    <ProjectReference Include="..\..\plugins\sqlserver\Kebab.Sidecar.Sql.csproj" />
-    <ProjectReference Include="..\..\plugins\azure\Kebab.Sidecar.AzureBlobs.csproj" />
-    <ProjectReference Include="..\..\plugins\filesystem\Kebab.Sidecar.FileSystem.csproj" />
-    <ProjectReference Include="..\..\plugins\jwt-auth\Kebab.Sidecar.JwtAuth.csproj" />
-    <ProjectReference Include="..\..\plugins\entra-auth\Kebab.Sidecar.EntraAuth.csproj" />
+    <ProjectReference Include="..\..\apps\sidecar-sqlserver\Kebab.Sidecar.Sql.csproj" />
+    <ProjectReference Include="..\..\apps\sidecar-azure\Kebab.Sidecar.AzureBlobs.csproj" />
+    <ProjectReference Include="..\..\apps\sidecar-filesystem\Kebab.Sidecar.FileSystem.csproj" />
+    <ProjectReference Include="..\..\apps\sidecar-jwt-auth\Kebab.Sidecar.JwtAuth.csproj" />
+    <ProjectReference Include="..\..\apps\sidecar-entra-auth\Kebab.Sidecar.EntraAuth.csproj" />
   </ItemGroup>
 
 </Project>

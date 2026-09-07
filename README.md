@@ -108,7 +108,7 @@ moon run local-up         # whole open stack in Docker on :8080 (Mongo + GCS + k
 moon run local-down       # stop it and drop the MongoDB volume
 moon run build-cloudrun   # Cloud Run image: same stack, supervisor instead of systemd
 moon run deploy-cloudrun  # build, push, and apply the Cloud Run service
-moon run deploy-check     # fail if the systemd units drift from deploy/services.json
+moon run deploy-check     # fail if the systemd units drift from infra/services.json
 moon run deploy-test      # manifest and supervisor tests
 ```
 
@@ -116,28 +116,28 @@ moon run deploy-test      # manifest and supervisor tests
 
 ```bash
 # After the image builds, backends stay in compose; kebab is the systemd container.
-docker compose -f deploy/docker-compose.prod-ms.yml up
-docker compose -f deploy/docker-compose.prod-os.yml up
+docker compose -f infra/docker-compose.prod-ms.yml up
+docker compose -f infra/docker-compose.prod-os.yml up
 # Compare image size, RSS, and time to /api/health:
-./deploy/benchmark.sh
+./infra/benchmark.sh
 ```
 
 ## Deployment
 
-`deploy/services.json` is the single source of truth for the process topology:
+`infra/services.json` is the single source of truth for the process topology:
 what runs, in what order, which probe proves it ready, and which environment
 each one needs. Two things read it.
 
 | target | PID 1 | built by |
 | --- | --- | --- |
 | VM, GKE, Compute Engine, compose | systemd | `moon run build-prod-os` (`--target systemd`) |
-| Cloud Run | `deploy/supervisor/init.mjs` | `moon run build-cloudrun` (`--target cloudrun`) |
+| Cloud Run | `infra/supervisor/init.mjs` | `moon run build-cloudrun` (`--target cloudrun`) |
 
-The systemd units under `deploy/*/systemd/` are **generated**. Edit
-`deploy/services.json` and re-render:
+The systemd units under `infra/*/systemd/` are **generated**. Edit
+`infra/services.json` and re-render:
 
 ```bash
-./deploy/render-systemd.sh
+./infra/render-systemd.sh
 ```
 
 `moon run deploy-check` fails the build if they drift. `moon run deploy-test`
@@ -151,16 +151,16 @@ unhealthy container is a stopped container.
 ### Running the whole stack locally
 
 ```bash
-moon run local-up      # or: docker compose -f deploy/docker-compose.local.yml up --build
+moon run local-up      # or: docker compose -f infra/docker-compose.local.yml up --build
 ```
 
 MongoDB, a fake Cloud Storage, and kebab itself with NATS and all three
 sidecars in one container. The API is on **http://127.0.0.1:8080** and MongoDB
 on `27017` so you can point `mongosh` at it. The demo accounts from
-`deploy/os/env` are seeded on first start.
+`infra/os/env` are seeded on first start.
 
 It builds the Cloud Run image, so it needs no cgroup mount and no `SYS_ADMIN`
-and runs on Docker Desktop as-is. `deploy/docker-compose.prod-os.yml` runs the
+and runs on Docker Desktop as-is. `infra/docker-compose.prod-os.yml` runs the
 systemd image instead and wants a Linux host.
 
 The container is capped at 1 GB on purpose. .NET reads the cgroup limit to size
@@ -173,13 +173,13 @@ this image runs; Cloud Run always sets one.
 or `/api/health` goes red. The backends stay up so you can read the logs:
 
 ```bash
-docker compose -f deploy/docker-compose.local.yml logs kebab
+docker compose -f infra/docker-compose.local.yml logs kebab
 ```
 
 ### Cloud Run
 
 systemd cannot be PID 1 on Cloud Run — it needs `SYS_ADMIN` and a writable
-cgroup mount, and Cloud Run grants neither. `deploy/supervisor/init.mjs` stands
+cgroup mount, and Cloud Run grants neither. `infra/supervisor/init.mjs` stands
 in. It reads the same manifest, starts the same services in the same order,
 runs the same probe scripts, and applies the same watchdog rule.
 
@@ -190,15 +190,15 @@ itself so Cloud Run's value cannot reach it.
 
 ```bash
 gcloud auth login
-cp deploy/cloudrun/config.example.env deploy/cloudrun/config.env
-$EDITOR deploy/cloudrun/config.env          # PROJECT_ID, REGION, BUCKET, ...
+cp infra/cloudrun/config.example.env infra/cloudrun/config.env
+$EDITOR infra/cloudrun/config.env          # PROJECT_ID, REGION, BUCKET, ...
 
-./deploy/cloudrun/bootstrap.sh              # one time: APIs, registry, bucket, SA, secrets
+./infra/cloudrun/bootstrap.sh              # one time: APIs, registry, bucket, SA, secrets
 printf '%s' 'mongodb+srv://...' \
   | gcloud secrets versions add kebab-mongo-url --data-file=-
 
-./deploy/cloudrun/deploy.sh --preflight     # checks everything, changes nothing
-./deploy/cloudrun/deploy.sh                 # build on Cloud Build, push, apply
+./infra/cloudrun/deploy.sh --preflight     # checks everything, changes nothing
+./infra/cloudrun/deploy.sh                 # build on Cloud Build, push, apply
 ```
 
 `bootstrap.sh` is idempotent and generates every secret except the MongoDB
@@ -285,7 +285,7 @@ apps/e2e        Playwright living-docs captures
 src/            domain, contract, application, bus, API
 tests/          domain, contract, application, and HTTP suites
 plugins/        NATS sidecars (memory, sqlserver, azure, mongodb-ts, gcs-ts, entra-auth, better-auth, …)
-deploy/         services.json topology, generated systemd units, Cloud Run supervisor
+infra/         services.json topology, generated systemd units, Cloud Run supervisor
 scripts/        deps, seed, capture, prod image wrappers
 ```
 

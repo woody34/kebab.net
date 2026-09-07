@@ -37,17 +37,17 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.Memory
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "sidecars", "sidecars", "{8C70B53E-D90D-C994-2E6E-D43014137C58}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.Sql", "plugins\sqlserver\Kebab.Sidecar.Sql.csproj", "{F0851F0A-F492-4AED-9D1E-1B12947FC3CB}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.Sql", "apps\sidecar-sqlserver\Kebab.Sidecar.Sql.csproj", "{F0851F0A-F492-4AED-9D1E-1B12947FC3CB}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.AzureBlobs", "plugins\azure\Kebab.Sidecar.AzureBlobs.csproj", "{97F208E8-0C6F-4D05-9511-6ED23F8F5D2B}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.AzureBlobs", "apps\sidecar-azure\Kebab.Sidecar.AzureBlobs.csproj", "{97F208E8-0C6F-4D05-9511-6ED23F8F5D2B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.FileSystem", "plugins\filesystem\Kebab.Sidecar.FileSystem.csproj", "{4990B174-C766-456B-ACAF-C9F68CBEA94C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.FileSystem", "apps\sidecar-filesystem\Kebab.Sidecar.FileSystem.csproj", "{4990B174-C766-456B-ACAF-C9F68CBEA94C}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.JwtAuth", "plugins\jwt-auth\Kebab.Sidecar.JwtAuth.csproj", "{94345E8C-5955-49A0-BDA8-623009D6902D}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.JwtAuth", "apps\sidecar-jwt-auth\Kebab.Sidecar.JwtAuth.csproj", "{94345E8C-5955-49A0-BDA8-623009D6902D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.EntraAuth", "plugins\entra-auth\Kebab.Sidecar.EntraAuth.csproj", "{EED6F718-214D-4EA9-B2F5-14BAAE1358E5}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.EntraAuth", "apps\sidecar-entra-auth\Kebab.Sidecar.EntraAuth.csproj", "{EED6F718-214D-4EA9-B2F5-14BAAE1358E5}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.Memory", "plugins\memory\Kebab.Sidecar.Memory.csproj", "{D7E1DEBA-8571-4960-95E2-EE64739531A7}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.Memory", "apps\sidecar-memory\Kebab.Sidecar.Memory.csproj", "{D7E1DEBA-8571-4960-95E2-EE64739531A7}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.Images", "libs\Kebab.Infrastructure.Images\Kebab.Infrastructure.Images.csproj", "{BDE4742C-F21C-4E44-BB59-23CEE1994E19}"
 EndProject

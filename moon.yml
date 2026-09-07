@@ -17,7 +17,7 @@ tasks:
       runInCI: false
 
   dev-ui:
-    command: "node scripts/dev-ui.mjs"
+    command: "node tools/dev-ui.mjs"
     toolchain: "system"
     preset: "server"
     options:
@@ -37,7 +37,7 @@ tasks:
       runDepsInParallel: true
 
   seed:
-    command: "node scripts/seed.mjs"
+    command: "node tools/seed.mjs"
     toolchain: "system"
     options:
       cache: false
@@ -45,7 +45,7 @@ tasks:
 
   deps-start:
     description: "Start the in-memory NATS sidecar stack"
-    command: "node scripts/deps.mjs start"
+    command: "node tools/deps.mjs start"
     toolchain: "system"
     options:
       cache: false
@@ -53,7 +53,7 @@ tasks:
 
   deps-start-ms:
     description: "Start the Microsoft NATS sidecar stack (SQL, Azurite, Entra)"
-    command: "node scripts/deps.mjs start-ms"
+    command: "node tools/deps.mjs start-ms"
     toolchain: "system"
     options:
       cache: false
@@ -61,7 +61,7 @@ tasks:
 
   deps-start-os:
     description: "Start the open-stack NATS sidecars (Mongo, GCS, Better Auth)"
-    command: "node scripts/deps.mjs start-os"
+    command: "node tools/deps.mjs start-os"
     toolchain: "system"
     options:
       cache: false
@@ -69,7 +69,7 @@ tasks:
 
   deps-stop:
     description: "Stop every kebab compose stack (memory, Microsoft, open stack)"
-    command: "node scripts/deps.mjs stop"
+    command: "node tools/deps.mjs stop"
     toolchain: "system"
     options:
       cache: false
@@ -94,7 +94,7 @@ tasks:
       runInCI: false
     script: |
       set -euo pipefail
-      docker compose -f deploy/docker-compose.local.yml up --build "$@"
+      docker compose -f infra/docker-compose.local.yml up --build "$@"
 
   local-down:
     description: "Stop the local stack and drop its MongoDB volume"
@@ -104,14 +104,14 @@ tasks:
       runInCI: false
     script: |
       set -euo pipefail
-      docker compose -f deploy/docker-compose.local.yml down -v
+      docker compose -f infra/docker-compose.local.yml down -v
 
   deploy-check:
-    description: "Fail if the systemd units drift from deploy/services.json"
+    description: "Fail if the systemd units drift from infra/services.json"
     toolchain: "system"
     script: |
       set -euo pipefail
-      ./deploy/render-systemd.sh --check
+      ./infra/render-systemd.sh --check
 
   deploy-test:
     description: "Manifest and Cloud Run supervisor tests"
@@ -120,7 +120,7 @@ tasks:
       cache: false
     script: |
       set -euo pipefail
-      node --test --test-concurrency=1 "deploy/test/*.test.mjs"
+      node --test --test-concurrency=1 "infra/test/*.test.mjs"
 
   build-cloudrun:
     description: "Build the Cloud Run image (supervisor PID 1, no systemd)"
@@ -130,7 +130,7 @@ tasks:
       runInCI: false
     script: |
       set -euo pipefail
-      ./deploy/cloudrun/deploy.sh --local-build --build-only
+      ./infra/cloudrun/deploy.sh --local-build --build-only
 
   deploy-preflight:
     description: "Check the Cloud Run project, secrets, and IAM without changing anything"
@@ -140,7 +140,7 @@ tasks:
       runInCI: false
     script: |
       set -euo pipefail
-      ./deploy/cloudrun/deploy.sh --preflight
+      ./infra/cloudrun/deploy.sh --preflight
 
   deploy-cloudrun:
     description: "Build on Cloud Build, push, and apply the Cloud Run service"
@@ -150,7 +150,7 @@ tasks:
       runInCI: false
     script: |
       set -euo pipefail
-      ./deploy/cloudrun/deploy.sh
+      ./infra/cloudrun/deploy.sh
 
   build-prod-ms:
     description: "Build the Microsoft production image (systemd + NATS + SQL/Azure/Entra sidecars + API)"
@@ -160,7 +160,7 @@ tasks:
       runInCI: false
     script: |
       set -euo pipefail
-      ./scripts/build-prod-ms.sh
+      ./tools/build-prod-ms.sh
 
   build-prod-os:
     description: "Build the open-stack production image (systemd + NATS + Mongo/GCS/Better Auth sidecars + API)"
@@ -170,7 +170,7 @@ tasks:
       runInCI: false
     script: |
       set -euo pipefail
-      ./scripts/build-prod-os.sh
+      ./tools/build-prod-os.sh
 
   docs-e2e:
     description: "Playwright living-docs locators (no ingest)"
@@ -189,7 +189,7 @@ tasks:
 
   docs-capture:
     description: "Capture how-tos from the UI, Argo-polish media, ingest zip"
-    command: "node scripts/docs-capture.mjs"
+    command: "node tools/docs-capture.mjs"
     toolchain: "system"
     env:
       CAPTURE_DOCS: "1"
@@ -206,7 +206,7 @@ tasks:
     inputs:
       - "apps/api/**/*"
       - "libs/**/*"
-      - "plugins/**/*"
+      - "apps/sidecar-*/**/*"
       - "tests/**/*"
       - "kebab.sln"
       - "Directory.Build.props"
@@ -220,7 +220,7 @@ tasks:
     inputs:
       - "apps/api/**/*"
       - "libs/**/*"
-      - "plugins/**/*"
+      - "apps/sidecar-*/**/*"
       - "tests/**/*"
       - "kebab.sln"
       - "Directory.Build.props"
@@ -232,7 +232,7 @@ tasks:
     inputs:
       - "apps/api/**/*"
       - "libs/**/*"
-      - "plugins/**/*"
+      - "apps/sidecar-*/**/*"
       - "tests/**/*"
       - "kebab.sln"
       - "Directory.Build.props"
@@ -244,7 +244,7 @@ tasks:
     inputs:
       - "apps/api/**/*"
       - "libs/**/*"
-      - "plugins/**/*"
+      - "apps/sidecar-*/**/*"
       - "tests/**/*"
       - "kebab.sln"
       - "Directory.Build.props"

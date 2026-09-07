@@ -107,7 +107,7 @@ public sealed class BusHostTests
     [Fact]
     public void Better_auth_express_catch_all_names_the_wildcard()
     {
-        var source = File.ReadAllText(Path.Combine(KebabRoot(), "plugins", "better-auth", "server", "src", "server.mjs"));
+        var source = File.ReadAllText(Path.Combine(KebabRoot(), "apps", "sidecar-better-auth", "src", "server.mjs"));
         Assert.DoesNotContain("\"/api/auth/*\"", source, StringComparison.Ordinal);
         Assert.Contains("/api/auth/*splat", source, StringComparison.Ordinal);
     }
@@ -115,17 +115,17 @@ public sealed class BusHostTests
     [Fact]
     public void Better_auth_server_migrates_sqlite_before_seeding()
     {
-        var server = File.ReadAllText(Path.Combine(KebabRoot(), "plugins", "better-auth", "server", "src", "server.mjs"));
+        var server = File.ReadAllText(Path.Combine(KebabRoot(), "apps", "sidecar-better-auth", "src", "server.mjs"));
         var migrate = server.IndexOf("runMigrations", StringComparison.Ordinal);
         var seed = server.LastIndexOf("seedUsers(", StringComparison.Ordinal);
         Assert.True(migrate >= 0, "Better Auth must create the user table before seed SELECT/sign-up.");
         Assert.True(seed > migrate, "seedUsers must run after runMigrations.");
         Assert.Contains("returned: true", server, StringComparison.Ordinal);
 
-        var bus = File.ReadAllText(Path.Combine(KebabRoot(), "plugins", "better-auth", "server", "src", "bus.mjs"));
+        var bus = File.ReadAllText(Path.Combine(KebabRoot(), "apps", "sidecar-better-auth", "src", "bus.mjs"));
         Assert.Contains("userWithRole", bus, StringComparison.Ordinal);
 
-        var index = File.ReadAllText(Path.Combine(KebabRoot(), "plugins", "better-auth", "server", "src", "index.mjs"));
+        var index = File.ReadAllText(Path.Combine(KebabRoot(), "apps", "sidecar-better-auth", "src", "index.mjs"));
         Assert.Contains("migrateAndSeed", index, StringComparison.Ordinal);
         Assert.Contains("kebab.auth.>", index, StringComparison.Ordinal);
     }
@@ -193,19 +193,19 @@ public sealed class BusHostTests
             Assert.False(File.Exists(Path.Combine(root, relative)), relative);
         }
 
-        Assert.False(File.Exists(Path.Combine(root, "src", "Kebab.Infrastructure.Bus", "PluginLoader.cs")));
-        Assert.False(File.Exists(Path.Combine(root, "src", "Kebab.Infrastructure.Bus", "PluginLoadContext.cs")));
-        Assert.False(File.Exists(Path.Combine(root, "src", "Kebab.Infrastructure.Bus", "PluginContracts.cs")));
-        Assert.True(File.Exists(Path.Combine(root, "src", "Kebab.Infrastructure.Memory", "Kebab.Infrastructure.Memory.csproj")));
-        Assert.True(File.Exists(Path.Combine(root, "src", "Kebab.Infrastructure.MemoryAuth", "Kebab.Infrastructure.MemoryAuth.csproj")));
+        Assert.False(File.Exists(Path.Combine(root, "libs", "Kebab.Infrastructure.Bus", "PluginLoader.cs")));
+        Assert.False(File.Exists(Path.Combine(root, "libs", "Kebab.Infrastructure.Bus", "PluginLoadContext.cs")));
+        Assert.False(File.Exists(Path.Combine(root, "libs", "Kebab.Infrastructure.Bus", "PluginContracts.cs")));
+        Assert.True(File.Exists(Path.Combine(root, "libs", "Kebab.Infrastructure.Memory", "Kebab.Infrastructure.Memory.csproj")));
+        Assert.True(File.Exists(Path.Combine(root, "libs", "Kebab.Infrastructure.MemoryAuth", "Kebab.Infrastructure.MemoryAuth.csproj")));
         string[] sidecars =
         [
-            "plugins/memory/Kebab.Sidecar.Memory.csproj",
-            "plugins/sqlserver/Kebab.Sidecar.Sql.csproj",
-            "plugins/azure/Kebab.Sidecar.AzureBlobs.csproj",
-            "plugins/filesystem/Kebab.Sidecar.FileSystem.csproj",
-            "plugins/jwt-auth/Kebab.Sidecar.JwtAuth.csproj",
-            "plugins/entra-auth/Kebab.Sidecar.EntraAuth.csproj",
+            "apps/sidecar-memory/Kebab.Sidecar.Memory.csproj",
+            "apps/sidecar-sqlserver/Kebab.Sidecar.Sql.csproj",
+            "apps/sidecar-azure/Kebab.Sidecar.AzureBlobs.csproj",
+            "apps/sidecar-filesystem/Kebab.Sidecar.FileSystem.csproj",
+            "apps/sidecar-jwt-auth/Kebab.Sidecar.JwtAuth.csproj",
+            "apps/sidecar-entra-auth/Kebab.Sidecar.EntraAuth.csproj",
         ];
         foreach (var relative in sidecars)
         {
@@ -224,7 +224,7 @@ public sealed class BusHostTests
     [Fact]
     public void Sidecar_host_connects_before_binding_consumers()
     {
-        var source = File.ReadAllText(Path.Combine(KebabRoot(), "src", "Kebab.Infrastructure.Bus", "NatsSidecar.cs"));
+        var source = File.ReadAllText(Path.Combine(KebabRoot(), "libs", "Kebab.Infrastructure.Bus", "NatsSidecar.cs"));
         var start = source.IndexOf("await host.StartAsync", StringComparison.Ordinal);
         var bind = source.IndexOf("bind(nats)", StringComparison.Ordinal);
         Assert.True(start >= 0, "NatsSidecar must start the NATS connection first.");
@@ -235,7 +235,7 @@ public sealed class BusHostTests
     [Fact]
     public void Health_stays_unavailable_until_nats_sidecars_reply()
     {
-        var health = File.ReadAllText(Path.Combine(KebabRoot(), "src", "Kebab.Api", "Transport", "MachineEndpoints.cs"));
+        var health = File.ReadAllText(Path.Combine(KebabRoot(), "apps", "api", "Transport", "MachineEndpoints.cs"));
         Assert.Contains("waiting_for_sidecars", health, StringComparison.Ordinal);
         Assert.Contains("SidecarReadiness", health, StringComparison.Ordinal);
     }
@@ -244,8 +244,8 @@ public sealed class BusHostTests
     public void Dev_ui_waits_for_the_api_health_endpoint_before_ng_serve()
     {
         var moon = File.ReadAllText(Path.Combine(KebabRoot(), "moon.yml"));
-        Assert.Contains("scripts/dev-ui.mjs", moon, StringComparison.Ordinal);
-        var script = File.ReadAllText(Path.Combine(KebabRoot(), "scripts", "dev-ui.mjs"));
+        Assert.Contains("tools/dev-ui.mjs", moon, StringComparison.Ordinal);
+        var script = File.ReadAllText(Path.Combine(KebabRoot(), "tools", "dev-ui.mjs"));
         Assert.Contains("/api/health", script, StringComparison.Ordinal);
         Assert.Contains("npm", script, StringComparison.Ordinal);
         Assert.Contains("--prefix", script, StringComparison.Ordinal);
@@ -261,12 +261,12 @@ public sealed class BusHostTests
         Assert.Contains("deps-start-ms:", moon, StringComparison.Ordinal);
         Assert.Contains("deps-start-os:", moon, StringComparison.Ordinal);
         Assert.Contains("deps-stop:", moon, StringComparison.Ordinal);
-        Assert.Contains("scripts/deps.mjs start", moon, StringComparison.Ordinal);
-        Assert.Contains("scripts/deps.mjs start-ms", moon, StringComparison.Ordinal);
-        Assert.Contains("scripts/deps.mjs start-os", moon, StringComparison.Ordinal);
-        Assert.Contains("scripts/deps.mjs stop", moon, StringComparison.Ordinal);
+        Assert.Contains("tools/deps.mjs start", moon, StringComparison.Ordinal);
+        Assert.Contains("tools/deps.mjs start-ms", moon, StringComparison.Ordinal);
+        Assert.Contains("tools/deps.mjs start-os", moon, StringComparison.Ordinal);
+        Assert.Contains("tools/deps.mjs stop", moon, StringComparison.Ordinal);
 
-        var script = File.ReadAllText(Path.Combine(KebabRoot(), "scripts", "deps.mjs"));
+        var script = File.ReadAllText(Path.Combine(KebabRoot(), "tools", "deps.mjs"));
         Assert.Contains("docker-compose.yml", script, StringComparison.Ordinal);
         Assert.Contains("docker-compose-ms.yml", script, StringComparison.Ordinal);
         Assert.Contains("docker-compose.os.yml", script, StringComparison.Ordinal);
@@ -279,9 +279,9 @@ public sealed class BusHostTests
     public void Docs_capture_is_a_windows_safe_node_script_that_loads_dotenv()
     {
         var moon = File.ReadAllText(Path.Combine(KebabRoot(), "moon.yml"));
-        Assert.Contains("scripts/docs-capture.mjs", moon, StringComparison.Ordinal);
+        Assert.Contains("tools/docs-capture.mjs", moon, StringComparison.Ordinal);
 
-        var script = File.ReadAllText(Path.Combine(KebabRoot(), "scripts", "docs-capture.mjs"));
+        var script = File.ReadAllText(Path.Combine(KebabRoot(), "tools", "docs-capture.mjs"));
         Assert.Contains("hydrateProcessEnv", script, StringComparison.Ordinal);
         Assert.Contains("CAPTURE_DOCS", script, StringComparison.Ordinal);
         Assert.Contains("KEBAB_DOCS_PUBLISH", script, StringComparison.Ordinal);
@@ -309,7 +309,7 @@ public sealed class BusHostTests
             Assert.Contains("compose.nats.yml", compose, StringComparison.Ordinal);
         }
 
-        Assert.Contains("plugins/memory/Dockerfile", memory, StringComparison.Ordinal);
+        Assert.Contains("apps/sidecar-memory/Dockerfile", memory, StringComparison.Ordinal);
         Assert.Contains("command: [\"data\"]", memory, StringComparison.Ordinal);
         Assert.Contains("command: [\"objects\"]", memory, StringComparison.Ordinal);
         Assert.Contains("command: [\"auth\"]", memory, StringComparison.Ordinal);
@@ -317,16 +317,16 @@ public sealed class BusHostTests
         Assert.DoesNotContain("sqlserver:", memory, StringComparison.Ordinal);
         Assert.DoesNotContain("mongodb:", memory, StringComparison.Ordinal);
 
-        Assert.Contains("plugins/sqlserver/Dockerfile", sql, StringComparison.Ordinal);
-        Assert.Contains("plugins/azure/Dockerfile", sql, StringComparison.Ordinal);
-        Assert.Contains("plugins/entra-auth/Dockerfile", sql, StringComparison.Ordinal);
+        Assert.Contains("apps/sidecar-sqlserver/Dockerfile", sql, StringComparison.Ordinal);
+        Assert.Contains("apps/sidecar-azure/Dockerfile", sql, StringComparison.Ordinal);
+        Assert.Contains("apps/sidecar-entra-auth/Dockerfile", sql, StringComparison.Ordinal);
         Assert.Contains("entra-seed:", sql, StringComparison.Ordinal);
         Assert.Contains("service_completed_successfully", sql, StringComparison.Ordinal);
         Assert.Contains("name: kebab-ms", sql, StringComparison.Ordinal);
 
-        Assert.Contains("plugins/mongodb-ts", mongo, StringComparison.Ordinal);
-        Assert.Contains("plugins/gcs-ts", mongo, StringComparison.Ordinal);
-        Assert.Contains("plugins/better-auth/server", mongo, StringComparison.Ordinal);
+        Assert.Contains("apps/sidecar-mongodb", mongo, StringComparison.Ordinal);
+        Assert.Contains("apps/sidecar-gcs", mongo, StringComparison.Ordinal);
+        Assert.Contains("apps/sidecar-better-auth", mongo, StringComparison.Ordinal);
         Assert.Contains("KEBAB_GCS_ENDPOINT: http://gcs:4443", mongo, StringComparison.Ordinal);
         Assert.Contains("http://gcs:4443", mongo, StringComparison.Ordinal);
         Assert.DoesNotContain("http://127.0.0.1:4443", mongo, StringComparison.Ordinal);
@@ -345,9 +345,9 @@ public sealed class BusHostTests
     [Fact]
     public void Typescript_sidecars_keep_tsx_installed_when_the_image_omits_dev_dependencies()
     {
-        foreach (var plugin in new[] { "mongodb-ts", "gcs-ts" })
+        foreach (var plugin in new[] { "sidecar-mongodb", "sidecar-gcs" })
         {
-            var dir = Path.Combine(KebabRoot(), "plugins", plugin);
+            var dir = Path.Combine(KebabRoot(), "apps", plugin);
             var dockerfile = File.ReadAllText(Path.Combine(dir, "Dockerfile"));
             Assert.Contains("npm ci --omit=dev", dockerfile, StringComparison.Ordinal);
             Assert.Contains("\"node\", \"--import\", \"tsx\"", dockerfile, StringComparison.Ordinal);
@@ -391,7 +391,7 @@ public sealed class BusHostTests
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            if (Directory.Exists(Path.Combine(dir.FullName, "plugins", "mongodb-ts")))
+            if (Directory.Exists(Path.Combine(dir.FullName, "apps", "sidecar-mongodb")))
             {
                 return dir.FullName;
             }

@@ -1,7 +1,7 @@
 # SQL Server + Azurite + Entra emulator, with three NATS sidecars:
-#   data-sidecar    plugins/sqlserver      kebab.data.*
-#   object-sidecar  plugins/azure          kebab.objects.*
-#   auth-sidecar    plugins/entra-auth     kebab.auth.*
+#   data-sidecar    apps/sidecar-sqlserver      kebab.data.*
+#   object-sidecar  apps/sidecar-azure          kebab.objects.*
+#   auth-sidecar    apps/sidecar-entra-auth     kebab.auth.*
 # Start: moon run deps-start-ms
 # Then: moon run dev
 # Alternate stacks: docker-compose.yml (memory), docker-compose.os.yml
@@ -71,7 +71,7 @@ services:
       ENTRA_URL: http://entra:8443
       TENANT_ID: "6f89cf12-978b-4d23-ac18-9ef0c127cf87"
     volumes:
-      - ./plugins/entra-auth/seed.py:/seed.py:ro
+      - ./apps/sidecar-entra-auth/seed.py:/seed.py:ro
     entrypoint: ["python", "/seed.py"]
     restart: "no"
 
@@ -79,7 +79,7 @@ services:
     image: kebab-sql-sidecar
     build:
       context: .
-      dockerfile: plugins/sqlserver/Dockerfile
+      dockerfile: apps/sidecar-sqlserver/Dockerfile
     environment:
       KEBAB_NATS_URL: nats://nats:4222
       NATS_URL: nats://nats:4222
@@ -95,7 +95,7 @@ services:
     image: kebab-azure-sidecar
     build:
       context: .
-      dockerfile: plugins/azure/Dockerfile
+      dockerfile: apps/sidecar-azure/Dockerfile
     environment:
       KEBAB_NATS_URL: nats://nats:4222
       NATS_URL: nats://nats:4222
@@ -112,7 +112,7 @@ services:
     image: kebab-entra-sidecar
     build:
       context: .
-      dockerfile: plugins/entra-auth/Dockerfile
+      dockerfile: apps/sidecar-entra-auth/Dockerfile
     environment:
       KEBAB_NATS_URL: nats://nats:4222
       NATS_URL: nats://nats:4222

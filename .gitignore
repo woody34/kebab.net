@@ -32,7 +32,7 @@ apps/e2e/.argo-work/
 apps/e2e/test-results/
 apps/e2e/test-results-a11y/
 apps/e2e/playwright-report/
-plugins/**/node_modules/
+apps/**/node_modules/
 .kebab-assets/
 src/Kebab.Api/wwwroot/*
 !src/Kebab.Api/wwwroot/.gitkeep
@@ -53,4 +53,4 @@ src/Kebab.Api/wwwroot/*
 .DS_Store
 lighthouse-reports/
 .claude/
-deploy/cloudrun/config.env
+infra/cloudrun/config.env

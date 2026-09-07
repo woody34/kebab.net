@@ -14,5 +14,5 @@ tests/
 .moon/cache
 .proto
 lighthouse-reports/
-deploy/cloudrun/config.env
+infra/cloudrun/config.env
 .env

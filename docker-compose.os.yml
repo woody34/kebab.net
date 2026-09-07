@@ -1,7 +1,7 @@
 # MongoDB + fake-gcs-server + Better Auth, with three NATS sidecars:
-#   data-sidecar    plugins/mongodb-ts           kebab.data.*
-#   object-sidecar  plugins/gcs-ts               kebab.objects.*
-#   auth-sidecar    plugins/better-auth/server   kebab.auth.*
+#   data-sidecar    apps/sidecar-mongodb           kebab.data.*
+#   object-sidecar  apps/sidecar-gcs               kebab.objects.*
+#   auth-sidecar    apps/sidecar-better-auth   kebab.auth.*
 # Start: moon run deps-start-os
 # Then: moon run dev
 # Mongo and GCS start empty; moon run seed loads sample articles.
@@ -45,7 +45,7 @@ services:
   data-sidecar:
     image: kebab-mongo-sidecar
     build:
-      context: ./plugins/mongodb-ts
+      context: ./apps/sidecar-mongodb
     environment:
       NATS_URL: nats://nats:4222
       KEBAB_NATS_URL: nats://nats:4222
@@ -61,7 +61,7 @@ services:
   object-sidecar:
     image: kebab-gcs-sidecar
     build:
-      context: ./plugins/gcs-ts
+      context: ./apps/sidecar-gcs
     environment:
       NATS_URL: nats://nats:4222
       KEBAB_NATS_URL: nats://nats:4222
@@ -78,7 +78,7 @@ services:
   auth-sidecar:
     image: kebab-better-auth-sidecar
     build:
-      context: ./plugins/better-auth/server
+      context: ./apps/sidecar-better-auth
     ports:
       - "3301:3301"
     environment:

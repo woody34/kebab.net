@@ -1,8 +1,0 @@
-# Generated from deploy/services.json by deploy/render-systemd.mjs. Do not edit.
-[Unit]
-Description=Kebab production stack
-Requires=kebab-nats.service kebab-data.service kebab-objects.service kebab-auth.service kebab-api.service kebab-watchdog.service
-After=kebab-watchdog.service
-
-[Install]
-WantedBy=multi-user.target

@@ -1,7 +1,7 @@
 # In-memory NATS sidecars (default stack).
-#   data-sidecar    plugins/memory data     kebab.data.*
-#   object-sidecar  plugins/memory objects  kebab.objects.*
-#   auth-sidecar    plugins/memory auth     kebab.auth.*
+#   data-sidecar    apps/sidecar-memory data     kebab.data.*
+#   object-sidecar  apps/sidecar-memory objects  kebab.objects.*
+#   auth-sidecar    apps/sidecar-memory auth     kebab.auth.*
 # Start: moon run deps-start
 # Then: moon run dev
 # Alternate stacks: docker-compose-ms.yml, docker-compose.os.yml
@@ -17,7 +17,7 @@ services:
     image: kebab-memory-sidecar
     build:
       context: .
-      dockerfile: plugins/memory/Dockerfile
+      dockerfile: apps/sidecar-memory/Dockerfile
     command: ["data"]
     environment:
       KEBAB_NATS_URL: nats://nats:4222
@@ -31,7 +31,7 @@ services:
     image: kebab-memory-sidecar
     build:
       context: .
-      dockerfile: plugins/memory/Dockerfile
+      dockerfile: apps/sidecar-memory/Dockerfile
     command: ["objects"]
     environment:
       KEBAB_NATS_URL: nats://nats:4222
@@ -45,7 +45,7 @@ services:
     image: kebab-memory-sidecar
     build:
       context: .
-      dockerfile: plugins/memory/Dockerfile
+      dockerfile: apps/sidecar-memory/Dockerfile
     command: ["auth"]
     environment:
       KEBAB_NATS_URL: nats://nats:4222
