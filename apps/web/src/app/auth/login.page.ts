@@ -1,6 +1,7 @@
 import { Component, inject, input, signal } from "@angular/core";
 import {
   FormField,
+  disabled,
   email as emailRule,
   form,
   maxLength,
@@ -62,7 +63,6 @@ import { AvatarComponent } from "../shared/avatar.component";
             type="email"
             autocomplete="username"
             placeholder="you@kebab.local"
-            [disabled]="session.loading()"
             [formField]="credentials.email"
           />
         </label>
@@ -72,7 +72,6 @@ import { AvatarComponent } from "../shared/avatar.component";
             type="password"
             autocomplete="current-password"
             placeholder="••••••••"
-            [disabled]="session.loading()"
             [formField]="credentials.password"
           />
         </label>
@@ -128,6 +127,10 @@ export class LoginPage {
    */
   readonly signIn = signal({ email: "", password: "" });
   readonly credentials = form(this.signIn, (path) => {
+    // Both fields go read-only while a sign-in is in flight. Expressed in the
+    // schema because the directive owns the control's disabled state, and the
+    // compiler refuses a [disabled] binding beside it.
+    disabled(path, { when: () => this.session.loading() });
     required(path.email, { message: "Enter your email" });
     emailRule(path.email, { message: "That does not look like an email" });
     maxLength(path.email, 320);
@@ -148,7 +151,6 @@ export class LoginPage {
       ? copy.appTitle
       : `${copy.companyName} · ${copy.appTitle}`;
   }
-
 
   async signInAs(account: DemoAccount): Promise<void> {
     this.signIn.set({ email: account.email, password: account.password });
