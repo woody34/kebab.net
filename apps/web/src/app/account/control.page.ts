@@ -1,7 +1,16 @@
-import { Component, DestroyRef, inject, signal } from "@angular/core";
+import {
+  Component,
+  DestroyRef,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from "@angular/core";
+import { FormField, form, maxLength, submit } from "@angular/forms/signals";
 import { StatusBlockComponent } from "../shared/status-block.component";
 import {
   COPY_KEYS,
+  CopyKey,
   FLAG_KEYS,
   FlagKey,
   AppearanceOverlay,
@@ -26,6 +35,7 @@ type ControlSurface =
     StatusBlockComponent,
     BusyButtonComponent,
     CheckboxComponent,
+    FormField,
   ],
   template: `
     <main id="kb-main" class="wide">
@@ -81,9 +91,8 @@ type ControlSurface =
               >
                 <input
                   type="text"
-                  name="knowledgeBaseNavTitle"
+                  [formField]="appearanceForm.knowledgeBaseNavTitle"
                   id="control-tab-knowledgeBase"
-                  [value]="overlay().knowledgeBaseNavTitle ?? ''"
                   [placeholder]="tenant.copy().knowledgeBaseNavTitle"
                   aria-label="Knowledge base navigation label"
                   (focus)="selectTab('knowledgeBase')"
@@ -92,9 +101,8 @@ type ControlSurface =
               <label class="control-tab" [class.active]="tab() === 'review'">
                 <input
                   type="text"
-                  name="reviewNavTitle"
+                  [formField]="appearanceForm.reviewNavTitle"
                   id="control-tab-review"
-                  [value]="overlay().reviewNavTitle ?? ''"
                   [placeholder]="tenant.copy().reviewNavTitle"
                   aria-label="Review navigation label"
                   (focus)="selectTab('review')"
@@ -103,9 +111,8 @@ type ControlSurface =
               <label class="control-tab" [class.active]="tab() === 'feedback'">
                 <input
                   type="text"
-                  name="feedbackNavTitle"
+                  [formField]="appearanceForm.feedbackNavTitle"
                   id="control-tab-feedback"
-                  [value]="overlay().feedbackNavTitle ?? ''"
                   [placeholder]="tenant.copy().feedbackNavTitle"
                   aria-label="Feedback navigation label"
                   (focus)="selectTab('feedback')"
@@ -114,9 +121,8 @@ type ControlSurface =
               <label class="control-tab" [class.active]="tab() === 'settings'">
                 <input
                   type="text"
-                  name="settingsNavTitle"
+                  [formField]="appearanceForm.settingsNavTitle"
                   id="control-tab-settings"
-                  [value]="overlay().settingsNavTitle ?? ''"
                   [placeholder]="tenant.copy().settingsNavTitle"
                   aria-label="Settings navigation label"
                   (focus)="selectTab('settings')"
@@ -125,9 +131,8 @@ type ControlSurface =
               <label class="control-tab" [class.active]="tab() === 'control'">
                 <input
                   type="text"
-                  name="controlNavTitle"
+                  [formField]="appearanceForm.controlNavTitle"
                   id="control-tab-control"
-                  [value]="overlay().controlNavTitle ?? ''"
                   [placeholder]="tenant.copy().controlNavTitle"
                   aria-label="Control navigation label"
                   (focus)="selectTab('control')"
@@ -137,8 +142,7 @@ type ControlSurface =
             <input
               class="control-sign-out"
               type="text"
-              name="signOutTitle"
-              [value]="overlay().signOutTitle ?? ''"
+              [formField]="appearanceForm.signOutTitle"
               [placeholder]="tenant.copy().signOutTitle"
               aria-label="Sign out label"
             />
@@ -179,8 +183,7 @@ type ControlSurface =
             <label class="field">
               <span>Company name</span>
               <input
-                name="companyName"
-                [value]="overlay().companyName ?? ''"
+                [formField]="appearanceForm.companyName"
                 [placeholder]="tenant.copy().companyName"
               />
             </label>
@@ -191,16 +194,14 @@ type ControlSurface =
               <div class="notif-head">
                 <input
                   type="text"
-                  name="notificationsTitle"
-                  [value]="overlay().notificationsTitle ?? ''"
+                  [formField]="appearanceForm.notificationsTitle"
                   [placeholder]="tenant.copy().notificationsTitle"
                   aria-label="Notifications title"
                 />
                 <input
                   class="linkish-field"
                   type="text"
-                  name="notificationsMarkAll"
-                  [value]="overlay().notificationsMarkAll ?? ''"
+                  [formField]="appearanceForm.notificationsMarkAll"
                   [placeholder]="tenant.copy().notificationsMarkAll"
                   aria-label="Mark all notifications"
                 />
@@ -208,8 +209,7 @@ type ControlSurface =
               <div class="notif-list">
                 <input
                   type="text"
-                  name="notificationsEmpty"
-                  [value]="overlay().notificationsEmpty ?? ''"
+                  [formField]="appearanceForm.notificationsEmpty"
                   [placeholder]="tenant.copy().notificationsEmpty"
                   aria-label="Empty notifications copy"
                 />
@@ -217,8 +217,7 @@ type ControlSurface =
               <input
                 class="notif-foot-field"
                 type="text"
-                name="notificationsViewAll"
-                [value]="overlay().notificationsViewAll ?? ''"
+                [formField]="appearanceForm.notificationsViewAll"
                 [placeholder]="tenant.copy().notificationsViewAll"
                 aria-label="View all notifications"
               />
@@ -235,19 +234,18 @@ type ControlSurface =
             <input
               class="ghost-title"
               type="text"
-              name="knowledgeBaseTitle"
-              [value]="overlay().knowledgeBaseTitle ?? ''"
+              [formField]="appearanceForm.knowledgeBaseTitle"
               [placeholder]="tenant.copy().knowledgeBaseTitle"
               aria-label="Knowledge base title"
             />
             <textarea
               kbAutoGrow
               class="ghost-lede"
-              name="knowledgeBaseLede"
+              [formField]="appearanceForm.knowledgeBaseLede"
               rows="2"
               [placeholder]="tenant.copy().knowledgeBaseLede"
               aria-label="Knowledge base lede"
-              >{{ overlay().knowledgeBaseLede ?? "" }}</textarea>
+            ></textarea>
             <div class="segmented" aria-hidden="true">
               <button type="button" class="active" tabindex="-1">All</button>
               <button type="button" tabindex="-1">Saved</button>
@@ -256,27 +254,19 @@ type ControlSurface =
             <p class="page-lede">
               Choose which pieces of the published listing readers see.
             </p>
-            <label
-              kbCheckbox
-              name="showKnowledgeBaseNav"
-              [checked]="flag('showKnowledgeBaseNav')"
-            >
+            <label kbCheckbox [formField]="appearanceForm.showKnowledgeBaseNav">
               Show the knowledge base item in the top nav
             </label>
-            <label
-              kbCheckbox
-              name="showSideNav"
-              [checked]="flag('showSideNav')"
-            >
+            <label kbCheckbox [formField]="appearanceForm.showSideNav">
               Show the category side nav
             </label>
-            <label kbCheckbox name="showSaved" [checked]="flag('showSaved')">
+            <label kbCheckbox [formField]="appearanceForm.showSaved">
               Show the Saved filter
             </label>
-            <label kbCheckbox name="showSearch" [checked]="flag('showSearch')">
+            <label kbCheckbox [formField]="appearanceForm.showSearch">
               Show search (toolbar and ⌘K)
             </label>
-            <label kbCheckbox name="showStale" [checked]="flag('showStale')">
+            <label kbCheckbox [formField]="appearanceForm.showStale">
               Show stale chips
             </label>
           </div>
@@ -293,19 +283,18 @@ type ControlSurface =
                 <input
                   class="ghost-title review"
                   type="text"
-                  name="reviewTitle"
-                  [value]="overlay().reviewTitle ?? ''"
+                  [formField]="appearanceForm.reviewTitle"
                   [placeholder]="tenant.copy().reviewTitle"
                   aria-label="Review title"
                 />
                 <textarea
                   kbAutoGrow
                   class="ghost-lede"
-                  name="reviewLede"
+                  [formField]="appearanceForm.reviewLede"
                   rows="2"
                   [placeholder]="tenant.copy().reviewLede"
                   aria-label="Review lede"
-                  >{{ overlay().reviewLede ?? "" }}</textarea>
+                ></textarea>
               </div>
               <div class="counts" aria-hidden="true">
                 <span class="chip">In review</span>
@@ -324,19 +313,18 @@ type ControlSurface =
             <input
               class="ghost-title"
               type="text"
-              name="feedbackTitle"
-              [value]="overlay().feedbackTitle ?? ''"
+              [formField]="appearanceForm.feedbackTitle"
               [placeholder]="tenant.copy().feedbackTitle"
               aria-label="Feedback title"
             />
             <textarea
               kbAutoGrow
               class="ghost-lede"
-              name="feedbackLede"
+              [formField]="appearanceForm.feedbackLede"
               rows="2"
               [placeholder]="tenant.copy().feedbackLede"
               aria-label="Feedback lede"
-              >{{ overlay().feedbackLede ?? "" }}</textarea>
+            ></textarea>
           </div>
 
           <div
@@ -349,19 +337,18 @@ type ControlSurface =
             <input
               class="ghost-title"
               type="text"
-              name="settingsTitle"
-              [value]="overlay().settingsTitle ?? ''"
+              [formField]="appearanceForm.settingsTitle"
               [placeholder]="tenant.copy().settingsTitle"
               aria-label="Settings title"
             />
             <textarea
               kbAutoGrow
               class="ghost-lede"
-              name="settingsLede"
+              [formField]="appearanceForm.settingsLede"
               rows="2"
               [placeholder]="tenant.copy().settingsLede"
               aria-label="Settings lede"
-              >{{ overlay().settingsLede ?? "" }}</textarea>
+            ></textarea>
             <section
               class="surface-card pad glass flat control-mock-card"
               aria-hidden="true"
@@ -422,6 +409,31 @@ export class ControlPage {
 
   constructor() {
     void this.appearance.load();
+
+    // Seed from the stored overlay once it lands, and only while the form is
+    // untouched, so a refresh cannot overwrite an edit in progress. A flag
+    // absent from the overlay follows the resolved copy, which is what the
+    // checkbox used to compute on every read.
+    effect(() => {
+      const stored = this.overlay();
+      if (untracked(() => this.appearanceForm().dirty())) {
+        return;
+      }
+
+      untracked(() => {
+        const model = emptyAppearance();
+        for (const key of COPY_KEYS) {
+          model[key] = stored[key] ?? "";
+        }
+        for (const key of FLAG_KEYS) {
+          model[key] =
+            typeof stored[key] === "boolean"
+              ? stored[key]
+              : this.tenant.copy()[key] !== false;
+        }
+        this.appearanceModel.set(model);
+      });
+    });
   }
 
   selectTab(surface: ControlSurface): void {
@@ -436,31 +448,46 @@ export class ControlPage {
     return this.tenant.copy()[key] !== false;
   }
 
+  /**
+   * The edited copy, one entry per tenant key. Seeded from the stored overlay
+   * rather than the resolved copy: an empty box means "follow the product",
+   * and the placeholder shows what that currently is.
+   */
+  readonly appearanceModel = signal(emptyAppearance());
+  readonly appearanceForm = form(this.appearanceModel, (path) => {
+    for (const key of COPY_KEYS) {
+      maxLength(path[key], 500);
+    }
+  });
+
   async save(event: Event): Promise<void> {
     event.preventDefault();
-    const form = new FormData(event.target as HTMLFormElement);
     await runExclusive(this.busy, "save", async () => {
       this.saved.set(false);
-      this.saved.set(await this.appearance.save(this.overlayFrom(form)));
+      await submit(this.appearanceForm, async (edited) => {
+        this.saved.set(
+          await this.appearance.save(this.overlayFrom(edited().value())),
+        );
+      });
     });
   }
 
   /**
-   * The form's field names are the tenant copy keys. Text left at the shown
-   * default is stored as unset, so a tenant that never customised it keeps
-   * following the product copy when it changes.
+   * The model's keys are the tenant copy keys. Text left at the shown default
+   * is stored as unset, so a tenant that never customised it keeps following
+   * the product copy when it changes.
    */
-  private overlayFrom(form: FormData): AppearanceOverlay {
+  private overlayFrom(edited: AppearanceModel): AppearanceOverlay {
     const copy = this.tenant.copy();
     const overlay: AppearanceOverlay = {
       logoObjectKey: this.overlay().logoObjectKey ?? null,
     };
     for (const key of COPY_KEYS) {
-      const value = fieldText(form, key);
+      const value = edited[key].trim() || null;
       overlay[key] = value !== null && copy[key] === value ? null : value;
     }
     for (const key of FLAG_KEYS) {
-      overlay[key] = form.get(key) === "on";
+      overlay[key] = edited[key];
     }
     return overlay;
   }
@@ -489,7 +516,16 @@ export class ControlPage {
   }
 }
 
-function fieldText(form: FormData, name: string): string | null {
-  const value = String(form.get(name) ?? "").trim();
-  return value.length ? value : null;
+/** The editable shape: every copy key as text, every flag as a boolean. */
+type AppearanceModel = Record<CopyKey, string> & Record<FlagKey, boolean>;
+
+function emptyAppearance(): AppearanceModel {
+  const model = {} as AppearanceModel;
+  for (const key of COPY_KEYS) {
+    model[key] = "";
+  }
+  for (const key of FLAG_KEYS) {
+    model[key] = true;
+  }
+  return model;
 }
