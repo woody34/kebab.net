@@ -229,7 +229,21 @@ default for `moon run dev` and the unit tests.
 
 Demo seeding is off in the Cloud Run service. `BETTER_AUTH_SEED` there is `[]`,
 because seeding would recreate the four known-password demo accounts on every
-cold start.
+cold start. That leaves a fresh deployment with no way to sign in, so create the
+first account yourself:
+
+```bash
+./infra/cloudrun/create-user.sh --role Root
+```
+
+It prompts for email, name and password, reads the connection string and the
+auth secret out of Secret Manager so neither is pasted or echoed, and writes
+through the same better-auth path the sidecar uses at startup. Hand-writing user
+documents into MongoDB would mean reimplementing scrypt salting against a schema
+that belongs to better-auth.
+
+Re-running it for an existing address updates the name and role and leaves the
+password alone, and says so. It is not a password reset.
 
 Two things to know before scaling past one instance. Each instance runs its own
 NATS and its own sidecars, so the bus is per-instance — fine today, because

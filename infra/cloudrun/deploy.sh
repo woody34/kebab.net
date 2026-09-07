@@ -32,15 +32,9 @@ for arg in "$@"; do
   esac
 done
 
-if [[ ! -f "$config" ]]; then
-  echo "missing ${config}" >&2
-  echo "  cp ${here}/config.example.env ${config} && \$EDITOR ${config}" >&2
-  exit 2
-fi
-set -a
 # shellcheck source=/dev/null
-source "$config"
-set +a
+source "${here}/lib.sh"
+load_config "$config" || exit $?
 
 : "${PROJECT_ID:?set PROJECT_ID in config.env}"
 : "${REGION:?set REGION in config.env}"
@@ -94,10 +88,17 @@ else
   note_problem "bucket gs://${BUCKET} missing"
 fi
 
-if gc iam service-accounts describe "$RUNTIME_SA" >/dev/null 2>&1; then
-  note_ok "runtime service account"
+# `describe` resolves any service account the caller can see, including ones
+# owned by other projects, so it cannot answer "is this ours". Listing the
+# project's own accounts can.
+if ! gc iam service-accounts describe "$RUNTIME_SA" >/dev/null 2>&1; then
+  note_problem "service account ${RUNTIME_SA} does not exist"
+elif gc iam service-accounts list --format 'value(email)' 2>/dev/null | grep -qx "$RUNTIME_SA"; then
+  note_ok "runtime service account belongs to ${PROJECT_ID}"
 else
-  note_problem "service account ${RUNTIME_SA} missing"
+  note_problem "service account ${RUNTIME_SA} belongs to another project.
+        Cloud Run will not run as it without cross-project grants.
+        Create one here: infra/cloudrun/service-account.sh"
 fi
 
 # A secret with no version deploys fine and then crashes the container on the
