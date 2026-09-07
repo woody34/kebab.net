@@ -97,16 +97,50 @@ async function listNewest<T extends { createdAt?: string; printedAt?: string }>(
   return db.collection<T>(collection).find(filter).sort({ [field]: -1 }).toArray();
 }
 
+/**
+ * One index per query this file actually makes, in the order the query needs:
+ * equality fields first, then the sort. A single-field index on the filter
+ * leaves the sort to be done in memory, which Mongo will do until the result
+ * set crosses 32 MB and then refuses outright — the failure arrives late, in
+ * production, on the busiest tenant.
+ *
+ * Collections keyed only by _id (verifications, profiles, appearance) need
+ * nothing added; _id is always indexed.
+ */
 export async function ensureIndexes(db: Db): Promise<void> {
-  await db.collection("articles").createIndex({ slug: 1 }, { unique: true });
-  await db.collection("reviews").createIndex({ articleId: 1 });
-  await db.collection("bookmarks").createIndex({ uid: 1 });
-  await db.collection("subscriptions").createIndex({ uid: 1 });
-  await db.collection("subscriptions").createIndex({ category: 1 });
-  await db.collection("articleRequests").createIndex({ articleId: 1 });
-  await db.collection("inbox").createIndex({ recipientUid: 1 });
-  await db.collection("helpfulness").createIndex({ slug: 1 });
-  await db.collection("printAudits").createIndex({ articleId: 1 });
+  await Promise.all([
+    // findBySlug, and the slug sort on both list queries below.
+    db.collection("articles").createIndex({ slug: 1 }, { unique: true }),
+    // findPublished: slug order over published articles only. Partial, because
+    // the filter is "has one at all" — a plain compound index cannot answer
+    // that without scanning the unpublished half.
+    db.collection("articles").createIndex(
+      { slug: 1 },
+      {
+        name: "published_slug",
+        partialFilterExpression: { publishedRevisionId: { $type: "string" } },
+      },
+    ),
+    // findByRevisionStatus: multikey over the revisions array, orders by slug.
+    db.collection("articles").createIndex({ "revisions.status": 1, slug: 1 }),
+
+    // findOpenByArticle, findByArticleId and listByArticle all take the
+    // newest first for one article.
+    db.collection("reviews").createIndex({ articleId: 1, createdAt: -1 }),
+
+    db.collection("bookmarks").createIndex({ uid: 1, redactedAt: 1, createdAt: -1 }),
+    db.collection("subscriptions").createIndex({ uid: 1, redactedAt: 1, createdAt: -1 }),
+    db.collection("subscriptions").createIndex({ category: 1, redactedAt: 1, createdAt: -1 }),
+    db.collection("inbox").createIndex({ recipientUid: 1, redactedAt: 1, createdAt: -1 }),
+
+    // Triage lists are unfiltered and ordered by age, so the sort is the index.
+    db.collection("feedback").createIndex({ createdAt: -1 }),
+    db.collection("articleRequests").createIndex({ createdAt: -1 }),
+    db.collection("articleRequests").createIndex({ articleId: 1, createdAt: -1 }),
+
+    db.collection("helpfulness").createIndex({ slug: 1, createdAt: -1 }),
+    db.collection("printAudits").createIndex({ articleId: 1, printedAt: -1 }),
+  ]);
 }
 
 export async function handle(db: Db, subject: string, raw: Buffer | Uint8Array): Promise<Buffer> {
@@ -160,7 +194,10 @@ async function dispatch(db: Db, subject: string, request: BusRequest): Promise<B
     case subjects.articlesFindPublished: {
       const docs = await db
         .collection<ArticleDoc>("articles")
-        .find({ publishedRevisionId: { $ne: null } })
+        // $type rather than $ne: null. They select the same documents, since
+        // the field is always present and either a string or null, but only
+        // $type can be answered from an index.
+        .find({ publishedRevisionId: { $type: "string" } })
         .sort({ slug: 1 })
         .toArray();
       const published = docs.filter((article) =>

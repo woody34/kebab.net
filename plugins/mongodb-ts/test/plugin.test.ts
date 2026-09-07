@@ -170,3 +170,106 @@ test("appearance load and save round-trip as a json envelope", async () => {
   const loaded = await ask(subjects.appearanceLoad, {});
   assert.equal((loaded.body as { json: string }).json, '{"companyName":"Acme"}');
 });
+
+/**
+ * Every list query the plugin makes, with the filter and sort it uses. A plan
+ * that collection-scans, or that sorts in memory after the scan, is the one
+ * that works on a laptop and fails on a tenant with real data — Mongo aborts
+ * an in-memory sort past 32 MB rather than degrading.
+ */
+const listQueries: Array<{
+  name: string;
+  collection: string;
+  filter: object;
+  sort: Record<string, 1 | -1>;
+}> = [
+  {
+    name: "published articles",
+    collection: "articles",
+    filter: { publishedRevisionId: { $type: "string" } },
+    sort: { slug: 1 },
+  },
+  {
+    name: "articles by revision status",
+    collection: "articles",
+    filter: { "revisions.status": "inReview" },
+    sort: { slug: 1 },
+  },
+  {
+    name: "reviews for an article",
+    collection: "reviews",
+    filter: { articleId: "a1" },
+    sort: { createdAt: -1 },
+  },
+  {
+    name: "saved bookmarks",
+    collection: "bookmarks",
+    filter: { uid: "u1", redactedAt: null },
+    sort: { createdAt: -1 },
+  },
+  {
+    name: "followed categories",
+    collection: "subscriptions",
+    filter: { uid: "u1", redactedAt: null },
+    sort: { createdAt: -1 },
+  },
+  {
+    name: "followers of a category",
+    collection: "subscriptions",
+    filter: { category: "incident-reporting", redactedAt: null },
+    sort: { createdAt: -1 },
+  },
+  {
+    name: "inbox",
+    collection: "inbox",
+    filter: { recipientUid: "u1", redactedAt: null },
+    sort: { createdAt: -1 },
+  },
+  { name: "feedback triage", collection: "feedback", filter: {}, sort: { createdAt: -1 } },
+  {
+    name: "article request triage",
+    collection: "articleRequests",
+    filter: {},
+    sort: { createdAt: -1 },
+  },
+  {
+    name: "article requests for an article",
+    collection: "articleRequests",
+    filter: { articleId: "a1" },
+    sort: { createdAt: -1 },
+  },
+  {
+    name: "helpfulness for a slug",
+    collection: "helpfulness",
+    filter: { slug: "alpha-slug" },
+    sort: { createdAt: -1 },
+  },
+  {
+    name: "prints for an article",
+    collection: "printAudits",
+    filter: { articleId: "a1" },
+    sort: { printedAt: -1 },
+  },
+];
+
+const stages = (plan: Record<string, unknown>): string[] => {
+  const seen = [String(plan.stage ?? "")];
+  const child = plan.inputStage as Record<string, unknown> | undefined;
+  return child ? [...seen, ...stages(child)] : seen;
+};
+
+for (const query of listQueries) {
+  test(`${query.name} is served from an index`, async () => {
+    const explained = (await db
+      .collection(query.collection)
+      .find(query.filter)
+      .sort(query.sort)
+      .explain("queryPlanner")) as {
+      queryPlanner: { winningPlan: Record<string, unknown> };
+    };
+
+    const plan = stages(explained.queryPlanner.winningPlan);
+    assert.ok(!plan.includes("COLLSCAN"), `${query.name} scans the collection: ${plan.join(" > ")}`);
+    assert.ok(!plan.includes("SORT"), `${query.name} sorts in memory: ${plan.join(" > ")}`);
+  });
+}

@@ -70,3 +70,36 @@ test("migrate:false skips runMigrations instead of letting it throw", async (t) 
   await migrateAndSeed(auth, [], { migrate: false }).catch(() => {});
   assert.equal(called, false, "migrate:false must not call runMigrations");
 });
+
+test("the Mongo store indexes what Better Auth looks up", async () => {
+  const { MongoMemoryServer } = await import("mongodb-memory-server");
+  const { MongoClient } = await import("mongodb");
+  const server = await MongoMemoryServer.create();
+  try {
+    const store = await openStore({
+      KEBAB_AUTH_STORE: "mongodb",
+      KEBAB_MONGO_URL: server.getUri(),
+      KEBAB_AUTH_DATABASE: "kebab-auth",
+    });
+    const client = new MongoClient(server.getUri());
+    await client.connect();
+    try {
+      const db = client.db("kebab-auth");
+      const keysFor = async (collection) =>
+        (await db.collection(collection).indexes()).map((index) => JSON.stringify(index.key));
+
+      // Sign-in reads a user by email; every authenticated request reads a
+      // session by token. Neither may scan.
+      assert.ok((await keysFor("user")).includes('{"email":1}'));
+      assert.ok((await keysFor("session")).includes('{"token":1}'));
+      assert.ok((await keysFor("session")).includes('{"userId":1}'));
+      assert.ok((await keysFor("account")).includes('{"providerId":1,"accountId":1}'));
+      assert.ok((await keysFor("verification")).includes('{"identifier":1}'));
+    } finally {
+      await client.close();
+      await store.close();
+    }
+  } finally {
+    await server.stop();
+  }
+});

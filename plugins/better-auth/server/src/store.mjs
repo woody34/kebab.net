@@ -7,6 +7,30 @@
 import path from "node:path";
 import fs from "node:fs";
 
+/**
+ * Better Auth owns these collections and creates no indexes for them, so every
+ * sign-in collection-scans users and every authenticated request scans
+ * sessions. Both grow with the tenant.
+ *
+ * Lookup indexes only, deliberately not unique: uniqueness is Better Auth's
+ * own invariant, checked in its code, and a constraint the library does not
+ * know about turns a handled duplicate into an unhandled write error. No TTL
+ * on expiresAt either — an expired session it can still read is how it tells
+ * the difference between expired and absent.
+ */
+async function ensureAuthIndexes(db) {
+  await Promise.all([
+    db.collection("user").createIndex({ email: 1 }),
+    db.collection("session").createIndex({ token: 1 }),
+    db.collection("session").createIndex({ userId: 1 }),
+    db.collection("session").createIndex({ expiresAt: 1 }),
+    db.collection("account").createIndex({ userId: 1 }),
+    db.collection("account").createIndex({ providerId: 1, accountId: 1 }),
+    db.collection("verification").createIndex({ identifier: 1 }),
+    db.collection("verification").createIndex({ expiresAt: 1 }),
+  ]);
+}
+
 export function storeKind(env = process.env) {
   return (env.KEBAB_AUTH_STORE ?? (env.KEBAB_MONGO_URL ? "mongodb" : "sqlite")).toLowerCase();
 }
@@ -23,6 +47,7 @@ export async function openStore(env = process.env) {
     const client = new MongoClient(url);
     await client.connect();
     const db = client.db(env.KEBAB_AUTH_DATABASE ?? env.KEBAB_MONGO_DATABASE ?? "kebab");
+    await ensureAuthIndexes(db);
     // Schemaless: there is nothing to migrate, and calling runMigrations throws.
     return { database: mongodbAdapter(db), kind, migrate: false, close: () => client.close() };
   }
