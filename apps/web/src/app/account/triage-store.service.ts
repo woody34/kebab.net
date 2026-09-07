@@ -1,17 +1,25 @@
-import { Service, effect, inject, signal, untracked } from "@angular/core";
-import { ApiService, describeError, toastFailure } from "../api.service";
+import { Service, inject } from "@angular/core";
+import { ApiService, toastFailure } from "../api.service";
 import { DataCache } from "../data-cache.service";
 import { ArticleRequest, FeedbackItem } from "../models";
 import { SessionStore } from "../session.service";
-import { Latest } from "../shared/latest";
 import { ToastStore } from "../shared/toast.service";
+import {
+  cachedResource,
+  errorText,
+  firstLoad,
+  valueOr,
+} from "../shared/cached-resource";
 
 export type RequestResolution = "in_progress" | "fulfilled";
 
+const NO_FEEDBACK: FeedbackItem[] = [];
+const NO_REQUESTS: ArticleRequest[] = [];
+
 /**
  * Admin triage: reader feedback and article requests, and what an admin
- * does with them. Loads reactively from mayAdmin() so an admin hard-
- * refreshing the page gets the lists as soon as /api/me resolves.
+ * does with them. Both lists key off mayAdmin(), so an admin hard-refreshing
+ * the page gets them as soon as /api/me resolves.
  */
 @Service()
 export class TriageStore {
@@ -19,29 +27,22 @@ export class TriageStore {
   private readonly toasts = inject(ToastStore);
   private readonly session = inject(SessionStore);
   private readonly admin = inject(DataCache).scope("admin");
-  private readonly latest = new Latest();
 
-  readonly feedback = signal<FeedbackItem[]>([]);
-  readonly requests = signal<ArticleRequest[]>([]);
-  readonly loading = signal(true);
-  readonly error = signal<string | null>(null);
+  private readonly reported = cachedResource(
+    this.admin,
+    () => (this.session.mayAdmin() ? "/api/admin/feedback" : undefined),
+    NO_FEEDBACK,
+  );
+  private readonly asked = cachedResource(
+    this.admin,
+    () => (this.session.mayAdmin() ? "/api/admin/article-requests" : undefined),
+    NO_REQUESTS,
+  );
 
-  constructor() {
-    effect(() => {
-      const admin = this.session.mayAdmin();
-      this.admin.version();
-      untracked(() => {
-        if (admin) {
-          void this.load();
-        } else {
-          this.feedback.set([]);
-          this.requests.set([]);
-          this.error.set(null);
-          this.loading.set(false);
-        }
-      });
-    });
-  }
+  readonly feedback = valueOr(this.reported, NO_FEEDBACK);
+  readonly requests = valueOr(this.asked, NO_REQUESTS);
+  readonly loading = firstLoad(this.reported, this.asked);
+  readonly error = errorText(this.reported, this.asked);
 
   redactFeedback(id: string): Promise<boolean> {
     return this.act(
@@ -88,43 +89,9 @@ export class TriageStore {
       return false;
     }
     this.toasts.success(done);
-    // Invalidating bumps the cache version, which re-runs the load effect.
+    // Invalidating bumps the scope's version, which reloads both lists
+    // behind the rows already on screen.
     this.admin.invalidate();
     return true;
-  }
-
-  private async load(): Promise<void> {
-    const current = this.latest.begin();
-    // One loading flag covers both lists, so neither load owns it: it is
-    // raised only when nothing is cached to paint meanwhile.
-    const painted = ["/api/admin/feedback", "/api/admin/article-requests"].some(
-      (path) => this.admin.peek(path),
-    );
-    if (
-      !painted &&
-      this.feedback().length === 0 &&
-      this.requests().length === 0
-    ) {
-      this.loading.set(true);
-    }
-    const shared = { quiet: true, current };
-    const [feedback, requests] = await Promise.all([
-      this.admin.load<FeedbackItem[]>(
-        "/api/admin/feedback",
-        (items) => this.feedback.set(items),
-        shared,
-      ),
-      this.admin.load<ArticleRequest[]>(
-        "/api/admin/article-requests",
-        (items) => this.requests.set(items),
-        shared,
-      ),
-    ]);
-    if (!current()) {
-      return;
-    }
-    this.loading.set(false);
-    const error = feedback.error ?? requests.error;
-    this.error.set(error ? describeError(error) : null);
   }
 }

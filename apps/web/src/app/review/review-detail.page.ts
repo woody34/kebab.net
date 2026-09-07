@@ -391,7 +391,7 @@ export class ReviewDetailPage {
         this.assigning.set(false);
         this.comment.set("");
         this.exportOpen.set(false);
-        void this.reviews.loadDetail(articleId);
+        this.reviews.select(articleId);
       });
     });
   }
@@ -501,7 +501,6 @@ export class ReviewDetailPage {
         return;
       }
       this.toasts.success("Changes requested.");
-      await this.reviews.loadDetail(id, { quiet: true });
     });
   }
 

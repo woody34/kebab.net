@@ -1,17 +1,18 @@
-import {
-  Service,
-  computed,
-  effect,
-  inject,
-  signal,
-  untracked,
-} from "@angular/core";
-import { ApiService, describeError, toastFailure } from "./api.service";
+import { Service, computed, inject } from "@angular/core";
+import { ApiService, toastFailure } from "./api.service";
 import { InboxItem } from "./models";
 import { SessionStore } from "./session.service";
 import { ToastStore } from "./shared/toast.service";
 import { DataCache } from "./data-cache.service";
-import { Latest } from "./shared/latest";
+import {
+  cachedResource,
+  errorText,
+  firstLoad,
+  valueOr,
+} from "./shared/cached-resource";
+
+const PATH = "/api/me/inbox";
+const EMPTY: InboxItem[] = [];
 
 @Service()
 export class InboxStore {
@@ -20,30 +21,27 @@ export class InboxStore {
   private readonly toasts = inject(ToastStore);
   private readonly cache = inject(DataCache).scope("inbox");
 
-  readonly items = signal<InboxItem[]>([]);
-  readonly error = signal<string | null>(null);
-  readonly loading = signal(false);
-  private readonly latest = new Latest();
+  private readonly notifications = cachedResource<InboxItem[]>(
+    this.cache,
+    () => (this.session.identity() ? PATH : undefined),
+    EMPTY,
+  );
+
+  readonly items = valueOr(this.notifications, EMPTY);
+  readonly error = errorText(this.notifications);
+  readonly loading = firstLoad(this.notifications);
   readonly unread = computed(
     () => this.items().filter((item) => !item.readAt).length,
   );
 
-  constructor() {
-    effect(() => {
-      const uid = this.session.identity()?.uid ?? null;
-      untracked(() => void this.load(uid));
-    });
-  }
-
   async markRead(id: string): Promise<void> {
     try {
       const updated = await this.api.post<InboxItem>(
-        `/api/me/inbox/${encodeURIComponent(id)}/read`,
+        `${PATH}/${encodeURIComponent(id)}/read`,
       );
-      this.items.update((items) =>
+      this.apply((items) =>
         items.map((item) => (item.id === id ? updated : item)),
       );
-      this.cache.put("/api/me/inbox", this.items());
     } catch (cause) {
       toastFailure(this.toasts, cause);
     }
@@ -51,36 +49,26 @@ export class InboxStore {
 
   async markAllRead(): Promise<void> {
     try {
-      await this.api.post("/api/me/inbox/read-all");
+      await this.api.post(`${PATH}/read-all`);
       const now = new Date().toISOString();
-      this.items.update((items) =>
+      this.apply((items) =>
         items.map((item) => (item.readAt ? item : { ...item, readAt: now })),
       );
-      this.cache.put("/api/me/inbox", this.items());
     } catch (cause) {
       toastFailure(this.toasts, cause);
     }
   }
 
-  private async load(uid: string | null): Promise<void> {
-    const current = this.latest.begin();
-    if (!uid) {
-      this.items.set([]);
-      this.error.set(null);
-      this.loading.set(false);
+  /**
+   * Fold the server's answer into what is shown and into the cache, so
+   * leaving the page and coming back does not resurrect the unread dot.
+   */
+  private apply(change: (items: InboxItem[]) => InboxItem[]): void {
+    if (!this.notifications.hasValue()) {
       return;
     }
-    const { error } = await this.cache.load<InboxItem[]>(
-      "/api/me/inbox",
-      (items) => {
-        this.items.set(items);
-        this.error.set(null);
-      },
-      { loading: this.loading, current },
-    );
-    if (error) {
-      this.items.set([]);
-      this.error.set(describeError(error));
-    }
+    const next = change(this.notifications.value());
+    this.notifications.set(next);
+    this.cache.put(PATH, next);
   }
 }

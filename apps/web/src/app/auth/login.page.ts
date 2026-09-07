@@ -1,4 +1,5 @@
-import { Component, inject, input, signal } from "@angular/core";
+import { Component, computed, inject, input, signal } from "@angular/core";
+import { httpResource } from "@angular/common/http";
 import {
   FormField,
   disabled,
@@ -10,7 +11,6 @@ import {
 } from "@angular/forms/signals";
 import { Router } from "@angular/router";
 import { ViewTransitions } from "../shared/view-transitions.service";
-import { ApiError, ApiService } from "../api.service";
 import { inAppPath } from "./return-path";
 import { DemoAccount } from "../models";
 import { SessionStore } from "../session.service";
@@ -110,7 +110,6 @@ import { AvatarComponent } from "../shared/avatar.component";
 export class LoginPage {
   readonly session = inject(SessionStore);
   readonly tenant = inject(TenantStore);
-  private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   /**
    * Slide the card in from the right on a cold load. When the page arrives
@@ -137,13 +136,25 @@ export class LoginPage {
     required(path.password, { message: "Enter your password" });
     maxLength(path.password, 200);
   });
-  readonly demo = signal<DemoAccount[]>([]);
-  readonly plugin = signal<string | null>(null);
-
-  constructor() {
-    void this.loadPlugin();
-    void this.loadDemo();
-  }
+  /**
+   * Which auth sidecar is in play, and the seeded accounts a developer can
+   * sign in as. Both are public reads with nothing to invalidate them, and
+   * either may legitimately answer with nothing, so they go straight to
+   * `httpResource` rather than through a cache scope.
+   */
+  private readonly authPlugin = httpResource<{ id: string }>(
+    () => "/api/auth/plugin",
+  );
+  private readonly demoAccounts = httpResource<DemoAccount[]>(
+    () => "/api/auth/demo",
+    { defaultValue: NO_ACCOUNTS },
+  );
+  readonly plugin = computed(() =>
+    this.authPlugin.hasValue() ? this.authPlugin.value().id : null,
+  );
+  readonly demo = computed(() =>
+    this.demoAccounts.hasValue() ? this.demoAccounts.value() : NO_ACCOUNTS,
+  );
 
   eyebrow(): string {
     const copy = this.tenant.copy();
@@ -179,25 +190,6 @@ export class LoginPage {
     // The shell clears signingIn once a page other than login has rendered.
     await this.router.navigateByUrl(inAppPath(this.next() ?? null));
   }
-
-  private async loadPlugin(): Promise<void> {
-    try {
-      const loaded = await this.api.get<{ id: string }>("/api/auth/plugin");
-      this.plugin.set(loaded.id);
-    } catch {
-      this.plugin.set(null);
-    }
-  }
-
-  private async loadDemo(): Promise<void> {
-    try {
-      this.demo.set(await this.api.get<DemoAccount[]>("/api/auth/demo"));
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 404) {
-        this.demo.set([]);
-        return;
-      }
-      this.demo.set([]);
-    }
-  }
 }
+
+const NO_ACCOUNTS: DemoAccount[] = [];

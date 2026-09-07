@@ -1,15 +1,15 @@
-import { Service, inject, signal } from "@angular/core";
+import { Service, computed, inject, signal } from "@angular/core";
 import {
   ApiError,
   ApiService,
   describeError,
   toastFailure,
 } from "../api.service";
-import { ArticlesStore } from "../articles.service";
 import { DataCache } from "../data-cache.service";
 import { ReviewDetail, ReviewQueue, ReviewQueueItem } from "../models";
-import { Latest } from "../shared/latest";
+import { SessionStore } from "../session.service";
 import { ToastStore } from "../shared/toast.service";
+import { cachedResource, firstLoad, valueOr } from "../shared/cached-resource";
 
 export type VerdictKind = "Approve" | "RequestChanges" | "Comment";
 export type DriveAction = "approve" | "reject" | "publish" | "archive";
@@ -25,69 +25,52 @@ const EMPTY_QUEUE: ReviewQueue = {
  * reviewer or admin can make about them. Owns the cache policy: a verdict
  * or assignment changes only reviews, while approve / reject / publish /
  * archive can change what readers see, so those drop the knowledge base
- * too. Successes and failures are reported through toasts here, so pages
- * only track which button is busy.
+ * too. Invalidating the reviews scope re-reads both the queue and the
+ * selected review, so no action needs to ask for a refresh. Successes and
+ * failures are reported through toasts here, so pages only track which
+ * button is busy.
  */
 @Service()
 export class ReviewsStore {
   private readonly api = inject(ApiService);
   private readonly toasts = inject(ToastStore);
-  private readonly articles = inject(ArticlesStore);
+  private readonly session = inject(SessionStore);
   private readonly reviews = inject(DataCache).scope("reviews");
   private readonly kb = inject(DataCache).scope("kb");
-  private readonly latestDetail = new Latest();
 
-  readonly queue = signal<ReviewQueue>(EMPTY_QUEUE);
-  readonly queueError = signal<string | null>(null);
-  readonly queueLoading = signal(true);
+  /** Which review the detail page is showing, or null for none. */
+  private readonly selected = signal<string | null>(null);
 
-  readonly detail = signal<ReviewDetail | null>(null);
-  readonly detailError = signal<string | null>(null);
-  readonly detailLoading = signal(true);
+  private readonly waiting = cachedResource(
+    this.reviews,
+    () => (this.session.identity() ? "/api/reviews" : undefined),
+    EMPTY_QUEUE,
+  );
+  private readonly review = cachedResource<ReviewDetail | null>(
+    this.reviews,
+    () => {
+      const articleId = this.selected();
+      return articleId
+        ? `/api/reviews/${encodeURIComponent(articleId)}`
+        : undefined;
+    },
+    null,
+  );
 
-  async loadQueue(options?: { quiet?: boolean }): Promise<void> {
-    const { error } = await this.reviews.load<ReviewQueue>(
-      "/api/reviews",
-      (queue) => {
-        this.queue.set(queue);
-        this.queueError.set(null);
-      },
-      { loading: this.queueLoading, quiet: options?.quiet },
-    );
-    if (error) {
-      this.queueError.set(
-        error instanceof ApiError &&
-          (error.status === 401 || error.status === 403)
-          ? "Review queue is restricted to reviewers and admins."
-          : describeError(error),
-      );
-    }
-  }
+  readonly queue = valueOr(this.waiting, EMPTY_QUEUE);
+  readonly queueLoading = firstLoad(this.waiting);
+  readonly queueError = computed(() => restricted(this.waiting.error()));
 
-  /** Switch to (or refresh) one review; a newer call supersedes this one. */
-  async loadDetail(
-    articleId: string,
-    options?: { quiet?: boolean },
-  ): Promise<void> {
-    if (!options?.quiet) {
-      this.detail.set(null);
-      this.detailError.set(null);
-    }
-    const outcome = await this.reviews.load<ReviewDetail>(
-      `/api/reviews/${encodeURIComponent(articleId)}`,
-      (detail) => {
-        this.detail.set(detail);
-        this.detailError.set(null);
-      },
-      {
-        loading: this.detailLoading,
-        quiet: options?.quiet,
-        current: this.latestDetail.begin(),
-      },
-    );
-    if (outcome.error && !outcome.painted) {
-      this.detailError.set(describeError(outcome.error));
-    }
+  readonly detail = valueOr(this.review, null);
+  readonly detailLoading = firstLoad(this.review);
+  readonly detailError = computed(() => {
+    const failed = this.review.error();
+    return failed ? describeError(failed) : null;
+  });
+
+  /** Point the detail signals at one review; null clears them. */
+  select(articleId: string | null): void {
+    this.selected.set(articleId);
   }
 
   async saveAssignees(articleId: string, uids: string[]): Promise<boolean> {
@@ -99,7 +82,6 @@ export class ReviewsStore {
     }
     this.reviews.invalidate();
     this.toasts.success("Assignees saved.");
-    await this.loadDetail(articleId, { quiet: true });
     return true;
   }
 
@@ -137,10 +119,6 @@ export class ReviewsStore {
     this.reviews.invalidate();
     this.kb.invalidate();
     this.toasts.success(DRIVE_DONE[action]);
-    if (action === "publish") {
-      await this.articles.refresh();
-    }
-    await this.loadDetail(articleId, { quiet: true });
     return true;
   }
 
@@ -161,9 +139,18 @@ export class ReviewsStore {
     }
     this.reviews.invalidate();
     this.kb.invalidate();
-    await this.articles.refresh();
-    await this.loadQueue({ quiet: true });
   }
+}
+
+/** A reader who reached the queue gets told why it is empty, not an HTTP code. */
+function restricted(failed: Error | undefined): string | null {
+  if (!failed) {
+    return null;
+  }
+  return failed instanceof ApiError &&
+    (failed.status === 401 || failed.status === 403)
+    ? "Review queue is restricted to reviewers and admins."
+    : describeError(failed);
 }
 
 const DRIVE_DONE: Record<DriveAction, string> = {

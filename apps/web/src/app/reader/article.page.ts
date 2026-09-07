@@ -4,6 +4,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
   untracked,
 } from "@angular/core";
@@ -15,7 +16,6 @@ import { ArticleBodyComponent } from "../markdown/article-body.component";
 import { PublishedArticle, relativeWhen } from "../models";
 import { AvatarComponent } from "../shared/avatar.component";
 import { runExclusive } from "../shared/busy";
-import { Latest } from "../shared/latest";
 import { StatusBlockComponent } from "../shared/status-block.component";
 import { VersionHistoryComponent } from "../shared/version-history.component";
 import { SessionStore } from "../session.service";
@@ -26,6 +26,7 @@ import { ReaderStore } from "./reader-store.service";
 import { ViewTransitions } from "../shared/view-transitions.service";
 import { HeroNameDirective } from "../shared/hero-name.directive";
 import { ArticleSkeletonComponent } from "../shared/article-skeleton.component";
+import { cachedResource, firstLoad } from "../shared/cached-resource";
 import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
 import { AutoGrowDirective } from "../shared/auto-grow.directive";
 import { IconComponent } from "../shared/icon.component";
@@ -404,10 +405,33 @@ export class ArticlePage {
   readonly vt = inject(ViewTransitions);
   private readonly store = inject(ArticlesStore);
   private readonly cache = inject(DataCache).scope("kb");
-  private readonly latest = new Latest();
-  readonly detail = signal<PublishedArticle | null>(null);
-  readonly error = signal<string | null>(null);
-  readonly loading = signal(true);
+  private readonly article = cachedResource<PublishedArticle | null>(
+    this.cache,
+    () => `/api/kb/articles/${encodeURIComponent(this.slug())}`,
+    null,
+  );
+  /**
+   * The article on screen. While the next slug loads, the previous one stays
+   * visible so the layout does not collapse to a skeleton and jump back; a
+   * failed read clears it so the message stands on its own.
+   */
+  readonly detail = linkedSignal<
+    { failed: boolean; loaded: PublishedArticle | null },
+    PublishedArticle | null
+  >({
+    source: () => ({
+      failed: !!this.article.error(),
+      loaded: this.article.hasValue() ? this.article.value() : null,
+    }),
+    computation: (read, previous) =>
+      read.failed ? null : (read.loaded ?? previous?.value ?? null),
+  });
+  /** A missing article is a full-page 404, not a message on this one. */
+  readonly error = computed(() => {
+    const failed = this.article.error();
+    return !failed || missing(failed) ? null : describeError(failed);
+  });
+  readonly loading = firstLoad(this.article);
   readonly voteMessage = signal<string | null>(null);
   readonly voted = signal<"yes" | "no" | null>(null);
   readonly bookmarked = computed(() =>
@@ -463,13 +487,17 @@ export class ArticlePage {
         this.vt.hero.set(slug);
         // Keep the current article visible while the next one loads so the
         // layout does not collapse to a skeleton and jump back.
-        this.error.set(null);
-        this.loading.set(true);
         this.voteMessage.set(null);
         this.voted.set(null);
         this.changedOpen.set(false);
-        void this.load(slug);
       });
+    });
+    effect(() => {
+      const failed = this.article.error();
+      if (failed && missing(failed)) {
+        // Full-page 404; the address stays in the bar so it can be shown.
+        void this.router.navigate(["/not-found"], { skipLocationChange: true });
+      }
     });
   }
 
@@ -545,29 +573,11 @@ export class ArticlePage {
       },
     );
   }
+}
 
-  private async load(slug: string): Promise<void> {
-    const current = this.latest.begin();
-    const outcome = await this.cache.load<PublishedArticle>(
-      `/api/kb/articles/${encodeURIComponent(slug)}`,
-      (article) => {
-        this.detail.set(article);
-        this.error.set(null);
-      },
-      { loading: this.loading, current },
-    );
-    if (outcome.error && !outcome.painted) {
-      this.detail.set(null);
-      if (outcome.error instanceof ApiError && outcome.error.status === 404) {
-        // Full-page 404; the address stays in the bar so it can be shown.
-        void this.router.navigate(["/not-found"], {
-          skipLocationChange: true,
-        });
-        return;
-      }
-      this.error.set(describeError(outcome.error));
-    }
-  }
+/** The read failed because the article is not published, or not there at all. */
+function missing(failed: Error): boolean {
+  return failed instanceof ApiError && failed.status === 404;
 }
 
 /**

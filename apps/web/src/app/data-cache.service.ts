@@ -1,7 +1,6 @@
 import {
   Service,
   Signal,
-  WritableSignal,
   effect,
   inject,
   isDevMode,
@@ -10,7 +9,7 @@ import {
 } from "@angular/core";
 import { ApiService } from "./api.service";
 import { SessionStore } from "./session.service";
-import { CacheHit, MemoryCache } from "./shared/memory-cache";
+import { MemoryCache } from "./shared/memory-cache";
 
 /**
  * One cache per data model, so a mutation invalidates only what it can
@@ -40,24 +39,6 @@ const TTL_MS: Record<CacheScopeName, number> = {
   profile: 5 * MINUTE,
 };
 
-export interface LoadOptions {
-  /** Raised while nothing is painted and the network is being consulted. */
-  loading?: WritableSignal<boolean>;
-  /** Refresh behind whatever is shown; never raise `loading`. */
-  quiet?: boolean;
-  /** From `Latest.begin()`: false once a newer load has started. */
-  current?: () => boolean;
-}
-
-export interface LoadOutcome {
-  /** Something (cached or fresh) reached `apply`. */
-  painted: boolean;
-  /** The network failure, if the fresh read failed and still mattered. */
-  error: unknown;
-  /** A newer load began first; nothing after the fetch was applied. */
-  superseded: boolean;
-}
-
 export class CacheScope {
   private readonly cache: MemoryCache;
   private readonly versionSignal = signal(0);
@@ -72,59 +53,9 @@ export class CacheScope {
     this.cache = new MemoryCache(ttlMs);
   }
 
-  /** Cached body for the path, fresh or stale, or undefined. */
-  peek<T>(path: string): CacheHit<T> | undefined {
-    return this.cache.peek<T>(path);
-  }
-
   /** Fresh body for the path, fetching (once) when missing or stale. */
   get<T>(path: string): Promise<T> {
     return this.cache.get<T>(path, () => this.fetch<T>(path));
-  }
-
-  /**
-   * Stale-while-revalidate: paint whatever is cached at once, then paint a
-   * fresh copy if the cached one was missing or stale. Owns the `loading`
-   * flag while nothing is painted, and steps aside when `current()` says a
-   * newer load has begun. Never throws: the outcome says whether anything
-   * was painted and carries the failure, so the caller decides what an
-   * error means for a page that may already show the last known value.
-   */
-  async load<T>(
-    path: string,
-    apply: (value: T) => void,
-    options: LoadOptions = {},
-  ): Promise<LoadOutcome> {
-    const current = options.current ?? (() => true);
-    const hit = this.peek<T>(path);
-    let painted = false;
-    if (hit) {
-      apply(hit.value);
-      painted = true;
-      options.loading?.set(false);
-      if (hit.fresh) {
-        return { painted, error: null, superseded: false };
-      }
-    } else if (!options.quiet) {
-      options.loading?.set(true);
-    }
-    try {
-      const value = await this.get<T>(path);
-      if (!current()) {
-        return { painted, error: null, superseded: true };
-      }
-      apply(value);
-      return { painted: true, error: null, superseded: false };
-    } catch (error) {
-      if (!current()) {
-        return { painted, error: null, superseded: true };
-      }
-      return { painted, error, superseded: false };
-    } finally {
-      if (current()) {
-        options.loading?.set(false);
-      }
-    }
   }
 
   /** Seed the cache with a body the server just returned from a write. */

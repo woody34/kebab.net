@@ -48,12 +48,12 @@ type ControlSurface =
           </p>
         </div>
       </div>
-      @if (error(); as message) {
+      @if (!errorDismissed() && error(); as message) {
         <kb-status
           kind="error"
           [title]="message"
           dismissible
-          (dismissed)="error.set(null)"
+          (dismissed)="errorDismissed.set(true)"
         />
       }
       @if (saved()) {
@@ -402,14 +402,13 @@ export class ControlPage {
   private readonly appearance = inject(AppearanceStore);
   readonly overlay = this.appearance.overlay;
   readonly error = this.appearance.error;
+  readonly errorDismissed = signal(false);
   readonly loading = this.appearance.loading;
   readonly saved = signal(false);
   readonly busy = signal<string | null>(null);
   readonly tab = signal<ControlSurface>("knowledgeBase");
 
   constructor() {
-    void this.appearance.load();
-
     // Seed from the stored overlay once it lands, and only while the form is
     // untouched, so a refresh cannot overwrite an edit in progress. A flag
     // absent from the overlay follows the resolved copy, which is what the

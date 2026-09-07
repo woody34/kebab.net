@@ -1,16 +1,20 @@
-import {
-  Service,
-  computed,
-  effect,
-  inject,
-  signal,
-  untracked,
-} from "@angular/core";
+import { Service, computed, inject } from "@angular/core";
 import { ApiService, toastFailure } from "../api.service";
 import { DataCache } from "../data-cache.service";
 import { SessionStore } from "../session.service";
-import { Latest } from "../shared/latest";
 import { ToastStore } from "../shared/toast.service";
+import {
+  cachedResource,
+  firstLoad,
+  settled,
+  valueOr,
+} from "../shared/cached-resource";
+
+const BOOKMARKS = "/api/me/bookmarks";
+const SUBSCRIPTIONS = "/api/me/subscriptions";
+
+const NO_BOOKMARKS: { slug: string }[] = [];
+const NO_SUBSCRIPTIONS: { category: string }[] = [];
 
 /**
  * What the signed-in reader has done with the knowledge base: the articles
@@ -18,6 +22,9 @@ import { ToastStore } from "../shared/toast.service";
  * (helpfulness vote, feedback, print). One copy for the listing's Saved
  * filter and the article page's buttons, re-read whenever the reader cache
  * is invalidated or the identity changes.
+ *
+ * A failed read is not reported: reader state is decorative, and the last
+ * known lists stay on screen rather than emptying the Saved filter.
  */
 @Service()
 export class ReaderStore {
@@ -25,24 +32,33 @@ export class ReaderStore {
   private readonly toasts = inject(ToastStore);
   private readonly session = inject(SessionStore);
   private readonly cache = inject(DataCache).scope("reader");
-  private readonly latest = new Latest();
 
-  readonly bookmarks = signal<ReadonlySet<string>>(new Set());
-  readonly subscriptions = signal<ReadonlySet<string>>(new Set());
-  /** The lists have been read at least once this session. */
-  readonly known = signal(false);
+  private readonly signedIn = computed(() => !!this.session.identity());
+  private readonly saved = cachedResource(
+    this.cache,
+    () => (this.signedIn() ? BOOKMARKS : undefined),
+    NO_BOOKMARKS,
+  );
+  private readonly followed = cachedResource(
+    this.cache,
+    () => (this.signedIn() ? SUBSCRIPTIONS : undefined),
+    NO_SUBSCRIPTIONS,
+  );
+  private readonly savedRows = valueOr(this.saved, NO_BOOKMARKS);
+  private readonly followedRows = valueOr(this.followed, NO_SUBSCRIPTIONS);
+
+  readonly bookmarks = computed<ReadonlySet<string>>(
+    () => new Set(this.savedRows().map((row) => row.slug)),
+  );
+  readonly subscriptions = computed<ReadonlySet<string>>(
+    () => new Set(this.followedRows().map((row) => row.category)),
+  );
   /** A first read is in flight and nothing is cached to show meanwhile. */
-  readonly loading = signal(false);
+  readonly loading = firstLoad(this.saved, this.followed);
+  /** The lists have been read at least once, so a count of them means something. */
+  readonly known = settled(this.saved, this.followed);
 
   readonly savedCount = computed(() => this.bookmarks().size);
-
-  constructor() {
-    effect(() => {
-      const uid = this.session.identity()?.uid ?? null;
-      this.cache.version();
-      untracked(() => void this.load(uid));
-    });
-  }
 
   isBookmarked(slug: string | null | undefined): boolean {
     return !!slug && this.bookmarks().has(slug);
@@ -54,7 +70,7 @@ export class ReaderStore {
 
   /** Save or unsave; resolves to the new state, or null if it failed. */
   async toggleBookmark(slug: string): Promise<boolean | null> {
-    const path = `/api/me/bookmarks/${encodeURIComponent(slug)}`;
+    const path = `${BOOKMARKS}/${encodeURIComponent(slug)}`;
     const saved = !this.isBookmarked(slug);
     try {
       await (saved ? this.api.post(path) : this.api.delete(path));
@@ -62,7 +78,11 @@ export class ReaderStore {
       toastFailure(this.toasts, cause);
       return null;
     }
-    this.bookmarks.update((set) => toggled(set, slug, saved));
+    // Show the new state at once; invalidating re-reads the server's copy
+    // behind it without blanking the list on the way.
+    if (this.saved.hasValue()) {
+      this.saved.set(rowsWith(this.saved.value(), { slug }, "slug", saved));
+    }
     this.cache.invalidate();
     this.toasts.success(saved ? "Article saved." : "Removed from saved.");
     return saved;
@@ -70,7 +90,7 @@ export class ReaderStore {
 
   /** Follow or unfollow a category; resolves to the new state, or null. */
   async toggleSubscription(category: string): Promise<boolean | null> {
-    const path = `/api/me/subscriptions/${encodeURIComponent(category)}`;
+    const path = `${SUBSCRIPTIONS}/${encodeURIComponent(category)}`;
     const following = !this.isSubscribed(category);
     try {
       await (following ? this.api.post(path) : this.api.delete(path));
@@ -78,7 +98,11 @@ export class ReaderStore {
       toastFailure(this.toasts, cause);
       return null;
     }
-    this.subscriptions.update((set) => toggled(set, category, following));
+    if (this.followed.hasValue()) {
+      this.followed.set(
+        rowsWith(this.followed.value(), { category }, "category", following),
+      );
+    }
     this.cache.invalidate();
     this.toasts.success(
       following
@@ -125,57 +149,15 @@ export class ReaderStore {
       return false;
     }
   }
-
-  private async load(uid: string | null): Promise<void> {
-    const current = this.latest.begin();
-    if (!uid) {
-      this.bookmarks.set(new Set());
-      this.subscriptions.set(new Set());
-      this.known.set(false);
-      this.loading.set(false);
-      return;
-    }
-    const nothingCached =
-      !this.cache.peek("/api/me/bookmarks") &&
-      !this.cache.peek("/api/me/subscriptions");
-    if (nothingCached && !this.known()) {
-      this.loading.set(true);
-    }
-    const shared = { quiet: true, current };
-    const [bookmarks, subscriptions] = await Promise.all([
-      this.cache.load<{ slug: string }[]>(
-        "/api/me/bookmarks",
-        (items) => this.bookmarks.set(new Set(items.map((item) => item.slug))),
-        shared,
-      ),
-      this.cache.load<{ category: string }[]>(
-        "/api/me/subscriptions",
-        (items) =>
-          this.subscriptions.set(new Set(items.map((item) => item.category))),
-        shared,
-      ),
-    ]);
-    if (!current()) {
-      return;
-    }
-    this.loading.set(false);
-    // Reader state is decorative: a failed read leaves the last known lists.
-    if (bookmarks.painted || subscriptions.painted) {
-      this.known.set(true);
-    }
-  }
 }
 
-function toggled(
-  set: ReadonlySet<string>,
-  value: string,
-  on: boolean,
-): ReadonlySet<string> {
-  const next = new Set(set);
-  if (on) {
-    next.add(value);
-  } else {
-    next.delete(value);
-  }
-  return next;
+/** The rows with `row` added or removed, matched on `key`. */
+function rowsWith<T, K extends keyof T>(
+  rows: readonly T[],
+  row: T,
+  key: K,
+  present: boolean,
+): T[] {
+  const without = rows.filter((existing) => existing[key] !== row[key]);
+  return present ? [...without, row] : without;
 }

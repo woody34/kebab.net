@@ -176,10 +176,6 @@ export class ReviewQueuePage {
   readonly loading = this.reviews.queueLoading;
   readonly busy = signal<string | null>(null);
 
-  constructor() {
-    void this.reviews.loadQueue();
-  }
-
   meta(item: ReviewQueueItem, verb: "submitted" | "approved"): string {
     const age = queueAge(item.updatedAt);
     return age ? `${item.category} · ${verb} ${age}` : item.category;

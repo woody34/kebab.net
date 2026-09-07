@@ -1,10 +1,5 @@
-import { Service, inject, signal } from "@angular/core";
-import {
-  ApiService,
-  describeError,
-  isCancelled,
-  toastFailure,
-} from "../api.service";
+import { Service, computed, inject } from "@angular/core";
+import { ApiService, isCancelled, toastFailure } from "../api.service";
 import { DataCache } from "../data-cache.service";
 import {
   AppearanceEditor,
@@ -12,13 +7,20 @@ import {
   TenantStore,
 } from "../tenant.service";
 import { ToastStore } from "../shared/toast.service";
+import {
+  cachedResource,
+  errorText,
+  firstLoad,
+  valueOr,
+} from "../shared/cached-resource";
 
 const PATH = "/api/control/appearance";
+const NO_OVERLAY: AppearanceOverlay = {};
 
 /**
  * The tenant's appearance overlay as the Control page edits it. A save or
- * logo upload seeds the cache with the server's answer and reloads the
- * live tenant config so the toolbar changes at once.
+ * logo upload seeds the resource and the cache with the server's answer and
+ * reloads the live tenant config so the toolbar changes at once.
  */
 @Service()
 export class AppearanceStore {
@@ -27,20 +29,16 @@ export class AppearanceStore {
   private readonly tenant = inject(TenantStore);
   private readonly cache = inject(DataCache).scope("control");
 
-  readonly overlay = signal<AppearanceOverlay>({});
-  readonly error = signal<string | null>(null);
-  readonly loading = signal(true);
+  private readonly editor = cachedResource<AppearanceEditor | null>(
+    this.cache,
+    () => PATH,
+    null,
+  );
+  private readonly stored = valueOr(this.editor, null);
 
-  async load(): Promise<void> {
-    const { error } = await this.cache.load<AppearanceEditor>(
-      PATH,
-      (editor) => this.overlay.set(editor.overlay ?? {}),
-      { loading: this.loading },
-    );
-    if (error) {
-      this.error.set(describeError(error));
-    }
-  }
+  readonly overlay = computed(() => this.stored()?.overlay ?? NO_OVERLAY);
+  readonly error = errorText(this.editor);
+  readonly loading = firstLoad(this.editor);
 
   async save(overlay: AppearanceOverlay): Promise<boolean> {
     try {
@@ -77,7 +75,7 @@ export class AppearanceStore {
   }
 
   private apply(editor: AppearanceEditor): void {
-    this.overlay.set(editor.overlay);
+    this.editor.set(editor);
     this.cache.put(PATH, editor);
   }
 }
