@@ -16,6 +16,8 @@ import {
 } from "@angular/router";
 import { AppComponent } from "./app/app.component";
 import { ViewTransitions } from "./app/shared/view-transitions.service";
+import { HeldViewportScroller } from "./app/shared/scroll-hold";
+import { ViewportScroller } from "@angular/common";
 import { KebabTitleStrategy } from "./app/shared/title-strategy.service";
 import { authInterceptor } from "./app/api.service";
 import {
@@ -145,6 +147,7 @@ bootstrapApplication(AppComponent, {
   providers: [
     provideZoneChangeDetection(),
     { provide: TitleStrategy, useClass: KebabTitleStrategy },
+    { provide: ViewportScroller, useClass: HeldViewportScroller },
     provideHttpClient(withXhr(), withInterceptors([authInterceptor])),
     provideRouter(
       routes,

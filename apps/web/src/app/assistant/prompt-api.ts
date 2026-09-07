@@ -21,6 +21,12 @@ export interface AskOptions {
    * large to carry forward into later turns.
    */
   remember?: string;
+  /**
+   * Constrain the reply to this JSON schema. Used for the one-shot routing
+   * question (which tool, what argument); the reply is not streamed and
+   * engines that keep a transcript leave it out.
+   */
+  json?: object;
 }
 
 /** The one session shape the rest of the app knows about. */
@@ -84,7 +90,10 @@ interface PlatformCreateOptions {
 }
 
 interface PlatformSession {
-  prompt(text: string, options?: { signal?: AbortSignal }): Promise<string>;
+  prompt(
+    text: string,
+    options?: { signal?: AbortSignal; responseConstraint?: object },
+  ): Promise<string>;
   promptStreaming?: (
     text: string,
     options?: { signal?: AbortSignal },
@@ -213,6 +222,12 @@ export async function createSession(
 function wrap(session: PlatformSession): AssistantSession {
   return {
     async prompt(text, options) {
+      if (options?.json) {
+        return session.prompt(text, {
+          signal: options.signal,
+          responseConstraint: options.json,
+        });
+      }
       const stream = options?.onDelta
         ? session.promptStreaming?.(text, { signal: options.signal })
         : undefined;

@@ -1,5 +1,10 @@
 import { Service, computed, inject } from "@angular/core";
-import { ApiService, isCancelled, toastFailure } from "./api.service";
+import {
+  ApiService,
+  describeError,
+  isCancelled,
+  toastFailure,
+} from "./api.service";
 import { ToastStore } from "./shared/toast.service";
 import { SessionStore } from "./session.service";
 import { DataCache } from "./data-cache.service";
@@ -52,6 +57,11 @@ export class ProfileStore {
    * other field, reverting anything edited elsewhere since it was loaded.
    */
   async save(changes: Omit<Profile, "photoUrl">): Promise<boolean> {
+    return (await this.trySave(changes)) === null;
+  }
+
+  /** Save, and say why when it fails: null on success, else the reason. */
+  async trySave(changes: Omit<Profile, "photoUrl">): Promise<string | null> {
     try {
       this.set(
         await this.api.patch<Profile>(
@@ -61,11 +71,11 @@ export class ProfileStore {
       );
     } catch (cause) {
       toastFailure(this.toasts, cause);
-      return false;
+      return describeError(cause);
     }
     this.toasts.success("Profile saved.");
     await this.session.refresh();
-    return true;
+    return null;
   }
 
   /** Resolves to null when a newer upload cancelled this one. */

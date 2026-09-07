@@ -1,5 +1,6 @@
 import {
   Component,
+  ElementRef,
   computed,
   effect,
   inject,
@@ -7,6 +8,7 @@ import {
   linkedSignal,
   signal,
   untracked,
+  viewChild,
 } from "@angular/core";
 import { Router, RouterLink } from "@angular/router";
 import { ApiError, describeError } from "../api.service";
@@ -31,6 +33,9 @@ import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
 import { AutoGrowDirective } from "../shared/auto-grow.directive";
 import { IconComponent } from "../shared/icon.component";
 import { BusyButtonComponent } from "../shared/busy-button.component";
+import { KeyHintDirective } from "../shared/key-hint.directive";
+import { AgentAccess } from "../agent/agent-access.service";
+import { GuideStep, articleTools, collectSteps } from "../agent/article-tools";
 
 @Component({
   selector: "kb-article",
@@ -47,6 +52,7 @@ import { BusyButtonComponent } from "../shared/busy-button.component";
     SlideIndicatorDirective,
     IconComponent,
     BusyButtonComponent,
+    KeyHintDirective,
   ],
   template: `
     <div class="kb-layout" [class.solo]="!tenant.copy().showSideNav">
@@ -58,6 +64,45 @@ import { BusyButtonComponent } from "../shared/busy-button.component";
         [class.is-loading]="loading()"
         [attr.aria-busy]="loading()"
       >
+        <!-- Guide mode: an agent (or the reader) steps through the article;
+             the pill names the step in focus and moves it. -->
+        @if (guide(); as guide) {
+          <div
+            class="agent-guide glass2"
+            role="status"
+            aria-live="polite"
+            (keydown.escape)="endGuide()"
+          >
+            <span class="agent-guide-dot" aria-hidden="true"></span>
+            <span class="agent-guide-text">
+              <strong>Step {{ guide.step }} of {{ guide.total }}</strong>
+              <span class="agent-guide-label">{{ guide.label }}</span>
+            </span>
+            <span class="agent-guide-actions">
+              <button
+                type="button"
+                class="quiet"
+                [disabled]="guide.step <= 1"
+                (click)="moveGuide(-1)"
+                aria-label="Previous step"
+              >
+                <kb-icon name="chevron" [size]="16" class="flip" />
+              </button>
+              <button
+                type="button"
+                class="quiet"
+                [disabled]="guide.step >= guide.total"
+                (click)="moveGuide(1)"
+                aria-label="Next step"
+              >
+                <kb-icon name="chevron" [size]="16" />
+              </button>
+              <button type="button" class="quiet" (click)="endGuide()">
+                Done <kbd kbKey="esc">esc</kbd>
+              </button>
+            </span>
+          </div>
+        }
         @if (error()) {
           <div class="glass status-card">
             <kb-status
@@ -442,6 +487,60 @@ export class ArticlePage {
   );
   readonly changedOpen = signal(false);
   readonly busy = signal<string | null>(null);
+
+  // ---- Guide mode (WebMCP): see ../agent/article-tools.ts ----
+  private readonly access = inject(AgentAccess);
+  private readonly hostElement =
+    inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly body = viewChild(ArticleBodyComponent);
+  /** The step an agent has put in focus, with the total for the pill. */
+  readonly guide = signal<{
+    step: number;
+    total: number;
+    label: string;
+  } | null>(null);
+  readonly guideStep = computed(() => this.guide()?.step ?? null);
+
+  bodyRoot(): HTMLElement | null {
+    return this.hostElement.querySelector<HTMLElement>("article.markdown");
+  }
+
+  /** Scroll a step into view, mark it, and update the pill. */
+  focusStep(step: GuideStep, total: number): void {
+    this.clearStepMarks();
+    step.heading.classList.add("agent-step");
+    for (const el of step.body) {
+      el.classList.add("agent-step-body");
+    }
+    step.heading.scrollIntoView({ behavior: "smooth", block: "center" });
+    this.guide.set({ step: step.number, total, label: step.label });
+  }
+
+  moveGuide(delta: number): void {
+    const steps = collectSteps(this.bodyRoot());
+    const current = this.guideStep() ?? 0;
+    const next = steps.find((s) => s.number === current + delta);
+    if (next) {
+      this.focusStep(next, steps.length);
+    }
+  }
+
+  endGuide(): void {
+    this.clearStepMarks();
+    this.guide.set(null);
+  }
+
+  closeImage(): void {
+    this.body()?.closePreview();
+  }
+
+  private clearStepMarks(): void {
+    for (const el of this.hostElement.querySelectorAll(
+      ".agent-step, .agent-step-body",
+    )) {
+      el.classList.remove("agent-step", "agent-step-body");
+    }
+  }
   readonly relativeWhen = relativeWhen;
 
   /**
@@ -466,6 +565,26 @@ export class ArticlePage {
   private readonly titles = inject(KebabTitleStrategy);
 
   constructor() {
+    this.access.expose(articleTools(this));
+    this.access.describePage(() => {
+      const article = this.detail();
+      const steps = collectSteps(this.bodyRoot());
+      return {
+        kind: "article",
+        slug: this.slug(),
+        title: this.head()?.title ?? null,
+        category: this.head()?.category ?? null,
+        version: article?.version ?? null,
+        publishedAt: article?.publishedAt ?? null,
+        freshness: this.freshness() || null,
+        stale: article?.stale ?? null,
+        stepCount: steps.length,
+        stepInFocus: this.guideStep(),
+        saved: this.bookmarked(),
+        followingCategory: this.subscribed(),
+        screenshotOpen: !!this.view(),
+      };
+    });
     // The route title is a placeholder until the record names itself.
     effect(() => {
       const head = this.head();
@@ -490,6 +609,7 @@ export class ArticlePage {
         this.voteMessage.set(null);
         this.voted.set(null);
         this.changedOpen.set(false);
+        this.guide.set(null);
       });
     });
     effect(() => {

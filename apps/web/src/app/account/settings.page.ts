@@ -32,6 +32,8 @@ import { SlideIndicatorDirective } from "../shared/slide-indicator.directive";
 import { AutoGrowDirective } from "../shared/auto-grow.directive";
 import { BusyButtonComponent } from "../shared/busy-button.component";
 import { CheckboxComponent } from "../shared/checkbox.component";
+import { IconComponent } from "../shared/icon.component";
+import { AgentAccess } from "../agent/agent-access.service";
 
 @Component({
   selector: "kb-settings",
@@ -44,6 +46,7 @@ import { CheckboxComponent } from "../shared/checkbox.component";
     BusyButtonComponent,
     CheckboxComponent,
     FormField,
+    IconComponent,
   ],
   template: `
     <main id="kb-main" class="narrower">
@@ -58,7 +61,12 @@ import { CheckboxComponent } from "../shared/checkbox.component";
       @if (profiles.error(); as message) {
         <kb-status kind="error" [title]="message" />
       }
-      <section class="surface-card pad glass">
+      <section
+        id="profile"
+        class="surface-card pad glass"
+        [class.attention]="attention() === 'profile'"
+        (animationend)="attention.set(null)"
+      >
         <h2>Profile</h2>
         @if (profiles.loading()) {
           <kb-status kind="loading" title="Loading your profile" />
@@ -125,10 +133,7 @@ import { CheckboxComponent } from "../shared/checkbox.component";
                 >Do not enter PHI or patient information.</span
               >
             </label>
-            <label
-              kbCheckbox
-              [formField]="profileForm.displayConsent"
-            >
+            <label kbCheckbox [formField]="profileForm.displayConsent">
               <strong>
                 Show my name and photo on articles I review &amp; approve
               </strong>
@@ -155,7 +160,12 @@ import { CheckboxComponent } from "../shared/checkbox.component";
           </form>
         }
       </section>
-      <section class="surface-card pad glass card-gap">
+      <section
+        id="appearance"
+        class="surface-card pad glass card-gap"
+        [class.attention]="attention() === 'appearance'"
+        (animationend)="attention.set(null)"
+      >
         <h2>Appearance</h2>
         <p class="page-lede">
           Theme for this device. Printing always uses the light palette.
@@ -230,11 +240,88 @@ import { CheckboxComponent } from "../shared/checkbox.component";
           }
         }
       </section>
+      <section
+        id="agent"
+        class="surface-card pad glass card-gap"
+        [class.attention]="attention() === 'agent'"
+        (animationend)="attention.set(null)"
+      >
+        <h2>Agent access</h2>
+        <p class="page-lede">
+          Let an AI agent in your browser work this app for you: search and open
+          articles, walk you through steps, ask the assistant, and handle your
+          settings. Anything that changes shared data asks you first, and every
+          call is listed here.
+        </p>
+        <label
+          kbCheckbox
+          name="agentAccess"
+          [checked]="agent.enabled()"
+          (checkedChange)="agent.setEnabled($event)"
+          style="margin-top: 14px"
+        >
+          <strong>Allow browser agents to use this app</strong>
+        </label>
+        <p class="agent-support" [class.is-off]="!agent.supported">
+          @if (agent.supported) {
+            <kb-icon name="check" [size]="14" />
+            Your browser supports WebMCP.
+          } @else if (agent.enabled()) {
+            Turned on, but this browser has no agent yet. Tools appear as soon
+            as one does: Chrome 146 or newer with WebMCP enabled in
+            chrome://flags.
+          } @else {
+            This browser has no agent yet. It needs Chrome 146 or newer with
+            WebMCP enabled in chrome://flags; the choice is saved either way.
+          }
+        </p>
+        @if (agent.enabled() && agent.supported) {
+          <h3 class="agent-subhead">Available right now</h3>
+          @if (agent.exposed().length === 0) {
+            <p class="page-lede">No tools on this page.</p>
+          } @else {
+            <ul class="agent-tools">
+              @for (tool of agent.exposed(); track tool.name) {
+                <li
+                  class="agent-tool"
+                  [class.is-readonly]="tool.readOnly"
+                  [class.asks]="tool.asks"
+                  [title]="tool.description"
+                >
+                  <code>{{ tool.name }}</code>
+                  @if (tool.asks) {
+                    <span class="agent-tool-tag">asks first</span>
+                  } @else if (tool.readOnly) {
+                    <span class="agent-tool-tag">read only</span>
+                  }
+                </li>
+              }
+            </ul>
+          }
+          <h3 class="agent-subhead">Recent activity</h3>
+          @if (agent.activity().length === 0) {
+            <p class="page-lede">Nothing yet.</p>
+          } @else {
+            <ol class="agent-log">
+              @for (entry of agent.activity(); track entry.at + entry.tool) {
+                <li [class.is-error]="!entry.ok">
+                  <code>{{ entry.tool }}</code>
+                  <span class="agent-log-summary">{{ entry.summary }}</span>
+                  <time [attr.datetime]="entry.at">{{
+                    relativeWhen(entry.at)
+                  }}</time>
+                </li>
+              }
+            </ol>
+          }
+        }
+      </section>
     </main>
   `,
 })
 export class SettingsPage {
   readonly session = inject(SessionStore);
+  readonly agent = inject(AgentAccess);
   readonly tenant = inject(TenantStore);
   readonly inbox = inject(InboxStore);
   private readonly toasts = inject(ToastStore);

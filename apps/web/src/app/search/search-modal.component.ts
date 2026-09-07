@@ -424,7 +424,9 @@ export class SearchModalComponent {
       this.mirrorTimer = null;
     }
     this.overlay.releaseFocus();
-    this.close();
+    // No close here: the article URL carries no ?search=, so the palette
+    // leaves with the page transition and its panel morphs into the toolbar
+    // search field.
     void this.leaveTo(slug);
   }
 

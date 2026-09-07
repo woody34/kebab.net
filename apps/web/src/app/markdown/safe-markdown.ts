@@ -32,6 +32,8 @@ export type ArticleBlock =
   | { kind: "standards"; scope: string; citations: StandardsCitation[] }
   | { kind: "missing-media"; filename: string; label: string };
 
+export type VideoBlock = Extract<ArticleBlock, { kind: "video" }>;
+
 /** Intrinsic size of one image, as measured by the server at ingest. */
 export interface ImageSize {
   width: number;

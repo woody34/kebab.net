@@ -1,14 +1,14 @@
 import {
   Component,
-  ElementRef,
   computed,
   effect,
+  ElementRef,
   inject,
+  injectAsync,
+  onIdle,
   signal,
   untracked,
   viewChild,
-  injectAsync,
-  onIdle,
 } from "@angular/core";
 import { RouterLink } from "@angular/router";
 import { ArticlesStore } from "../articles.service";
@@ -22,6 +22,7 @@ import {
   Shortcuts,
   isEditable,
 } from "../shared/key-hint.directive";
+import { AssistantDock } from "./assistant-dock.service";
 import { DismissableDirective } from "../shared/dismissable.directive";
 import { FocusTrapDirective } from "../shared/focus-trap.directive";
 
@@ -240,6 +241,28 @@ import { FocusTrapDirective } from "../shared/focus-trap.directive";
                         </svg>
                       </span>
                       <div class="assistant-body">
+                        @if (turn.action(); as action) {
+                          <span
+                            class="assistant-action"
+                            [class.failed]="!action.ok"
+                            role="status"
+                          >
+                            <svg
+                              aria-hidden="true"
+                              width="12"
+                              height="12"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                            >
+                              <path d="M13 2 4 14h7l-1 8 9-12h-7z" />
+                            </svg>
+                            {{ action.label }}
+                          </span>
+                        }
                         @if (turn.state() === "thinking") {
                           <span class="assistant-dots" aria-label="Thinking">
                             <i></i><i></i><i></i>
@@ -620,6 +643,19 @@ export class AssistantWidgetComponent {
   /** Closing pops without the typing dots. */
   readonly quiet = signal(false);
   private readonly shortcuts = inject(Shortcuts);
+  private readonly dock = inject(AssistantDock);
+  /** A tool (see agent/shell-tools) asked for the panel: open it, once. */
+  private readonly openOnRequest = effect(() => {
+    if (this.dock.openRequests() > 0) {
+      untracked(() => {
+        if (!this.panel.active()) {
+          this.quiet.set(false);
+          this.popping.set(true);
+          this.panel.show();
+        }
+      });
+    }
+  });
 
   onBubbleAnimationEnd(event: AnimationEvent): void {
     if (event.animationName === "kb-bubble-wiggle") {

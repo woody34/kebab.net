@@ -123,6 +123,20 @@ export async function createWebLlmSession(
 
   return {
     async prompt(text, ask) {
+      if (ask?.json) {
+        // A routing question: grammar-constrained JSON, no streaming, and
+        // kept out of the transcript so it never shapes later answers.
+        const reply = await engine.chat.completions.create({
+          messages: [system, { role: "user", content: text }],
+          temperature: 0,
+          max_tokens: 120,
+          response_format: {
+            type: "json_object",
+            schema: JSON.stringify(ask.json),
+          },
+        });
+        return reply.choices[0]?.message?.content ?? "";
+      }
       const messages = [...history, { role: "user" as const, content: text }];
       const stream = await engine.chat.completions.create({
         stream: true,

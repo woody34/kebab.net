@@ -78,7 +78,8 @@ export class DismissableDirective {
     const ignore = this.ignore();
     if (
       path.includes(this.host.nativeElement) ||
-      (ignore && path.includes(ignore))
+      (ignore && path.includes(ignore)) ||
+      kept(path)
     ) {
       return;
     }
@@ -86,6 +87,9 @@ export class DismissableDirective {
   }
 
   onEscape(event: Event): void {
+    if (kept(event.composedPath())) {
+      return;
+    }
     event.preventDefault();
     this.dismiss();
   }
@@ -126,6 +130,17 @@ export class DismissableDirective {
       this.opener.focus();
     }
   }
+}
+
+/**
+ * A layer marked `data-dismiss-keep` (the agent's confirm dialog) sits on
+ * top of everything; answering it is not a click "outside" the panel that
+ * asked, and its Escape is its own.
+ */
+function kept(path: EventTarget[]): boolean {
+  return path.some(
+    (node) => node instanceof Element && node.hasAttribute("data-dismiss-keep"),
+  );
 }
 
 function elementOf(value: Element | null | undefined): HTMLElement | null {

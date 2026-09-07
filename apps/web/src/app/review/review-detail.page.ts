@@ -25,6 +25,8 @@ import { ViewTransitions } from "../shared/view-transitions.service";
 import { AutoGrowDirective } from "../shared/auto-grow.directive";
 import { BusyButtonComponent } from "../shared/busy-button.component";
 import { DismissableDirective } from "../shared/dismissable.directive";
+import { AgentAccess } from "../agent/agent-access.service";
+import { reviewDetailTools } from "../agent/review-tools";
 
 @Component({
   selector: "kb-review-detail",
@@ -377,6 +379,20 @@ export class ReviewDetailPage {
   private readonly titles = inject(KebabTitleStrategy);
 
   constructor() {
+    const access = inject(AgentAccess);
+    access.expose(reviewDetailTools(this, access));
+    access.describePage(() => {
+      const detail = this.detail();
+      return {
+        kind: "review",
+        articleId: this.articleId(),
+        title: detail?.article.title ?? null,
+        category: detail?.article.category ?? null,
+        state: detail?.review?.state ?? null,
+        approvalsRemaining: detail?.review?.merge.approvalsRemaining ?? null,
+        blockers: detail?.review?.merge.unmetReasons ?? [],
+      };
+    });
     effect(() => {
       const title = this.detail()?.article.title;
       if (title) {
@@ -515,6 +531,11 @@ export class ReviewDetailPage {
         await this.reviews.drive(id, "reject");
       }
     });
+  }
+
+  /** A note for the author that decides nothing; used by the agent tools. */
+  castComment(comment: string): Promise<boolean> {
+    return this.reviews.castVerdict(this.articleId(), "Comment", comment);
   }
 
   drive(action: DriveAction): Promise<void> {

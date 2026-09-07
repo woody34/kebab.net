@@ -1,22 +1,31 @@
-import { Service, signal } from "@angular/core";
-import { Presence } from "../shared/presence";
+import { Service, computed, effect, inject, signal } from "@angular/core";
+import { toSignal } from "@angular/core/rxjs-interop";
+import { Router } from "@angular/router";
+
+/** Query parameter that holds the search palette open: `?search=1`. */
+export const SEARCH_PARAM = "search";
 
 /**
- * Open/closed state of the search modal, shared as a signal so any page can
- * summon the modal without a window-level event bus. Closing keeps the modal
- * mounted briefly so it can animate out.
+ * Open/closed state of the search modal, kept in the URL (`?search=1`) so
+ * opening and closing are router navigations and run as view transitions:
+ * the field the reader pressed, the toolbar pill or the hero bar, morphs
+ * into the palette and back. Back closes it, and a shared link opens it.
  */
 @Service()
 export class SearchOverlay {
-  /** How long the modal takes to animate out; callers can wait for it. */
+  /** Grace after closing before dependent cleanup runs; callers can wait for it. */
   static readonly EXIT_MS = 160;
-  private readonly presence = new Presence(SearchOverlay.EXIT_MS);
+  private readonly router = inject(Router);
+  private readonly params = toSignal(
+    this.router.routerState.root.queryParamMap,
+    { initialValue: this.router.routerState.root.snapshot.queryParamMap },
+  );
 
-  /** Mounted in the DOM, including while animating out. */
-  readonly open = this.presence.mounted;
-  /** Animating out; keyboard handling should ignore this phase. */
-  readonly closing = this.presence.closing;
-  readonly active = this.presence.active;
+  /** Mounted in the DOM. */
+  readonly open = computed(() => this.params().has(SEARCH_PARAM));
+  /** Kept for callers; the router transition carries the exit now. */
+  readonly closing = signal(false).asReadonly();
+  readonly active = this.open;
 
   /**
    * Term a result was just chosen for. The knowledge base keeps filtering by
@@ -39,12 +48,26 @@ export class SearchOverlay {
    */
   private returnFocusTo: HTMLElement | null = null;
 
+  constructor() {
+    // One element may carry `view-transition-name: search-field` at a time.
+    // While the palette is open its panel has it, so the trigger gives it
+    // up (see styles: `[data-search-open]`). The effect runs before the
+    // render the transition captures, so both states are consistent.
+    effect(() => {
+      document.documentElement.toggleAttribute("data-search-open", this.open());
+    });
+  }
+
   show(): void {
-    if (!this.presence.mounted()) {
-      const active = document.activeElement;
-      this.returnFocusTo = active instanceof HTMLElement ? active : null;
+    if (this.open()) {
+      return;
     }
-    this.presence.show();
+    const active = document.activeElement;
+    this.returnFocusTo = active instanceof HTMLElement ? active : null;
+    void this.router.navigate([], {
+      queryParams: { [SEARCH_PARAM]: "1" },
+      queryParamsHandling: "merge",
+    });
   }
 
   /** Leaving for another page: the destination owns focus, not the trigger. */
@@ -53,13 +76,23 @@ export class SearchOverlay {
   }
 
   close(): void {
-    this.presence.hide();
+    if (!this.open()) {
+      return;
+    }
     const target = this.returnFocusTo;
     this.returnFocusTo = null;
-    // Only take focus back if the modal still had it; choosing a result
-    // navigates, and that page owns focus from then on.
-    if (target?.isConnected && document.activeElement !== target) {
-      target.focus();
-    }
+    void this.router
+      .navigate([], {
+        queryParams: { [SEARCH_PARAM]: null },
+        queryParamsHandling: "merge",
+        replaceUrl: true,
+      })
+      .then(() => {
+        // Only take focus back if the modal still had it; choosing a result
+        // navigates, and that page owns focus from then on.
+        if (target?.isConnected && document.activeElement !== target) {
+          target.focus({ preventScroll: true });
+        }
+      });
   }
 }

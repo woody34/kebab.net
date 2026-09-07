@@ -10,9 +10,8 @@ import {
 } from "@angular/core";
 import { Router } from "@angular/router";
 import { parseMarkdown } from "./safe-markdown";
-import type { ImageSize } from "./safe-markdown";
+import type { ImageSize, VideoBlock } from "./safe-markdown";
 import { ArticleImageSize } from "../models";
-import { seekWalkthroughFromChapter } from "./seek-walkthrough";
 import { TenantStore } from "../tenant.service";
 import {
   ImagePreviewRequest,
@@ -20,43 +19,43 @@ import {
 } from "./markdown-media.directive";
 import { ImagePreviewComponent } from "./image-preview.component";
 
+/** The dialog's content: one screenshot, or the walkthrough card. */
+type PreviewState =
+  | { kind: "image"; request: ImagePreviewRequest }
+  | { kind: "video"; block: VideoBlock; startAt: number | null };
+
 @Component({
   selector: "kb-article-body",
   imports: [MarkdownMediaDirective, ImagePreviewComponent],
   template: `
     <article class="markdown" kbMarkdownMedia (preview)="openPreview($event)">
-      @for (block of blocks(); track $index) {
+      @for (block of blocks(); track $index; let blockIndex = $index) {
         @switch (block.kind) {
           @case ("html") {
             <div [innerHTML]="block.html"></div>
           }
           @case ("video") {
-            <section class="walkthrough glass" aria-label="Walkthrough video">
-              <div class="player" [class.started]="isStarted($index)">
+            <!-- The card is the poster. Play (or a chapter) opens it in the
+                 preview frame, which grows out of this section. -->
+            <section
+              class="walkthrough glass"
+              aria-label="Walkthrough video"
+              [attr.data-src]="block.src"
+            >
+              <div class="player">
                 <video
                   [src]="block.src"
-                  [controls]="isStarted($index)"
                   preload="metadata"
                   playsinline
+                  tabindex="-1"
                   [attr.aria-label]="videoLabel(block.caption)"
-                  (play)="markStarted($index)"
                   (error)="mediaFailed.set(true)"
-                >
-                  @if (block.captions; as track) {
-                    <track
-                      kind="captions"
-                      [src]="track.src"
-                      [srclang]="track.language"
-                      [label]="track.label"
-                      default
-                    />
-                  }
-                </video>
-                @if (!isStarted($index) && !mediaFailed()) {
+                ></video>
+                @if (!mediaFailed()) {
                   <button
                     type="button"
                     class="player-cover"
-                    (click)="start($event, $index)"
+                    (click)="openVideo(blockIndex, null)"
                   >
                     <span class="player-mark">{{
                       tenant.config()?.logoText ?? "Knowledge Base"
@@ -92,8 +91,7 @@ import { ImagePreviewComponent } from "./image-preview.component";
                       <span class="sr-only">{{ block.caption }}</span>
                     }
                   </button>
-                }
-                @if (mediaFailed()) {
+                } @else {
                   <div class="player-cover static">
                     <p class="error">Walkthrough could not be loaded.</p>
                   </div>
@@ -107,7 +105,7 @@ import { ImagePreviewComponent } from "./image-preview.component";
                   @for (chapter of block.chapters; track chapter.label) {
                     <button
                       type="button"
-                      (click)="jumpToChapter($event, chapter.startSec, $index)"
+                      (click)="openVideo(blockIndex, chapter.startSec)"
                     >
                       {{ chapter.label }}
                     </button>
@@ -149,12 +147,21 @@ import { ImagePreviewComponent } from "./image-preview.component";
       }
     </article>
     @if (preview(); as preview) {
-      <kb-image-preview
-        [src]="preview.src"
-        [alt]="preview.alt"
-        [placeholder]="preview.placeholder"
-        (closed)="closePreview()"
-      />
+      @if (preview.kind === "video") {
+        <kb-image-preview
+          [video]="preview.block"
+          [startAt]="preview.startAt"
+          (progress)="remember(preview.block.src, $event)"
+          (closed)="closePreview()"
+        />
+      } @else {
+        <kb-image-preview
+          [src]="preview.request.src"
+          [alt]="preview.request.alt"
+          [placeholder]="preview.request.placeholder"
+          (closed)="closePreview()"
+        />
+      }
     }
   `,
 })
@@ -192,17 +199,23 @@ export class ArticleBodyComponent {
     parseMarkdown(this.markdown() ?? "", { images: this.imageSizes() }),
   );
   readonly mediaFailed = signal(false);
-  /** The screenshot a reader asked to see at full resolution, if any. */
-  readonly preview = signal<ImagePreviewRequest | null>(null);
-  /** Block indexes whose video has been started; the glass cover is gone. */
-  readonly started = signal<ReadonlySet<number>>(new Set());
+  /** What the reader asked to see full size: a screenshot or the walkthrough. */
+  readonly preview = signal<PreviewState | null>(null);
+  /** Chapter start handed to the frame when a chapter was the way in. */
+  private pendingStart: number | null = null;
+  /**
+   * How far each walkthrough has been watched, by source, so closing and
+   * reopening the frame carries on rather than starting over. A watch that
+   * ran to the end is forgotten so the next press starts fresh.
+   */
+  private readonly positions = new Map<string, number>();
 
   constructor() {
     effect(() => {
       this.markdown();
       untracked(() => {
         this.mediaFailed.set(false);
-        this.started.set(new Set());
+        this.positions.clear();
       });
     });
     effect(() => {
@@ -219,25 +232,65 @@ export class ArticleBodyComponent {
    */
   private syncPreview(src: string | null): void {
     if (src) {
-      const image = this.thumbnail(src);
+      const clip = this.videoBlock(src);
+      const image = clip ? null : this.thumbnail(src);
       this.clearThumbnailNames();
-      this.preview.set({
-        src,
-        alt: image?.alt ?? "",
-        placeholder: image?.currentSrc || image?.src || src,
-      });
+      this.preview.set(
+        clip
+          ? { kind: "video", block: clip, startAt: this.pendingStart }
+          : {
+              kind: "image",
+              request: {
+                src,
+                alt: image?.alt ?? "",
+                placeholder: image?.currentSrc || image?.src || src,
+              },
+            },
+      );
+      this.pendingStart = null;
       this.lastView = src;
       return;
     }
     this.preview.set(null);
-    const image = this.lastView ? this.thumbnail(this.lastView) : null;
+    const media = this.lastView ? this.media(this.lastView) : null;
+    const resume = this.lastView ? this.positions.get(this.lastView) : null;
     this.lastView = null;
-    if (image) {
-      image.style.viewTransitionName = "preview-image";
+    const poster = media?.querySelector("video");
+    if (poster && resume) {
+      // The card shows the frame the reader left on, not the opening one.
+      poster.currentTime = resume;
+    }
+    if (media) {
+      media.style.viewTransitionName = "preview-image";
       setTimeout(() => {
-        image.style.viewTransitionName = "";
+        media.style.viewTransitionName = "";
       }, 600);
     }
+  }
+
+  private videoBlock(src: string): VideoBlock | null {
+    return (
+      this.blocks().find(
+        (block): block is VideoBlock =>
+          block.kind === "video" && block.src === src,
+      ) ?? null
+    );
+  }
+
+  /** The inline element a `?view=` value grows out of: thumbnail or card. */
+  private media(src: string): HTMLElement | null {
+    return this.thumbnail(src) ?? this.walkthrough(src);
+  }
+
+  private walkthrough(src: string): HTMLElement | null {
+    for (const section of this.host.nativeElement.querySelectorAll<HTMLElement>(
+      "section.walkthrough",
+    )) {
+      if (section.dataset["src"] === src) {
+        return section;
+      }
+    }
+    return null;
   }
 
   private thumbnail(src: string): HTMLImageElement | null {
@@ -252,10 +305,10 @@ export class ArticleBodyComponent {
   }
 
   private clearThumbnailNames(): void {
-    for (const image of this.host.nativeElement.querySelectorAll<HTMLElement>(
-      "button.img-zoom img",
+    for (const media of this.host.nativeElement.querySelectorAll<HTMLElement>(
+      "button.img-zoom img, section.walkthrough",
     )) {
-      image.style.viewTransitionName = "";
+      media.style.viewTransitionName = "";
     }
   }
 
@@ -334,36 +387,31 @@ export class ArticleBodyComponent {
       : "Screenshot not available";
   }
 
-  isStarted(index: number): boolean {
-    return this.started().has(index);
-  }
-
-  markStarted(index: number): void {
-    if (!this.started().has(index)) {
-      this.started.update((set) => new Set(set).add(index));
-    }
-  }
-
   /**
-   * Cover click: reveal the native controls and start playback. The cover is
-   * removed in the same tick, so focus has to be handed to the player or a
-   * keyboard user is dropped back at the top of the document.
+   * Play, or a chapter: the card is named so its snapshot carries into the
+   * frame, then the URL says which walkthrough is open, as it does for a
+   * screenshot. The frame starts playback itself.
    */
-  start(event: Event, index: number): void {
-    this.markStarted(index);
-    const host = event.currentTarget;
-    const video =
-      host instanceof Element
-        ? host.closest(".player")?.querySelector("video")
-        : null;
-    if (video instanceof HTMLVideoElement) {
-      void video.play();
-      setTimeout(() => video.focus());
+  openVideo(index: number, startAt: number | null): void {
+    const block = this.blocks()[index];
+    if (block?.kind !== "video") {
+      return;
     }
+    this.clearThumbnailNames();
+    const section = this.walkthrough(block.src);
+    if (section) {
+      section.style.viewTransitionName = "preview-image";
+    }
+    this.pendingStart = startAt ?? this.positions.get(block.src) ?? null;
+    void this.navigateView(block.src, false);
   }
 
-  jumpToChapter(event: Event, startSec: number, index: number): void {
-    this.markStarted(index);
-    seekWalkthroughFromChapter(event, startSec);
+  /** Playback position reported by the frame; zero once the video ended. */
+  remember(src: string, seconds: number): void {
+    if (seconds > 0.5) {
+      this.positions.set(src, seconds);
+    } else {
+      this.positions.delete(src);
+    }
   }
 }

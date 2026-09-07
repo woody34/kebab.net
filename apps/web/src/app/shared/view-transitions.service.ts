@@ -1,6 +1,8 @@
 import { Service, inject, signal } from "@angular/core";
 import { ArticlesStore } from "../articles.service";
 import { sideNavOrder } from "../reader/article-order";
+import { ScrollHold } from "./scroll-hold";
+import { SEARCH_PARAM } from "../search/search-overlay.service";
 import {
   ActivatedRouteSnapshot,
   Router,
@@ -49,6 +51,7 @@ export class ViewTransitions {
   readonly active = signal(false);
   private readonly router = inject(Router);
   private readonly articles = inject(ArticlesStore);
+  private readonly scroll = inject(ScrollHold);
 
   /**
    * Later in the side nav's reading order slides in from the right, earlier
@@ -102,6 +105,12 @@ export class ViewTransitions {
         fromSegments[1],
         toSegments[1],
       );
+      // A reader who has scrolled past the header would otherwise see its
+      // old snapshot pop in at the top of the new page before sliding out.
+      const header = document.querySelector(".article-top");
+      if (header && header.getBoundingClientRect().bottom <= 0) {
+        root.dataset["vtHeader"] = "offscreen";
+      }
       // Bump only once the old state is captured: the body's entrance
       // animation starts off-screen, and starting it before the capture
       // would snapshot a blank column.
@@ -114,15 +123,45 @@ export class ViewTransitions {
     }
     if (dir === "same") {
       // Only the query changed (a filter, a sort, ?focus=, ?view=). The
-      // router still treats it as a new page and scrolls to the top; the
-      // reader has not moved, so the position is put back once it is done.
+      // router still treats it as a new page and would scroll to the top;
+      // the reader has not moved, so the scroller is held for the duration
+      // and the position is put back should anything else move it.
+      this.scroll.held = true;
       keepScroll(transition);
+      const search = hasSearch(from) !== hasSearch(to);
+      if (viewParam(from) !== viewParam(to) || search) {
+        // A preview or the search palette opening or closing: only the
+        // media (or the search field) morphs. The chrome gives up its own
+        // groups so it dims under the backdrop with the rest of the page
+        // instead of floating above it until the end.
+        root.dataset["vtPreview"] = "";
+      }
+      if (search) {
+        root.dataset["vtSearch"] = "";
+      }
     }
     void transition.finished.finally(() => {
+      this.scroll.held = false;
       delete root.dataset["vt"];
       delete root.dataset["crumbs"];
+      delete root.dataset["vtHeader"];
+      delete root.dataset["vtPreview"];
+      delete root.dataset["vtSearch"];
     });
   }
+}
+
+/** The `?view=` value (open screenshot or walkthrough) of a snapshot. */
+function viewParam(snapshot: ActivatedRouteSnapshot): string | null {
+  const root = snapshot.root ?? snapshot;
+  const value = root.queryParams["view"];
+  return typeof value === "string" ? value : null;
+}
+
+/** Whether the search palette is open (`?search=`) in a snapshot. */
+function hasSearch(snapshot: ActivatedRouteSnapshot): boolean {
+  const root = snapshot.root ?? snapshot;
+  return root.queryParams[SEARCH_PARAM] !== undefined;
 }
 
 /** URL segments of the whole router tree the snapshot belongs to. */

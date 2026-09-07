@@ -1,5 +1,7 @@
 import { Component, inject, signal } from "@angular/core";
-import { RouterLink } from "@angular/router";
+import { Router, RouterLink } from "@angular/router";
+import { AgentAccess } from "../agent/agent-access.service";
+import { reviewQueueTools } from "../agent/review-tools";
 import { ReviewQueueItem, queueAge } from "../models";
 import { SessionStore } from "../session.service";
 import { runExclusive } from "../shared/busy";
@@ -175,6 +177,20 @@ export class ReviewQueuePage {
   readonly error = this.reviews.queueError;
   readonly loading = this.reviews.queueLoading;
   readonly busy = signal<string | null>(null);
+
+  constructor() {
+    const access = inject(AgentAccess);
+    access.expose(reviewQueueTools(this, access, inject(Router)));
+    access.describePage(() => {
+      const queue = this.queue();
+      return {
+        kind: "review-queue",
+        inReview: queue.inReview.length,
+        awaitingPublish: queue.awaitingPublish.length,
+        needsReverification: queue.needsReverification.length,
+      };
+    });
+  }
 
   meta(item: ReviewQueueItem, verb: "submitted" | "approved"): string {
     const age = queueAge(item.updatedAt);

@@ -1,4 +1,4 @@
-import { Component, effect, inject, signal } from "@angular/core";
+import { Component, effect, inject, signal, untracked } from "@angular/core";
 import {
   NavigationCancel,
   NavigationEnd,
@@ -27,6 +27,8 @@ import { ToastsComponent } from "./shared/toasts.component";
 import { KeyHintDirective } from "./shared/key-hint.directive";
 import { IconComponent } from "./shared/icon.component";
 import { DismissableDirective } from "./shared/dismissable.directive";
+import { AgentAccess } from "./agent/agent-access.service";
+import { ShellAgentTools } from "./agent/shell-tools.service";
 
 /**
  * App shell: the orb field, one floating glass toolbar (brand, role-aware
@@ -138,6 +140,12 @@ import { DismissableDirective } from "./shared/dismissable.directive";
                 <span>Search</span>
                 <kbd kbKey="k">⌘K</kbd>
               </button>
+            }
+            @if (agent.running() > 0) {
+              <span class="agent-chip glass2" role="status" aria-live="polite">
+                <span class="agent-chip-dot" aria-hidden="true"></span>
+                Agent working
+              </span>
             }
             <button
               #bell
@@ -395,11 +403,56 @@ import { DismissableDirective } from "./shared/dismissable.directive";
         </div>
       }
     }
+    @if (agent.confirmation(); as ask) {
+      <div class="agent-confirm-backdrop" data-dismiss-keep>
+        <div
+          class="agent-confirm glass2"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="agent-confirm-title"
+          (keydown.escape)="ask.resolve(false)"
+        >
+          <p class="agent-confirm-eyebrow">
+            <span class="agent-chip-dot" aria-hidden="true"></span>
+            An assistant wants to
+          </p>
+          <h2 id="agent-confirm-title">{{ ask.title }}</h2>
+          @if (ask.detail) {
+            <p class="agent-confirm-detail">{{ ask.detail }}</p>
+          }
+          <div class="agent-confirm-actions">
+            <button type="button" class="quiet" (click)="ask.resolve(false)">
+              Not now <kbd kbKey="esc">esc</kbd>
+            </button>
+            <button
+              type="button"
+              class="primary agent-allow"
+              (click)="ask.resolve(true)"
+            >
+              Allow
+            </button>
+          </div>
+        </div>
+      </div>
+    }
     <kb-toasts />
   `,
 })
 export class AppComponent {
   readonly tenant = inject(TenantStore);
+  readonly agent = inject(AgentAccess);
+  /** Registers the app-wide WebMCP tools for the life of the shell. */
+  private readonly shellTools = inject(ShellAgentTools);
+  /** The allow button takes focus so Enter or Escape answers at once. */
+  private readonly focusConfirm = effect(() => {
+    if (this.agent.confirmation()) {
+      untracked(() =>
+        queueMicrotask(() =>
+          document.querySelector<HTMLElement>(".agent-allow")?.focus(),
+        ),
+      );
+    }
+  });
   readonly session = inject(SessionStore);
   private readonly signOutFlow = inject(SignOutFlow);
   readonly inbox = inject(InboxStore);

@@ -13,6 +13,15 @@ import { ArticleSummary } from "../models";
 import { ArticlesStore } from "../articles.service";
 import { SessionStore } from "../session.service";
 import { ArticleRequests } from "../search/article-requests.service";
+import { AgentAccess } from "../agent/agent-access.service";
+import {
+  actionLabel,
+  looksLikeAction,
+  parseRoute,
+  routable,
+  routePrompt,
+  routeSchema,
+} from "./tool-routing";
 import { TenantStore } from "../tenant.service";
 import {
   AssistantSession,
@@ -66,6 +75,7 @@ interface StoredChat {
     stopped?: boolean;
     uncovered?: boolean;
     requested?: boolean;
+    action?: { label: string; ok: boolean };
     sources: { slug: string; title: string }[];
   }[];
 }
@@ -84,9 +94,17 @@ export type AssistantEngine = "builtin" | "webllm";
 /** Where an article request for an uncovered question stands. */
 export type RequestState = "idle" | "sending" | "sent" | "failed";
 
+/** An app action the assistant carried out for this turn. */
+export interface TurnAction {
+  readonly label: string;
+  readonly ok: boolean;
+}
+
 export interface AssistantTurn {
   readonly id: number;
   readonly question: string;
+  /** Set when the turn ran a tool instead of, or before, answering. */
+  readonly action: WritableSignal<TurnAction | null>;
   readonly answer: WritableSignal<string>;
   readonly sources: WritableSignal<ArticleSummary[]>;
   readonly state: WritableSignal<TurnState>;
@@ -122,6 +140,7 @@ export class AssistantStore {
   private readonly tenant = inject(TenantStore);
   private readonly http = inject(ApiService);
   private readonly requests = inject(ArticleRequests);
+  private readonly access = inject(AgentAccess);
 
   readonly phase = signal<AssistantPhase>("unsupported");
   /** Model download progress, 0..1, while `phase` is "loading". */
@@ -277,6 +296,7 @@ export class AssistantStore {
     const turn: AssistantTurn = {
       id: this.nextId++,
       question: asked,
+      action: signal<TurnAction | null>(null),
       answer: signal(""),
       sources: signal<ArticleSummary[]>([]),
       state: signal<TurnState>("thinking"),
@@ -288,6 +308,9 @@ export class AssistantStore {
     const controller = new AbortController();
     this.inFlight = controller;
     try {
+      if (await this.act(session, turn, controller.signal)) {
+        return;
+      }
       const grounded = await this.ground(asked);
       turn.state.set("streaming");
       const answer = await this.prompt(
@@ -323,6 +346,49 @@ export class AssistantStore {
       this.busy.set(false);
       this.persist();
     }
+  }
+
+  /**
+   * Requests to do something go to the app's own tools (the WebMCP surface
+   * pages expose) rather than to the articles. A one-shot routing prompt
+   * with a constrained JSON reply picks the tool; the tool runs through the
+   * usual logging and confirmations; its result becomes the answer. Returns
+   * false when the message is a question after all.
+   */
+  private async act(
+    session: AssistantSession,
+    turn: AssistantTurn,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const tools = routable(this.access.catalog());
+    if (!tools.length || !looksLikeAction(turn.question)) {
+      return false;
+    }
+    let call = null;
+    try {
+      const reply = await session.prompt(routePrompt(tools, turn.question), {
+        signal,
+        json: routeSchema(tools),
+      });
+      call = parseRoute(reply, tools);
+    } catch (error) {
+      if (signal.aborted) {
+        throw error;
+      }
+      // A model that cannot route just answers from the articles instead.
+      return false;
+    }
+    if (!call) {
+      return false;
+    }
+    turn.state.set("streaming");
+    const result = await this.access.invoke(call.tool, call.args, signal);
+    const text = result.content.map((block) => block.text).join("\n");
+    turn.action.set({ label: actionLabel(call), ok: result.isError !== true });
+    turn.answer.set(result.isError ? text : (summarizeResult(text) ?? "Done."));
+    turn.state.set(result.isError ? "failed" : "done");
+    this.persist();
+    return true;
   }
 
   /**
@@ -380,6 +446,7 @@ export class AssistantStore {
       chat.turns.map((turn) => ({
         id: this.nextId++,
         question: turn.question,
+        action: signal<TurnAction | null>(turn.action ?? null),
         answer: signal(turn.answer),
         sources: signal(
           turn.sources
@@ -432,6 +499,7 @@ export class AssistantStore {
         stopped: turn.state() === "stopped",
         uncovered: turn.uncovered(),
         requested: turn.request() === "sent",
+        action: turn.action() ?? undefined,
         sources: turn.sources().map(({ slug, title }) => ({ slug, title })),
       })),
     };
@@ -597,4 +665,67 @@ function isStoredChat(value: unknown): value is StoredChat {
     typeof chat["updatedAt"] === "string" &&
     Array.isArray(chat["turns"])
   );
+}
+
+/**
+ * Tool results are either a sentence (actions) or JSON (read-only lookups).
+ * JSON is rendered as a short bullet list so the chat never shows braces.
+ */
+function summarizeResult(text: string): string | null {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (!/^[[{]/.test(trimmed)) {
+    return trimmed;
+  }
+  try {
+    const value: unknown = JSON.parse(trimmed);
+    if (Array.isArray(value) && value.length === 0) {
+      return "Nothing to show.";
+    }
+    const lines = flatten(value, "", []);
+    return lines.length ? lines.slice(0, 24).join("\n") : "Nothing to show.";
+  } catch {
+    return trimmed;
+  }
+}
+
+function flatten(value: unknown, prefix: string, out: string[]): string[] {
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      out.push(`- ${prefix || "items"}: none`);
+    }
+    for (const item of value) {
+      if (typeof item === "object" && item !== null) {
+        const record = item as Record<string, unknown>;
+        const head =
+          record["title"] ?? record["label"] ?? record["name"] ?? record["id"];
+        out.push(
+          `- ${head !== undefined ? String(head) : JSON.stringify(item)}`,
+        );
+      } else {
+        out.push(`- ${String(item)}`);
+      }
+    }
+    return out;
+  }
+  if (typeof value === "object" && value !== null) {
+    for (const [key, entry] of Object.entries(value)) {
+      if (entry === null || entry === undefined || entry === "") {
+        continue;
+      }
+      if (typeof entry === "object") {
+        if (Array.isArray(entry) || Object.keys(entry).length) {
+          out.push(`- ${key}:`);
+          flatten(entry, key, out);
+        }
+      } else {
+        out.push(`- ${key}: ${String(entry)}`);
+      }
+    }
+    return out;
+  }
+  out.push(`- ${prefix ? `${prefix}: ` : ""}${String(value)}`);
+  return out;
 }

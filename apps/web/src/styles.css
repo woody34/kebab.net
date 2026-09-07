@@ -3286,6 +3286,10 @@ article.is-loading > :not(kb-status) {
    zooms the frame back into the thumbnail. The frame, not just the image,
    carries the name so the dialog itself is what grows and shrinks. */
 ::view-transition-group(preview-image) {
+  /* Groups paint in the page's stacking order, which puts the sticky side
+     nav (and the toolbar) above the article; the growing frame must cover
+     them the way the open dialog does. */
+  z-index: 20;
   animation-duration: 0.38s;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -3297,6 +3301,34 @@ article.is-loading > :not(kb-status) {
 
 .img-zoom img {
   border-radius: 12px;
+}
+
+/* The walkthrough opens in the same frame as a screenshot: the whole card
+   (video, caption, chapters) grows out of its place in the article. */
+.preview-frame.is-video {
+  width: min(1100px, 100%);
+}
+
+.preview-video {
+  display: block;
+}
+
+.preview-video .player {
+  border-radius: 16px;
+}
+
+.preview-video video {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: inherit;
+  background: var(--glass);
+}
+
+.preview-frame .chapters {
+  padding: 0 4px 4px;
 }
 
 /*
@@ -4206,11 +4238,23 @@ article.is-loading > :not(kb-status) {
   justify-content: center;
   align-items: flex-start;
   padding: 12vh 16px 16px;
-  animation: kb-fade 0.15s ease-out;
+}
+
+/* Opening and closing are view transitions (see SearchOverlay), which carry
+   the fade. Only a browser without them animates the modal itself: a fade
+   that also ran under the transition would restart when the transition
+   ended and the page swapped to the live modal, blinking it. */
+@supports not (view-transition-name: none) {
+  .modal {
+    animation: kb-fade 0.15s ease-out;
+  }
+
+  .modal.closing {
+    animation: kb-fade-out 0.16s ease-in both;
+  }
 }
 
 .modal.closing {
-  animation: kb-fade-out 0.16s ease-in both;
   pointer-events: none;
 }
 
@@ -4785,6 +4829,28 @@ kb-side-nav {
   view-transition-name: search-field;
 }
 
+/* A preview opening or closing (data-vt-preview): only the media keeps its
+   name. Everything else, side nav and toolbar search included, stays in
+   the root snapshot so it dims under the dialog backdrop together, rather
+   than floating above it and dropping away when the transition ends. */
+:root[data-vt-preview] kb-side-nav,
+:root[data-vt-preview]:not([data-vt-search]) .tb-search,
+:root[data-vt-preview]:not([data-vt-search]) .search-trigger,
+:root[data-vt-preview]:not([data-vt-search]) .error-search,
+:root[data-vt-preview] .article-top,
+:root[data-vt-preview] .crumb-root,
+:root[data-vt-preview] .crumb-cat,
+:root[data-vt-preview] .crumb-page,
+:root[data-vt-preview] .article-head,
+:root[data-vt-preview] .article-title,
+:root[data-vt-preview] .hero,
+:root[data-vt-preview] .kb-list,
+:root[data-vt-preview] .page-wrap > :not(router-outlet),
+:root[data-vt-preview] .kb-list [style*="view-transition-name"],
+:root[data-vt-preview] .list-row span {
+  view-transition-name: none !important;
+}
+
 ::view-transition-group(search-field) {
   animation-duration: 0.36s;
 }
@@ -4797,6 +4863,35 @@ kb-side-nav {
 
 :root[data-vt="same"]::view-transition-new(search-field) {
   animation: none;
+}
+
+/* The search palette is `?search=1`, so opening and closing it are
+   navigations (data-vt-search). The field the reader pressed, toolbar pill
+   or hero bar, carries `search-field`; while the palette is up its panel
+   carries it instead, so the pill zooms out into the panel and back. */
+.modal .panel {
+  view-transition-name: search-field;
+}
+
+:root[data-search-open] .tb-search,
+:root[data-search-open] .search-trigger,
+:root[data-search-open] .error-search {
+  view-transition-name: none;
+}
+
+:root[data-vt-search]::view-transition-group(search-field) {
+  z-index: 20;
+  animation-duration: 0.36s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root[data-vt-search]::view-transition-old(search-field) {
+  visibility: visible;
+  animation: 0.2s ease-in both vt-fade-out;
+}
+
+:root[data-vt-search]::view-transition-new(search-field) {
+  animation: 0.28s ease-out 0.08s both vt-fade-in;
 }
 
 /* On the page itself (filter or sort change) the hero holds and the list
@@ -5056,8 +5151,12 @@ kb-side-nav {
   mix-blend-mode: normal;
 }
 
+/* The pair paints new above old, which would blank the body the moment
+   the swap starts (the new body is still off-screen). Old goes on top and
+   fades while the new body slides in beneath it, so content is continuous. */
 :root[data-vt^="swap-"]::view-transition-old(root) {
-  animation: 0.14s ease-in both vt-fade-out;
+  z-index: 1;
+  animation: 0.24s ease-in both vt-fade-out;
 }
 
 :root[data-vt^="swap-"]::view-transition-new(root) {
@@ -5070,9 +5169,22 @@ kb-side-nav {
 }
 
 /* The side nav sits above the sliding header, so content entering from
-   the left passes beneath it rather than over its text. */
+   the left passes beneath it rather than over its text. Only its active
+   pill changes between two articles, and the live snapshot animates that
+   itself, so the old one is dropped rather than cross-faded: two copies of
+   translucent glass fading through each other dip the panel's tint. */
 :root[data-vt^="swap-"]::view-transition-group(side-nav) {
   z-index: 1;
+  animation: none;
+}
+
+:root[data-vt^="swap-"]::view-transition-old(side-nav) {
+  animation: none;
+  visibility: hidden;
+}
+
+:root[data-vt^="swap-"]::view-transition-new(side-nav) {
+  animation: none;
 }
 
 :root[data-vt^="swap-"]::view-transition-old(article-top) {
@@ -5080,7 +5192,16 @@ kb-side-nav {
 }
 
 :root[data-vt^="swap-"]::view-transition-new(article-top) {
-  animation: 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) 0.14s both vt-swap-in;
+  z-index: 2;
+  animation: 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s both vt-swap-in;
+}
+
+/* Header scrolled out of view before the click: nothing to slide out. */
+:root[data-vt-header="offscreen"]::view-transition-old(article-top),
+:root[data-vt-header="offscreen"]::view-transition-old(article-crumb-page),
+:root[data-vt-header="offscreen"]::view-transition-old(article-crumb-cat) {
+  animation: none;
+  visibility: hidden;
 }
 
 :root[data-vt="swap-next"] {
@@ -5110,11 +5231,11 @@ kb-side-nav {
 /* Two identical keyframes alternate so the body animation restarts on
    every swap. --swap-from is set by the page from the direction. */
 .swap-a {
-  animation: kb-swap-a 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) 0.14s both;
+  animation: kb-swap-a 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s both;
 }
 
 .swap-b {
-  animation: kb-swap-b 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) 0.14s both;
+  animation: kb-swap-b 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) 0.08s both;
 }
 
 @keyframes kb-swap-a {
@@ -6168,6 +6289,26 @@ main:focus {
     inset 0 1px 0 var(--hi);
 }
 
+/* Tag above an answer that ran an app tool: "open article · Renew…". */
+.assistant-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 3px 9px 3px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--kb-accent);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.assistant-action.failed {
+  background: var(--danger-soft);
+  color: var(--kb-magenta);
+}
+
 /* "Stopped" tag under a cut-short answer. */
 .assistant-stopped {
   display: inline-flex;
@@ -6525,4 +6666,324 @@ main:focus {
 textarea[kbautogrow] {
   resize: none;
   overflow: hidden;
+}
+
+/* ---------- Agent access (WebMCP) ---------- */
+
+/* Toolbar chip while an agent's tool is running. */
+.agent-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  color: var(--kb-ink2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  animation: kb-fade-up 0.2s ease both;
+}
+
+.agent-chip-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--kb-accent);
+  box-shadow: 0 0 0 0 var(--accent-soft);
+  animation: kb-agent-pulse 1.4s ease-out infinite;
+}
+
+@keyframes kb-agent-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--accent-soft);
+  }
+  70% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes kb-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* A consequential tool waits here for the user's answer. */
+.agent-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--kb-bg) 55%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: kb-fade-in 0.16s ease both;
+}
+
+.agent-confirm {
+  width: min(440px, 100%);
+  padding: 22px 22px 18px;
+  border-radius: 20px;
+  animation: kb-pop-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.agent-confirm-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  color: var(--kb-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.agent-confirm h2 {
+  margin: 0 0 8px;
+  font-size: 19px;
+  line-height: 1.3;
+}
+
+.agent-confirm-detail {
+  margin: 0;
+  color: var(--kb-ink2);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+
+.agent-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+@keyframes kb-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes kb-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+/* Guide mode on an article: the pill and the step in focus. */
+.agent-guide {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(640px, calc(100vw - 40px));
+  padding: 8px 8px 8px 14px;
+  border-radius: 999px;
+  transform: translateX(-50%);
+  animation: kb-pop-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.agent-guide-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--kb-accent);
+  animation: kb-agent-pulse 1.4s ease-out infinite;
+}
+
+.agent-guide-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.agent-guide-label {
+  color: var(--kb-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-guide-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.agent-guide-actions .quiet {
+  height: 30px;
+  padding: 0 10px;
+}
+
+kb-icon.flip {
+  transform: scaleX(-1);
+}
+
+.markdown .agent-step {
+  position: relative;
+  color: var(--kb-accent);
+  animation: kb-attention-text 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) 1;
+}
+
+.markdown .agent-step::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: 0.2em;
+  bottom: 0.2em;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--kb-accent);
+}
+
+.markdown .agent-step-body {
+  position: relative;
+}
+
+.markdown .agent-step-body::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+}
+
+@keyframes kb-attention-text {
+  0% {
+    text-shadow: 0 0 0 transparent;
+  }
+  40% {
+    text-shadow: 0 0 18px var(--accent-soft);
+  }
+  100% {
+    text-shadow: 0 0 0 transparent;
+  }
+}
+
+/* Settings: support line, the tools an agent sees, the activity log. */
+.agent-support {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  color: var(--kb-muted);
+  font-size: 13px;
+}
+
+.agent-support kb-icon {
+  color: var(--kb-accent);
+}
+
+.agent-subhead {
+  margin: 20px 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--kb-muted);
+}
+
+.agent-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--pill);
+  border: 1px solid var(--edge);
+  font-size: 12px;
+}
+
+.agent-tool code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11.5px;
+}
+
+.agent-tool-tag {
+  color: var(--kb-muted);
+  font-size: 11px;
+}
+
+.agent-tool.asks .agent-tool-tag {
+  color: var(--kb-accent);
+}
+
+.agent-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.agent-log li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-top: 1px solid var(--edge);
+}
+
+.agent-log li:first-child {
+  border-top: 0;
+}
+
+.agent-log code {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11.5px;
+}
+
+.agent-log-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--kb-ink2);
+}
+
+.agent-log li.is-error .agent-log-summary {
+  color: var(--kb-danger, #d14343);
+}
+
+.agent-log time {
+  color: var(--kb-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-chip-dot,
+  .agent-guide-dot {
+    animation: none;
+  }
 }
