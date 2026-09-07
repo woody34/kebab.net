@@ -1,4 +1,12 @@
 import { Component, inject, input, signal } from "@angular/core";
+import {
+  FormField,
+  email as emailRule,
+  form,
+  maxLength,
+  required,
+  submit as submitForm,
+} from "@angular/forms/signals";
 import { Router } from "@angular/router";
 import { ViewTransitions } from "../shared/view-transitions.service";
 import { ApiError, ApiService } from "../api.service";
@@ -10,7 +18,7 @@ import { AvatarComponent } from "../shared/avatar.component";
 
 @Component({
   selector: "kb-login",
-  imports: [AvatarComponent],
+  imports: [AvatarComponent, FormField],
   template: `
     <main id="kb-main" class="login-shell">
       <div class="login-intro">
@@ -52,26 +60,20 @@ import { AvatarComponent } from "../shared/avatar.component";
           <span>Email</span>
           <input
             type="email"
-            name="email"
             autocomplete="username"
             placeholder="you@kebab.local"
-            required
             [disabled]="session.loading()"
-            [value]="email()"
-            (input)="onEmail($event)"
+            [formField]="credentials.email"
           />
         </label>
         <label class="field">
           <span>Password</span>
           <input
             type="password"
-            name="password"
             autocomplete="current-password"
             placeholder="••••••••"
-            required
             [disabled]="session.loading()"
-            [value]="password()"
-            (input)="onPassword($event)"
+            [formField]="credentials.password"
           />
         </label>
         @if (session.error(); as message) {
@@ -119,8 +121,19 @@ export class LoginPage {
   readonly enter = !inject(ViewTransitions).active();
   /** Where to go after signing in (`?next=`), bound from the route. */
   readonly next = input<string>();
-  readonly email = signal("");
-  readonly password = signal("");
+  /**
+   * What is typed into the two fields. A schema rather than the browser's own
+   * `required`, because the same rules then hold for the demo buttons, which
+   * fill the fields rather than submitting the form.
+   */
+  readonly signIn = signal({ email: "", password: "" });
+  readonly credentials = form(this.signIn, (path) => {
+    required(path.email, { message: "Enter your email" });
+    emailRule(path.email, { message: "That does not look like an email" });
+    maxLength(path.email, 320);
+    required(path.password, { message: "Enter your password" });
+    maxLength(path.password, 200);
+  });
   readonly demo = signal<DemoAccount[]>([]);
   readonly plugin = signal<string | null>(null);
 
@@ -136,23 +149,18 @@ export class LoginPage {
       : `${copy.companyName} · ${copy.appTitle}`;
   }
 
-  onEmail(event: Event): void {
-    this.email.set((event.target as HTMLInputElement).value);
-  }
-
-  onPassword(event: Event): void {
-    this.password.set((event.target as HTMLInputElement).value);
-  }
 
   async signInAs(account: DemoAccount): Promise<void> {
-    this.email.set(account.email);
-    this.password.set(account.password);
+    this.signIn.set({ email: account.email, password: account.password });
     await this.completeSignIn(account.email, account.password);
   }
 
   async submit(event: Event): Promise<void> {
     event.preventDefault();
-    await this.completeSignIn(this.email().trim(), this.password());
+    await submitForm(this.credentials, async (entered) => {
+      const { email, password } = entered().value();
+      await this.completeSignIn(email.trim(), password);
+    });
   }
 
   private async completeSignIn(email: string, password: string): Promise<void> {

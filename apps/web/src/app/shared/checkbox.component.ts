@@ -1,4 +1,5 @@
-import { Component, input } from "@angular/core";
+import { Component, input, model } from "@angular/core";
+import { FormCheckboxControl } from "@angular/forms/signals";
 import { IconComponent } from "./icon.component";
 
 /**
@@ -6,9 +7,14 @@ import { IconComponent } from "./icon.component";
  * whose check strokes itself in. Host is the <label> so it keeps taking
  * part in `.consent + .consent` spacing. Project the label text.
  *
- *   <label kbCheckbox name="showSaved" [checked]="flag('showSaved')">
- *     Show the Saved filter
+ * `checked` is a model rather than an input so signal forms can bind it,
+ * which is the whole of the FormCheckboxControl contract:
+ *
+ *   <label kbCheckbox [formField]="profile.displayConsent">
+ *     Show my name on articles I approve
  *   </label>
+ *
+ * A caller with no form still binds it one way, as before.
  */
 @Component({
   selector: "label[kbCheckbox]",
@@ -20,6 +26,7 @@ import { IconComponent } from "./icon.component";
       [name]="name()"
       [checked]="checked()"
       [disabled]="disabled()"
+      (change)="checked.set($any($event.target).checked)"
     />
     <span class="check" aria-hidden="true">
       <kb-icon name="check" />
@@ -27,8 +34,8 @@ import { IconComponent } from "./icon.component";
     <span><ng-content /></span>
   `,
 })
-export class CheckboxComponent {
-  readonly name = input.required<string>();
-  readonly checked = input(false);
+export class CheckboxComponent implements FormCheckboxControl {
+  readonly name = input("");
+  readonly checked = model(false);
   readonly disabled = input(false);
 }

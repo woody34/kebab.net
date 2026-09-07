@@ -2,11 +2,19 @@ import {
   Component,
   DestroyRef,
   afterRenderEffect,
+  effect,
   inject,
   input,
   signal,
   untracked,
 } from "@angular/core";
+import {
+  FormField,
+  form,
+  maxLength,
+  required,
+  submit,
+} from "@angular/forms/signals";
 import { AvatarComponent } from "../shared/avatar.component";
 import { runExclusive } from "../shared/busy";
 import { RequestScope } from "../shared/request-scope";
@@ -35,6 +43,7 @@ import { CheckboxComponent } from "../shared/checkbox.component";
     SlideIndicatorDirective,
     BusyButtonComponent,
     CheckboxComponent,
+    FormField,
   ],
   template: `
     <main id="kb-main" class="narrower">
@@ -90,40 +99,35 @@ import { CheckboxComponent } from "../shared/checkbox.component";
             <div class="field-grid">
               <label class="field">
                 <span>Display name</span>
-                <input
-                  name="displayName"
-                  [value]="profile()?.displayName ?? session.displayName()"
-                />
+                <input [formField]="profileForm.displayName" />
               </label>
               <label class="field">
                 <span>Title <em>(optional)</em></span>
-                <input name="title" [value]="profile()?.title ?? ''" />
+                <input [formField]="profileForm.title" />
               </label>
             </div>
             <label class="field" style="margin-top: 14px">
               <span>Credentials <em>(optional)</em></span>
               <input
-                name="credentials"
                 placeholder="e.g. RN, MD"
-                [value]="profile()?.credentials ?? ''"
+                [formField]="profileForm.credentials"
               />
             </label>
             <label class="field" style="margin-top: 14px">
               <span>Short bio <em>(optional)</em></span>
               <textarea
                 kbAutoGrow
-                name="bio"
                 rows="3"
                 placeholder="A sentence or two readers will see on your byline"
-                >{{ profile()?.bio ?? "" }}</textarea>
+                [formField]="profileForm.bio"
+              ></textarea>
               <span class="phi-note"
                 >Do not enter PHI or patient information.</span
               >
             </label>
             <label
               kbCheckbox
-              name="displayConsent"
-              [checked]="profile()?.displayConsent === true"
+              [formField]="profileForm.displayConsent"
             >
               <strong>
                 Show my name and photo on articles I review &amp; approve
@@ -247,6 +251,25 @@ export class SettingsPage {
   readonly relativeWhen = relativeWhen;
 
   constructor() {
+    // Seed the editor from whatever the store last read. Untouched only: a
+    // refresh that lands while someone is typing must not overwrite them.
+    effect(() => {
+      const stored = this.profiles.profile();
+      if (!stored || untracked(() => this.profileForm().dirty())) {
+        return;
+      }
+
+      untracked(() =>
+        this.profileModel.set({
+          displayName: stored.displayName ?? this.session.displayName(),
+          title: stored.title ?? "",
+          credentials: stored.credentials ?? "",
+          bio: stored.bio ?? "",
+          displayConsent: stored.displayConsent === true,
+        }),
+      );
+    });
+
     afterRenderEffect(() => {
       const target = this.focus();
       if (!target) {
@@ -282,20 +305,47 @@ export class SettingsPage {
     return href?.startsWith("/") && !href.startsWith("//") ? href : null;
   }
 
+  /**
+   * The edited copy. Seeded from the stored profile whenever one arrives and
+   * the reader has not started typing, so a background refresh cannot pull
+   * text out from under them mid-edit.
+   */
+  readonly profileModel = signal({
+    displayName: "",
+    title: "",
+    credentials: "",
+    bio: "",
+    displayConsent: false,
+  });
+
+  /** Mirrors the caps in HumanLimits, so the refusal happens before the request. */
+  readonly profileForm = form(this.profileModel, (path) => {
+    required(path.displayName, { message: "A display name is required" });
+    maxLength(path.displayName, 500);
+    maxLength(path.title, 500);
+    maxLength(path.credentials, 500);
+    maxLength(path.bio, 10_000);
+  });
+
   async saveProfile(event: Event): Promise<void> {
     event.preventDefault();
-    const form = new FormData(event.target as HTMLFormElement);
     await runExclusive(this.busy, "save", async () => {
-      const saved = await this.profiles.save({
-        displayName: String(form.get("displayName") ?? ""),
-        title: String(form.get("title") ?? "") || null,
-        credentials: String(form.get("credentials") ?? "") || null,
-        bio: String(form.get("bio") ?? "") || null,
-        displayConsent: form.get("displayConsent") === "on",
+      // submit() runs the schema first and refuses when a field is invalid, so
+      // the length caps the API enforces are answered here rather than by a
+      // round trip that comes back 400.
+      await submit(this.profileForm, async (form) => {
+        const edited = form().value();
+        const saved = await this.profiles.save({
+          displayName: edited.displayName,
+          title: edited.title || null,
+          credentials: edited.credentials || null,
+          bio: edited.bio || null,
+          displayConsent: edited.displayConsent,
+        });
+        if (saved) {
+          this.savedAt.set(new Date().toISOString());
+        }
       });
-      if (saved) {
-        this.savedAt.set(new Date().toISOString());
-      }
     });
   }
 
