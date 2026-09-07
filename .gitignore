@@ -54,3 +54,4 @@ apps/api/wwwroot/*
 lighthouse-reports/
 .claude/
 infra/cloudrun/config.env
+.angular/
