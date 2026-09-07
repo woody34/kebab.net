@@ -4,7 +4,10 @@ set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends systemd systemd-sysv curl ca-certificates unzip tar
+# libfontconfig1: SkiaSharp's x64 native build links against it, and the API
+# loads Skia to measure and resize every ingested screenshot. The aspnet base
+# does not ship it, so without this line ingest fails on amd64 only.
+apt-get install -y --no-install-recommends systemd systemd-sysv curl ca-certificates unzip tar libfontconfig1
 rm -rf /var/lib/apt/lists/*
 
 mkdir -p /etc/systemd/journald.conf.d /etc/systemd/system.conf.d

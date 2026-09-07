@@ -57,8 +57,13 @@ ENV container=docker \
     TARGETARCH=${TARGETARCH}
 
 COPY infra/common/scripts/install-nats.sh /tmp/
+# libfontconfig1 is a runtime dependency of SkiaSharp.NativeAssets.Linux on
+# x64, which is what measures and resizes ingested screenshots. Without it
+# every ingest fails with DllNotFoundException for libSkiaSharp. The aspnet
+# base carries it on neither arch; the arm64 Skia build happens not to need
+# it, so this only ever breaks on amd64 -- which is what Cloud Run runs.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends curl ca-certificates unzip tar \
+ && apt-get install -y --no-install-recommends curl ca-certificates unzip tar libfontconfig1 \
  && rm -rf /var/lib/apt/lists/* \
  && id kebab >/dev/null 2>&1 || useradd --system --home /opt/kebab --shell /usr/sbin/nologin kebab \
  && mkdir -p /opt/kebab /var/lib/kebab /etc/kebab /usr/local/lib/kebab \
