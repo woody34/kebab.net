@@ -181,12 +181,18 @@ public sealed partial class HumanEndpoints(
     }
 
     [HttpPut("/api/reviews/{articleId}/assignees")]
+    [JsonBody]
     public async Task<IActionResult> Assign(string articleId, [FromBody] AssigneesBody body)
     {
         var (session, failure) = await Require(Access.Reviewer);
         if (failure is not null)
         {
             return failure;
+        }
+
+        if (HumanValidation.FirstOffender(body) is { } offence)
+        {
+            return this.Error(400, offence);
         }
 
         var assigned = await workflow.Assign(articleId, body.Uids, session!);
@@ -196,6 +202,7 @@ public sealed partial class HumanEndpoints(
     }
 
     [HttpPost("/api/reviews/{articleId}/verdicts")]
+    [JsonBody]
     public async Task<IActionResult> Verdict(string articleId, [FromBody] VerdictBody body)
     {
         var (session, failure) = await Require(Access.Reviewer);
@@ -226,12 +233,18 @@ public sealed partial class HumanEndpoints(
     }
 
     [HttpPost("/api/articles/{articleId}/approve")]
+    [JsonBody]
     public async Task<IActionResult> Approve(string articleId, [FromBody] RevisionBody body)
     {
         var (session, failure) = await Require(Access.Reviewer);
         if (failure is not null)
         {
             return failure;
+        }
+
+        if (HumanValidation.FirstOffender(body) is { } offence)
+        {
+            return this.Error(400, offence);
         }
 
         return DriveResponse(await workflow.Drive(articleId, body.RevisionId, ArticleStatus.Approved, session!));
@@ -347,6 +360,7 @@ public sealed partial class HumanEndpoints(
     }
 
     [HttpPost("/api/kb/articles/{slug}/feedback")]
+    [JsonBody]
     public async Task<IActionResult> Feedback(string slug, [FromBody] FeedbackBody body)
     {
         var (session, failure) = await Require(Access.AnyRole);
@@ -384,6 +398,7 @@ public sealed partial class HumanEndpoints(
     }
 
     [HttpPost("/api/kb/requests")]
+    [JsonBody]
     public async Task<IActionResult> RequestArticle([FromBody] RequestBody body)
     {
         var (session, failure) = await Require(Access.AnyRole);
@@ -552,6 +567,7 @@ public sealed partial class HumanEndpoints(
     }
 
     [HttpPut("/api/me/profile")]
+    [JsonBody]
     public async Task<IActionResult> SaveProfile([FromBody] ProfileBody body)
     {
         var (session, failure) = await Require(Access.AnyRole);
@@ -646,12 +662,18 @@ public sealed partial class HumanEndpoints(
     }
 
     [HttpPost("/api/admin/article-requests/{id}/resolve")]
+    [JsonBody]
     public async Task<IActionResult> ResolveRequest(string id, [FromBody] RequestResolveBody body)
     {
         var (session, failure) = await Require(Access.Admin);
         if (failure is not null)
         {
             return failure;
+        }
+
+        if (HumanValidation.FirstOffender(body) is { } offence)
+        {
+            return this.Error(400, offence);
         }
 
         var item = (await records.Requests.FindById(id)).Value;
@@ -662,10 +684,10 @@ public sealed partial class HumanEndpoints(
 
         switch (body.Status)
         {
-            case "in_progress":
+            case RequestStatus.InProgress:
                 item.StartTriage(session!.Uid, body.ArticleId ?? item.ArticleId ?? "");
                 break;
-            case "fulfilled":
+            case RequestStatus.Fulfilled:
                 item.Fulfil(session!.Uid);
                 break;
             default:
@@ -757,12 +779,18 @@ public sealed partial class HumanEndpoints(
     }
 
     [HttpPost("/api/kb/articles/{slug}/helpfulness")]
+    [JsonBody]
     public async Task<IActionResult> Helpfulness(string slug, [FromBody] HelpfulnessBody body)
     {
         var (session, failure) = await Require(Access.AnyRole);
         if (failure is not null)
         {
             return failure;
+        }
+
+        if (HumanValidation.FirstOffender(body) is { } offence)
+        {
+            return this.Error(400, offence);
         }
 
         var article = (await reader.ReadPublished(slug))?.Article;
@@ -941,6 +969,17 @@ public static class HumanLimits
     public const long MaxPhotoBytes = 2L * 1024 * 1024;
     public const int MaxMessageChars = 10_000;
     public const int MaxFieldChars = 500;
+
+    /// <summary>Generous next to a GUID, which is what every id here is.</summary>
+    public const int MaxIdChars = 128;
+
+    /// <summary>The longest address SMTP will carry.</summary>
+    public const int MaxEmailChars = 320;
+
+    public const int MaxPasswordChars = 200;
+
+    /// <summary>More reviewers than any one article has ever needed.</summary>
+    public const int MaxAssignees = 50;
 }
 
 /// <summary>
@@ -966,10 +1005,51 @@ internal static class HumanValidation
     public static string? FirstOffender(VerdictBody body) =>
         TooLong("comment", body.Comment, HumanLimits.MaxMessageChars);
 
+    public static string? FirstOffender(LoginBody body) =>
+        TooLong("email", body.Email, HumanLimits.MaxEmailChars)
+        ?? TooLong("password", body.Password, HumanLimits.MaxPasswordChars);
+
+    public static string? FirstOffender(RevisionBody body) =>
+        TooLong("revisionId", body.RevisionId, HumanLimits.MaxIdChars);
+
+    public static string? FirstOffender(AssigneesBody body)
+    {
+        if (Fields.TooMany("uids", body.Uids, HumanLimits.MaxAssignees) is { } tooMany)
+        {
+            return tooMany;
+        }
+
+        for (var index = 0; index < body.Uids.Count; index++)
+        {
+            if (TooLong($"uids[{index}]", body.Uids[index], HumanLimits.MaxIdChars) is { } offence)
+            {
+                return offence;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The vocabulary is checked here rather than only at the switch that acts
+    /// on it, so an unknown status is refused before the record is read.
+    /// </summary>
+    public static string? FirstOffender(RequestResolveBody body) =>
+        Fields.NotOneOf("status", body.Status, RequestStatus.InProgress, RequestStatus.Fulfilled)
+        ?? TooLong("articleId", body.ArticleId, HumanLimits.MaxIdChars);
+
+    public static string? FirstOffender(HelpfulnessBody body) =>
+        Fields.NotDefined("reason", body.Reason);
+
     private static string? TooLong(string field, string? value, int max) =>
-        value is not null && value.Length > max
-            ? $"Field \"{field}\" must be at most {max} characters"
-            : null;
+        Fields.TooLong(field, value, max);
+}
+
+/// <summary>The statuses an article request can be moved to.</summary>
+internal static class RequestStatus
+{
+    public const string InProgress = "in_progress";
+    public const string Fulfilled = "fulfilled";
 }
 
 public sealed record AssigneesBody(IReadOnlyList<string> Uids);

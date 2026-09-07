@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 var builder = WebApplication.CreateBuilder(args);
 Program.LoadDotEnv(builder.Configuration);
 
-builder.Services.AddControllers();
+builder.Services.AddControllers().AddKebabApiContract();
 builder.Services.AddSingleton(Program.ResolveTenant(builder.Configuration));
 builder.Services.AddSingleton(Program.ResolveRegistries(builder.Configuration));
 builder.Services.AddSingleton(Program.ResolveSessionTickets(builder.Configuration, builder.Environment.IsDevelopment()));
@@ -31,24 +31,28 @@ app.UseExceptionHandler(ExceptionHandling.Configure);
 app.UseKebabSecurityHeaders();
 // Hashed chunks can be cached forever, but index.html names them, so it
 // must always be revalidated or a browser keeps loading a stale build.
-// Angular emits content-hashed names such as chunk-2A4PDNKH.js.
-var HashedAsset = new System.Text.RegularExpressions.Regex(@"-[A-Z0-9]{8}\.(js|css)$");
+// The hash is base64url, so it is mixed case and can contain - and _:
+// main-EB4JZVSS.js, chunk-DjKPheuq.js and chunk-61-l5M_G.js are all builder
+// output. An uppercase-only pattern matched three of eighteen assets and left
+// the rest, 6.3 MB of route chunks included, with no cache header at all.
+var HashedAsset = new System.Text.RegularExpressions.Regex(@"-[A-Za-z0-9_-]{8}\.(js|css)$");
+// Anything else in the build output — favicon, icon — keeps its name across
+// deploys, so it can only be cached for as long as we would tolerate a stale
+// one. Nothing here is user-specific, which is why it may be public at all;
+// every authenticated response is refused the cache entirely, below.
+string? CachePolicy(string name) =>
+    name == "index.html" ? "no-cache"
+        : HashedAsset.IsMatch(name) ? "public, max-age=31536000, immutable"
+        : "public, max-age=3600";
+
+var staticTypes = StaticCompression.ContentTypes();
 var spaFiles = new StaticFileOptions
 {
-    OnPrepareResponse = ctx =>
-    {
-        var name = ctx.File.Name;
-        if (name == "index.html")
-        {
-            ctx.Context.Response.Headers.CacheControl = "no-cache";
-        }
-        else if (HashedAsset.IsMatch(name))
-        {
-            ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
-        }
-    },
+    ContentTypeProvider = staticTypes,
+    OnPrepareResponse = ctx => StaticCompression.Decorate(ctx, staticTypes, CachePolicy),
 };
 app.UseDefaultFiles();
+app.UsePrecompressedFiles();
 app.UseStaticFiles(spaFiles);
 app.MapControllers();
 app.MapAssets();

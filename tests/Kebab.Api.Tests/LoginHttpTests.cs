@@ -192,11 +192,38 @@ public sealed class LoginHttpTests : IClassFixture<KebabWebFactory>
         Assert.Contains(accounts!, account => account.Email == "root@kebab.local" && account.Password == "root");
     }
 
+    /// <summary>
+    /// The login page asks for these on every visit. Outside development there
+    /// are none, and that has to read as an empty list rather than a refusal,
+    /// or every production sign-in starts with a 404 in the console.
+    /// </summary>
+    [Fact]
+    public async Task Outside_development_demo_accounts_are_an_empty_list()
+    {
+        using var production = new ProductionFactory();
+        var response = await production.CreateClient().GetAsync("/api/auth/demo");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty((await response.Content.ReadFromJsonAsync<DemoBody[]>())!);
+    }
+
     private sealed record SessionBody(string Uid, string? Name, string? Email, string[] Roles);
 
     private sealed record DemoBody(string Email, string Password, string Name, string[] Roles);
 
     private sealed record PluginBody(string Id);
+}
+
+/// <summary>The same app as KebabWebFactory, hosted as it is in production.</summary>
+public sealed class ProductionFactory : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Production");
+        builder.UseSetting("KEBAB_SESSION_SECRET", "production-factory-session-secret-0123456789");
+        builder.UseSetting("KEBAB_BUS", "loopback");
+        builder.UseSetting("KEBAB_DEV_TOKENS", "{}");
+    }
 }
 
 public sealed class AuthSidecarDownFactory : WebApplicationFactory<Program>

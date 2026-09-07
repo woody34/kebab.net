@@ -57,5 +57,29 @@ internal static class SecurityHeaders
         {
             headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
         }
+
+        ApplyApiCachePolicy(context, headers);
+    }
+
+    /// <summary>
+    /// Every JSON route answers for one signed-in reader, so none of it may be
+    /// stored: not by a shared cache, not on disk, not in the back/forward
+    /// cache of a browser someone else later borrows. Sending nothing, which is
+    /// what these routes did before, leaves that to heuristics.
+    ///
+    /// <c>/assets</c> is deliberately excluded — it sets its own policy, which
+    /// distinguishes immutable content-addressed media from a profile photo
+    /// that changes under a fixed key.
+    /// </summary>
+    private static void ApplyApiCachePolicy(HttpContext context, IHeaderDictionary headers)
+    {
+        if (!context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        headers.CacheControl = "no-store";
+        // A cache that ignores no-store must at least not confuse two readers.
+        headers.Append("Vary", "Cookie");
     }
 }

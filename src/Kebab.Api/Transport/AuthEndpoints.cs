@@ -14,11 +14,19 @@ public sealed partial class AuthEndpoints(
     ILogger<AuthEndpoints> logger) : ControllerBase
 {
     [HttpPost("/api/auth/login")]
+    [JsonBody]
     public async Task<IActionResult> Login([FromBody] LoginBody body)
     {
         if (auth is not ICredentialLogin login)
         {
             return this.Error(503, "Password sign-in is not configured");
+        }
+
+        // Bounded before anything hashes or compares it: an unbounded password
+        // is work an anonymous caller gets to ask for.
+        if (HumanValidation.FirstOffender(body) is { } offence)
+        {
+            return this.Error(400, offence);
         }
 
         var email = body.Email?.Trim() ?? string.Empty;
@@ -51,22 +59,25 @@ public sealed partial class AuthEndpoints(
     [HttpGet("/api/auth/plugin")]
     public IActionResult AuthSidecar() => Ok(new AuthPluginDto("sidecar"));
 
+    /// <summary>
+    /// The one-click accounts the login page offers in development. An empty
+    /// list is the answer everywhere else, not a 404: the login page asks on
+    /// every visit, and a refused request is a console error on the first page
+    /// a production reader ever sees.
+    /// </summary>
     [HttpGet("/api/auth/demo")]
     public IActionResult Demo()
     {
         if (!environment.IsDevelopment() || auth is not ICredentialLogin login)
         {
-            return NotFound();
+            return Ok(Array.Empty<DemoLoginDto>());
         }
 
-        var accounts = login.DemoLogins();
-        return accounts.Count == 0
-            ? NotFound()
-            : Ok(accounts.Select(account => new DemoLoginDto(
-                account.Email,
-                account.Password,
-                account.Name,
-                account.Roles)).ToList());
+        return Ok(login.DemoLogins().Select(account => new DemoLoginDto(
+            account.Email,
+            account.Password,
+            account.Name,
+            account.Roles)).ToList());
     }
 
     private void IssueCookie(Session session)

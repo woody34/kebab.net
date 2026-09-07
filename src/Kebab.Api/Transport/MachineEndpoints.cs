@@ -157,6 +157,7 @@ public sealed class MachineEndpoints(
     }
 
     [HttpPost("/api/publish")]
+    [JsonBody]
     public async Task<IActionResult> Publish(
         [FromBody] PublishBody body,
         [FromServices] WorkflowService workflow)
@@ -171,6 +172,13 @@ public sealed class MachineEndpoints(
         if (presented is null || !MachineTokens.Matches(configured, presented))
         {
             return this.Error(401, "Unauthorized");
+        }
+
+        var offence = Fields.TooLong("articleId", body.ArticleId, HumanLimits.MaxIdChars)
+            ?? Fields.TooLong("revisionId", body.RevisionId, HumanLimits.MaxIdChars);
+        if (offence is not null)
+        {
+            return this.Error(400, offence);
         }
 
         var session = new Session("docs-pipeline", "Docs pipeline", [Role.Admin]);
