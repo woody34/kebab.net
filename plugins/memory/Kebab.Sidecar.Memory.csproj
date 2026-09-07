@@ -7,9 +7,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Memory\Kebab.Infrastructure.Memory.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Infrastructure.MemoryAuth\Kebab.Infrastructure.MemoryAuth.csproj" />
+    <ProjectReference Include="..\..\libs\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
+    <ProjectReference Include="..\..\libs\Kebab.Infrastructure.Memory\Kebab.Infrastructure.Memory.csproj" />
+    <ProjectReference Include="..\..\libs\Kebab.Infrastructure.MemoryAuth\Kebab.Infrastructure.MemoryAuth.csproj" />
   </ItemGroup>
 
 </Project>

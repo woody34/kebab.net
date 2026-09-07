@@ -13,6 +13,7 @@ implicitInputs:
   - "/Directory.Build.props"
   - "/.editorconfig"
   - "/global.json"
+  - "/libs/**/*"
   - "/src/**/*"
 
 tasks:

@@ -2,12 +2,12 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY Directory.Build.props ./
 COPY .editorconfig ./
-COPY src/Kebab.Domain/ src/Kebab.Domain/
-COPY src/Kebab.Infrastructure.Assets/ src/Kebab.Infrastructure.Assets/
-COPY src/Kebab.Infrastructure.Auth/ src/Kebab.Infrastructure.Auth/
-COPY src/Kebab.Infrastructure.Bus/ src/Kebab.Infrastructure.Bus/
-COPY src/Kebab.Infrastructure.Memory/ src/Kebab.Infrastructure.Memory/
-COPY src/Kebab.Infrastructure.MemoryAuth/ src/Kebab.Infrastructure.MemoryAuth/
+COPY libs/Kebab.Domain/ libs/Kebab.Domain/
+COPY libs/Kebab.Infrastructure.Assets/ libs/Kebab.Infrastructure.Assets/
+COPY libs/Kebab.Infrastructure.Auth/ libs/Kebab.Infrastructure.Auth/
+COPY libs/Kebab.Infrastructure.Bus/ libs/Kebab.Infrastructure.Bus/
+COPY libs/Kebab.Infrastructure.Memory/ libs/Kebab.Infrastructure.Memory/
+COPY libs/Kebab.Infrastructure.MemoryAuth/ libs/Kebab.Infrastructure.MemoryAuth/
 COPY plugins/memory/ plugins/memory/
 RUN dotnet publish plugins/memory/Kebab.Sidecar.Memory.csproj -c Release -o /app --nologo
 

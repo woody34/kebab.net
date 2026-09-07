@@ -18,6 +18,7 @@ RUN npm run build
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY Directory.Build.props .editorconfig ./
+COPY libs/ libs/
 COPY src/ src/
 COPY --from=web /web/dist/kebab-web/browser/ src/Kebab.Api/wwwroot/
 RUN --mount=type=cache,target=/root/.nuget/packages \

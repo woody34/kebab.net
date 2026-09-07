@@ -354,8 +354,9 @@ dotnet_diagnostic.CA1050.severity = none
 dotnet_diagnostic.CA1716.severity = none
 
 # Scenario-style test names use underscores; xUnit collection fixtures use a
-# Collection suffix that is not System.Collections.
-[tests/**/*.cs]
+# Collection suffix that is not System.Collections. Matched on the project
+# folder name so a test project keeps these wherever it is moved to.
+[**/*.Tests/**]
 dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1711.severity = none
 dotnet_diagnostic.CA1822.severity = suggestion

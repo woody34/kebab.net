@@ -3,35 +3,35 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{BA096601-C654-48B9-B1AA-B0DE60858830}"
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "libs", "libs", "{BA096601-C654-48B9-B1AA-B0DE60858830}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Domain", "src\Kebab.Domain\Kebab.Domain.csproj", "{1B610408-7C3D-4B58-A978-41DAE7645101}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Domain", "libs\Kebab.Domain\Kebab.Domain.csproj", "{1B610408-7C3D-4B58-A978-41DAE7645101}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Contract", "src\Kebab.Contract\Kebab.Contract.csproj", "{D453BDC9-D576-4789-9CB7-E6F0530AE539}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Contract", "libs\Kebab.Contract\Kebab.Contract.csproj", "{D453BDC9-D576-4789-9CB7-E6F0530AE539}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Application", "src\Kebab.Application\Kebab.Application.csproj", "{BBFDD90B-C672-4789-AEC3-26DA620A28A2}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Application", "libs\Kebab.Application\Kebab.Application.csproj", "{BBFDD90B-C672-4789-AEC3-26DA620A28A2}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.Memory", "src\Kebab.Infrastructure.Memory\Kebab.Infrastructure.Memory.csproj", "{2576E13A-0A9D-486B-B66A-AE56389805AF}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.Memory", "libs\Kebab.Infrastructure.Memory\Kebab.Infrastructure.Memory.csproj", "{2576E13A-0A9D-486B-B66A-AE56389805AF}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.Assets", "src\Kebab.Infrastructure.Assets\Kebab.Infrastructure.Assets.csproj", "{CEDD5228-3F78-477D-BE2C-BAA6C958FD54}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.Assets", "libs\Kebab.Infrastructure.Assets\Kebab.Infrastructure.Assets.csproj", "{CEDD5228-3F78-477D-BE2C-BAA6C958FD54}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.Bus", "src\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj", "{02F771DC-773E-4E71-9F75-C5FD0AD5CB09}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.Bus", "libs\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj", "{02F771DC-773E-4E71-9F75-C5FD0AD5CB09}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.Auth", "src\Kebab.Infrastructure.Auth\Kebab.Infrastructure.Auth.csproj", "{A0B47133-0E84-4E04-8777-8AB44B8586D6}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.Auth", "libs\Kebab.Infrastructure.Auth\Kebab.Infrastructure.Auth.csproj", "{A0B47133-0E84-4E04-8777-8AB44B8586D6}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Api", "src\Kebab.Api\Kebab.Api.csproj", "{A53B142D-397C-4B0F-82C2-320AF7245FB5}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{2EAFC677-3618-4275-93C3-66AE21E3A63C}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Domain.Tests", "tests\Kebab.Domain.Tests\Kebab.Domain.Tests.csproj", "{94704EE7-A967-4AD3-92FF-42B28F131231}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Domain.Tests", "libs\Kebab.Domain.Tests\Kebab.Domain.Tests.csproj", "{94704EE7-A967-4AD3-92FF-42B28F131231}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Contract.Tests", "tests\Kebab.Contract.Tests\Kebab.Contract.Tests.csproj", "{F914F291-928A-4142-9334-C4F43D8DF95C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Contract.Tests", "libs\Kebab.Contract.Tests\Kebab.Contract.Tests.csproj", "{F914F291-928A-4142-9334-C4F43D8DF95C}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Application.Tests", "tests\Kebab.Application.Tests\Kebab.Application.Tests.csproj", "{FCD1B278-E7C2-4A35-8BEC-7419EF4DBC20}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Application.Tests", "libs\Kebab.Application.Tests\Kebab.Application.Tests.csproj", "{FCD1B278-E7C2-4A35-8BEC-7419EF4DBC20}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Api.Tests", "tests\Kebab.Api.Tests\Kebab.Api.Tests.csproj", "{001912F9-0928-4C28-BAF9-AE82F2F7B334}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.MemoryAuth", "src\Kebab.Infrastructure.MemoryAuth\Kebab.Infrastructure.MemoryAuth.csproj", "{5098F933-6B47-44B3-A9D2-00C9F57D9FB4}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.MemoryAuth", "libs\Kebab.Infrastructure.MemoryAuth\Kebab.Infrastructure.MemoryAuth.csproj", "{5098F933-6B47-44B3-A9D2-00C9F57D9FB4}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "sidecars", "sidecars", "{8C70B53E-D90D-C994-2E6E-D43014137C58}"
 EndProject
@@ -47,7 +47,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.EntraAuth", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Sidecar.Memory", "plugins\memory\Kebab.Sidecar.Memory.csproj", "{D7E1DEBA-8571-4960-95E2-EE64739531A7}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.Images", "src\Kebab.Infrastructure.Images\Kebab.Infrastructure.Images.csproj", "{BDE4742C-F21C-4E44-BB59-23CEE1994E19}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Kebab.Infrastructure.Images", "libs\Kebab.Infrastructure.Images\Kebab.Infrastructure.Images.csproj", "{BDE4742C-F21C-4E44-BB59-23CEE1994E19}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -312,9 +312,9 @@ Global
 		{02F771DC-773E-4E71-9F75-C5FD0AD5CB09} = {BA096601-C654-48B9-B1AA-B0DE60858830}
 		{A0B47133-0E84-4E04-8777-8AB44B8586D6} = {BA096601-C654-48B9-B1AA-B0DE60858830}
 		{A53B142D-397C-4B0F-82C2-320AF7245FB5} = {BA096601-C654-48B9-B1AA-B0DE60858830}
-		{94704EE7-A967-4AD3-92FF-42B28F131231} = {2EAFC677-3618-4275-93C3-66AE21E3A63C}
-		{F914F291-928A-4142-9334-C4F43D8DF95C} = {2EAFC677-3618-4275-93C3-66AE21E3A63C}
-		{FCD1B278-E7C2-4A35-8BEC-7419EF4DBC20} = {2EAFC677-3618-4275-93C3-66AE21E3A63C}
+		{94704EE7-A967-4AD3-92FF-42B28F131231} = {BA096601-C654-48B9-B1AA-B0DE60858830}
+		{F914F291-928A-4142-9334-C4F43D8DF95C} = {BA096601-C654-48B9-B1AA-B0DE60858830}
+		{FCD1B278-E7C2-4A35-8BEC-7419EF4DBC20} = {BA096601-C654-48B9-B1AA-B0DE60858830}
 		{001912F9-0928-4C28-BAF9-AE82F2F7B334} = {2EAFC677-3618-4275-93C3-66AE21E3A63C}
 		{5098F933-6B47-44B3-A9D2-00C9F57D9FB4} = {BA096601-C654-48B9-B1AA-B0DE60858830}
 		{F0851F0A-F492-4AED-9D1E-1B12947FC3CB} = {8C70B53E-D90D-C994-2E6E-D43014137C58}

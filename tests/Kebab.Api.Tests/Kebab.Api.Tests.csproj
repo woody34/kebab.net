@@ -27,15 +27,15 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Kebab.Api\Kebab.Api.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Domain\Kebab.Domain.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Contract\Kebab.Contract.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Application\Kebab.Application.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Assets\Kebab.Infrastructure.Assets.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Auth\Kebab.Infrastructure.Auth.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Images\Kebab.Infrastructure.Images.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Infrastructure.Memory\Kebab.Infrastructure.Memory.csproj" />
-    <ProjectReference Include="..\..\src\Kebab.Infrastructure.MemoryAuth\Kebab.Infrastructure.MemoryAuth.csproj" />
+    <ProjectReference Include="..\..\libs\Kebab.Domain\Kebab.Domain.csproj" />
+    <ProjectReference Include="..\..\libs\Kebab.Contract\Kebab.Contract.csproj" />
+    <ProjectReference Include="..\..\libs\Kebab.Application\Kebab.Application.csproj" />
+    <ProjectReference Include="..\..\libs\Kebab.Infrastructure.Assets\Kebab.Infrastructure.Assets.csproj" />
+    <ProjectReference Include="..\..\libs\Kebab.Infrastructure.Auth\Kebab.Infrastructure.Auth.csproj" />
+    <ProjectReference Include="..\..\libs\Kebab.Infrastructure.Bus\Kebab.Infrastructure.Bus.csproj" />
+    <ProjectReference Include="..\..\libs\Kebab.Infrastructure.Images\Kebab.Infrastructure.Images.csproj" />
+    <ProjectReference Include="..\..\libs\Kebab.Infrastructure.Memory\Kebab.Infrastructure.Memory.csproj" />
+    <ProjectReference Include="..\..\libs\Kebab.Infrastructure.MemoryAuth\Kebab.Infrastructure.MemoryAuth.csproj" />
     <ProjectReference Include="..\..\plugins\sqlserver\Kebab.Sidecar.Sql.csproj" />
     <ProjectReference Include="..\..\plugins\azure\Kebab.Sidecar.AzureBlobs.csproj" />
     <ProjectReference Include="..\..\plugins\filesystem\Kebab.Sidecar.FileSystem.csproj" />

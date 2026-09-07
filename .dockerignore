@@ -5,7 +5,7 @@ apps/web/node_modules/
 apps/web/dist/
 apps/web/.angular/
 apps/e2e/
-tests/
+**/*.Tests/
 **/.kebab-assets/
 .moon/cache
 .proto
