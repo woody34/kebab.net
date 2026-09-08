@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { MongoClient, type Db } from "mongodb";
 import { ensureIndexes, handle } from "../src/plugin.ts";
-import { subjects } from "../src/subjects.ts";
+import { subjects as subjects_ } from "../src/subjects.ts";
 
 let server: MongoMemoryServer;
 let client: MongoClient;
@@ -48,27 +48,27 @@ after(async () => {
 test("create, unique slug on create and save, miss, published listing", async () => {
   const first = article("a1", "alpha-slug", "Alpha");
   const second = article("a2", "beta-slug", "Beta");
-  assert.equal((await ask(subjects.articlesCreate, first)).ok, true);
-  assert.equal((await ask(subjects.articlesCreate, second)).ok, true);
+  assert.equal((await ask(subjects_.articlesCreate, first)).ok, true);
+  assert.equal((await ask(subjects_.articlesCreate, second)).ok, true);
 
-  const conflict = await ask(subjects.articlesCreate, article("a3", "alpha-slug", "Other"));
+  const conflict = await ask(subjects_.articlesCreate, article("a3", "alpha-slug", "Other"));
   assert.equal(conflict.ok, false);
   assert.equal(conflict.error?.code, "slug_conflict");
   assert.equal(conflict.error?.slug, "alpha-slug");
 
-  const found = await ask(subjects.articlesFindBySlug, { slug: "beta-slug" });
+  const found = await ask(subjects_.articlesFindBySlug, { slug: "beta-slug" });
   assert.equal((found.body as { id: string }).id, "a2");
-  const byId = await ask(subjects.articlesFindById, { id: "a2" });
+  const byId = await ask(subjects_.articlesFindById, { id: "a2" });
   assert.equal((byId.body as { id: string }).id, "a2");
 
-  const missing = await ask(subjects.articlesFindById, { id: "missing-id" });
+  const missing = await ask(subjects_.articlesFindById, { id: "missing-id" });
   assert.equal(missing.ok, true);
   assert.equal(missing.body, null);
 
-  const late = await ask(subjects.articlesSave, article("a4", "gamma-slug", "Gamma"));
+  const late = await ask(subjects_.articlesSave, article("a4", "gamma-slug", "Gamma"));
   assert.equal(late.ok, true);
 
-  const saveConflict = await ask(subjects.articlesSave, article("a5", "alpha-slug", "Impostor"));
+  const saveConflict = await ask(subjects_.articlesSave, article("a5", "alpha-slug", "Impostor"));
   assert.equal(saveConflict.ok, false);
   assert.equal(saveConflict.error?.code, "slug_conflict");
 
@@ -94,39 +94,39 @@ test("create, unique slug on create and save, miss, published listing", async ()
       },
     ],
   );
-  assert.equal((await ask(subjects.articlesSave, withRevision)).ok, true);
+  assert.equal((await ask(subjects_.articlesSave, withRevision)).ok, true);
 
-  const inReview = await ask(subjects.articlesFindByRevisionStatus, { status: "inReview" });
+  const inReview = await ask(subjects_.articlesFindByRevisionStatus, { status: "inReview" });
   const slugs = (inReview.body as Array<{ slug: string }>).map((row) => row.slug);
   assert.deepEqual(slugs, ["alpha-slug"]);
 
-  const published = await ask(subjects.articlesFindPublished, {});
+  const published = await ask(subjects_.articlesFindPublished, {});
   assert.deepEqual(published.body, []);
 });
 
 test("bookmarks list newest live rows", async () => {
-  await ask(subjects.bookmarksSave, {
+  await ask(subjects_.bookmarksSave, {
     id: "u1:old",
     uid: "u1",
     slug: "old",
     createdAt: "2026-01-01T00:00:00.000Z",
     redactedAt: null,
   });
-  await ask(subjects.bookmarksSave, {
+  await ask(subjects_.bookmarksSave, {
     id: "u1:new",
     uid: "u1",
     slug: "new",
     createdAt: "2026-01-02T00:00:00.000Z",
     redactedAt: null,
   });
-  await ask(subjects.bookmarksSave, {
+  await ask(subjects_.bookmarksSave, {
     id: "u1:gone",
     uid: "u1",
     slug: "gone",
     createdAt: "2026-01-03T00:00:00.000Z",
     redactedAt: "2026-01-04T00:00:00.000Z",
   });
-  const listed = await ask(subjects.bookmarksListSaved, { uid: "u1" });
+  const listed = await ask(subjects_.bookmarksListSaved, { uid: "u1" });
   assert.deepEqual(
     (listed.body as Array<{ slug: string }>).map((row) => row.slug),
     ["new", "old"],
@@ -134,7 +134,7 @@ test("bookmarks list newest live rows", async () => {
 });
 
 test("profiles hide redacted rows", async () => {
-  await ask(subjects.profilesSave, {
+  await ask(subjects_.profilesSave, {
     uid: "u1",
     displayName: "Rhea",
     title: null,
@@ -144,9 +144,9 @@ test("profiles hide redacted rows", async () => {
     displayConsent: true,
     redactedAt: null,
   });
-  const live = await ask(subjects.profilesFindByUid, { uid: "u1" });
+  const live = await ask(subjects_.profilesFindByUid, { uid: "u1" });
   assert.equal((live.body as { credentials: string }).credentials, "RN");
-  await ask(subjects.profilesSave, {
+  await ask(subjects_.profilesSave, {
     uid: "u1",
     displayName: "",
     title: null,
@@ -156,18 +156,18 @@ test("profiles hide redacted rows", async () => {
     displayConsent: false,
     redactedAt: "2026-01-02T00:00:00.000Z",
   });
-  const hidden = await ask(subjects.profilesFindByUid, { uid: "u1" });
+  const hidden = await ask(subjects_.profilesFindByUid, { uid: "u1" });
   assert.equal(hidden.body, null);
 });
 
 test("appearance load and save round-trip as a json envelope", async () => {
-  const missing = await ask(subjects.appearanceLoad, {});
+  const missing = await ask(subjects_.appearanceLoad, {});
   assert.equal(missing.ok, true);
   assert.equal((missing.body as { json: string }).json, "{}");
 
-  const saved = await ask(subjects.appearanceSave, { json: '{"companyName":"Acme"}' });
+  const saved = await ask(subjects_.appearanceSave, { json: '{"companyName":"Acme"}' });
   assert.equal(saved.ok, true);
-  const loaded = await ask(subjects.appearanceLoad, {});
+  const loaded = await ask(subjects_.appearanceLoad, {});
   assert.equal((loaded.body as { json: string }).json, '{"companyName":"Acme"}');
 });
 
@@ -277,7 +277,7 @@ for (const query of listQueries) {
 test("an article patch appends and moves in one atomic update", async () => {
   const body = "x".repeat(2048);
   await ask(
-    subjects.articlesCreate,
+    subjects_.articlesCreate,
     article("p1", "patch-slug", "Patch", [
       { id: "rev-1", status: "inReview", body, createdAt: "2026-01-01T00:00:00.000Z" },
     ]),
@@ -286,7 +286,7 @@ test("an article patch appends and moves in one atomic update", async () => {
   // Ingest's shape: supersede the old head and append a new revision at once.
   // Two operators over `revisions` would be a conflict, so this is the case
   // that proves the pipeline form.
-  const patched = await ask(subjects.articlesPatch, {
+  const patched = await ask(subjects_.articlesPatch, {
     id: "p1",
     publishedRevisionId: null,
     addedRevisions: [
@@ -297,7 +297,7 @@ test("an article patch appends and moves in one atomic update", async () => {
   });
   assert.equal(patched.ok, true);
 
-  const stored = (await ask(subjects.articlesFindById, { id: "p1" })).body as {
+  const stored = (await ask(subjects_.articlesFindById, { id: "p1" })).body as {
     revisions: Array<{ id: string; status: string; body: string; version?: string }>;
     audit: unknown[];
     publishedRevisionId: string | null;
@@ -311,14 +311,14 @@ test("an article patch appends and moves in one atomic update", async () => {
   assert.equal(stored.audit.length, 1);
 
   // Publishing stamps a version on the revision that moved and nothing else.
-  await ask(subjects.articlesPatch, {
+  await ask(subjects_.articlesPatch, {
     id: "p1",
     publishedRevisionId: "rev-2",
     addedRevisions: [],
     movedRevisions: [{ revisionId: "rev-2", status: "published", version: "1.0" }],
     addedAudit: [{ revisionId: "rev-2", toStatus: "published" }],
   });
-  const live = (await ask(subjects.articlesFindById, { id: "p1" })).body as {
+  const live = (await ask(subjects_.articlesFindById, { id: "p1" })).body as {
     revisions: Array<{ id: string; status: string; version?: string }>;
     audit: unknown[];
     publishedRevisionId: string | null;
@@ -331,7 +331,7 @@ test("an article patch appends and moves in one atomic update", async () => {
 });
 
 test("patching a record that is not there is an error, not a silent insert", async () => {
-  const missing = await ask(subjects.articlesPatch, {
+  const missing = await ask(subjects_.articlesPatch, {
     id: "no-such-article",
     publishedRevisionId: null,
     addedRevisions: [],
@@ -341,7 +341,7 @@ test("patching a record that is not there is an error, not a silent insert", asy
   assert.equal(missing.ok, false);
   assert.equal(await db.collection("articles").countDocuments({ _id: "no-such-article" }), 0);
 
-  const noReview = await ask(subjects.reviewsPatch, {
+  const noReview = await ask(subjects_.reviewsPatch, {
     id: "no-such-review",
     articleId: "p1",
     headRevisionId: "rev-2",
@@ -353,7 +353,7 @@ test("patching a record that is not there is an error, not a silent insert", asy
 });
 
 test("a review patch appends verdicts and replaces assignees", async () => {
-  await ask(subjects.reviewsSave, {
+  await ask(subjects_.reviewsSave, {
     id: "r-patch",
     articleId: "p1",
     slug: "patch-slug",
@@ -367,7 +367,7 @@ test("a review patch appends verdicts and replaces assignees", async () => {
   });
 
   assert.equal(
-    (await ask(subjects.reviewsPatch, {
+    (await ask(subjects_.reviewsPatch, {
       id: "r-patch",
       articleId: "p1",
       headRevisionId: "rev-2",
@@ -378,7 +378,7 @@ test("a review patch appends verdicts and replaces assignees", async () => {
     true,
   );
 
-  const stored = (await ask(subjects.reviewsFindByArticleId, { articleId: "p1" })).body as {
+  const stored = (await ask(subjects_.reviewsFindByArticleId, { articleId: "p1" })).body as {
     headRevisionId: string;
     assignees: string[];
     commitRevisionIds: string[];
@@ -391,7 +391,7 @@ test("a review patch appends verdicts and replaces assignees", async () => {
   assert.deepEqual(stored.verdicts.map((verdict) => verdict.kind), ["comment", "approve"]);
 
   // A patch that touches neither list leaves both alone.
-  await ask(subjects.reviewsPatch, {
+  await ask(subjects_.reviewsPatch, {
     id: "r-patch",
     articleId: "p1",
     headRevisionId: "rev-2",
@@ -399,7 +399,7 @@ test("a review patch appends verdicts and replaces assignees", async () => {
     addedCommitRevisionIds: [],
     addedVerdicts: [],
   });
-  const after = (await ask(subjects.reviewsFindByArticleId, { articleId: "p1" })).body as {
+  const after = (await ask(subjects_.reviewsFindByArticleId, { articleId: "p1" })).body as {
     assignees: string[];
     verdicts: unknown[];
   };
@@ -415,13 +415,13 @@ test("mark all read is one write and touches only this reader's unread rows", as
     { id: "n4", recipientUid: "u2", readAt: null, redactedAt: null, createdAt: "2026-01-04T00:00:00.000Z" },
   ];
   for (const row of rows) {
-    await ask(subjects.inboxSave, row);
+    await ask(subjects_.inboxSave, row);
   }
 
-  const marked = await ask(subjects.inboxMarkAllRead, { uid: "u1", at: "2026-02-01T00:00:00.000Z" });
+  const marked = await ask(subjects_.inboxMarkAllRead, { uid: "u1", at: "2026-02-01T00:00:00.000Z" });
   assert.equal(marked.body, 2);
 
-  const mine = (await ask(subjects.inboxListInbox, { uid: "u1" })).body as Array<{
+  const mine = (await ask(subjects_.inboxListInbox, { uid: "u1" })).body as Array<{
     id: string;
     readAt: string;
   }>;
@@ -429,9 +429,67 @@ test("mark all read is one write and touches only this reader's unread rows", as
   // An already-read row keeps the time it was first read.
   assert.equal(mine.find((row) => row.id === "n3")?.readAt, "2026-01-01T00:00:00.000Z");
   // The other reader is untouched.
-  const theirs = (await ask(subjects.inboxListInbox, { uid: "u2" })).body as Array<{ readAt: string | null }>;
+  const theirs = (await ask(subjects_.inboxListInbox, { uid: "u2" })).body as Array<{ readAt: string | null }>;
   assert.equal(theirs[0].readAt, null);
 
   // Nothing left unread, so a second sweep moves nothing.
-  assert.equal((await ask(subjects.inboxMarkAllRead, { uid: "u1", at: "2026-02-02T00:00:00.000Z" })).body, 0);
+  assert.equal((await ask(subjects_.inboxMarkAllRead, { uid: "u1", at: "2026-02-02T00:00:00.000Z" })).body, 0);
+});
+
+test("sign-in counters refuse past the threshold and expire on their own", async () => {
+  const policy = { maxFailures: 3, windowMs: 15 * 60_000, refusalMs: 10 * 60_000 };
+  const subjects = ["account:audit@kebab.local", "client:203.0.113.7"];
+  // Seconds apart and well inside the window, which is what a run of guesses
+  // looks like. Attempts spaced exactly one window apart never accumulate,
+  // which is the throttle working rather than failing.
+  const at = (seconds: number) => new Date(Date.UTC(2026, 8, 7, 12, 0, seconds)).toISOString();
+
+  const fail = (now: string) => ask(subjects_.loginThrottleFail, { subjects, now, ...policy });
+  const peek = (now: string) => ask(subjects_.loginThrottleRefusedUntil, { subjects, now });
+
+  assert.equal((await fail(at(0))).body.refusedUntil, null);
+  assert.equal((await fail(at(1))).body.refusedUntil, null);
+  const tripped = (await fail(at(2))).body.refusedUntil as string;
+  assert.ok(tripped, "third failure should have earned a refusal");
+
+  // Still refused inside the lockout, and it is the refusal that was stored.
+  assert.equal((await peek(at(60))).body.refusedUntil, tripped);
+  // And no longer, once it has run out.
+  assert.equal((await peek(at(11 * 60))).body.refusedUntil, null);
+
+  // Both subjects were counted, not just the first.
+  const rows = await db.collection("loginAttempts").find({ _id: { $in: subjects } }).toArray();
+  assert.equal(rows.length, 2);
+  // The TTL sweeps on the later of the window and the refusal, so a row cannot
+  // be swept while it is still the thing enforcing a lockout.
+  for (const row of rows) {
+    assert.ok(new Date(row.expiresAt) >= new Date(tripped));
+  }
+});
+
+test("a successful sign-in clears the subjects it was counted against", async () => {
+  const subjects = ["account:cleared@kebab.local"];
+  const now = new Date(Date.UTC(2026, 8, 7, 13, 0)).toISOString();
+  await ask(subjects_.loginThrottleFail, { subjects, now, maxFailures: 2, windowMs: 60_000, refusalMs: 60_000 });
+  const cleared = await ask(subjects_.loginThrottleSucceed, { subjects });
+  assert.equal(cleared.body, 1);
+  assert.equal(await db.collection("loginAttempts").countDocuments({ _id: subjects[0] }), 0);
+});
+
+test("a window that ran out starts the count again, but a standing refusal does not", async () => {
+  const policy = { maxFailures: 2, windowMs: 60_000, refusalMs: 600_000 };
+  const subjects = ["account:window@kebab.local"];
+  const at = (seconds: number) => new Date(Date.UTC(2026, 8, 7, 14, 0, seconds)).toISOString();
+  const fail = (now: string) => ask(subjects_.loginThrottleFail, { subjects, now, ...policy });
+
+  assert.equal((await fail(at(0))).body.refusedUntil, null);
+  // Ninety seconds on, the minute-long window has gone, so this counts as a
+  // first failure rather than the second of a pair.
+  assert.equal((await fail(at(90))).body.refusedUntil, null);
+  const tripped = (await fail(at(100))).body.refusedUntil as string;
+  assert.ok(tripped, "two failures inside one window should refuse");
+
+  // The refusal outlives the window that earned it. Expiring the count while
+  // the lockout stands would hand the budget straight back.
+  assert.equal((await fail(at(200))).body.refusedUntil, tripped);
 });

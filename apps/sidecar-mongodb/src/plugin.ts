@@ -137,6 +137,27 @@ const articlePatchPipeline = (patch: ArticlePatchPayload) => {
   ];
 };
 
+type LoginAttemptDoc = {
+  _id: string;
+  failures: number;
+  firstFailureAt: string;
+  refusedUntil: string | null;
+  expiresAt: Date;
+};
+
+const refusalStands = (row: LoginAttemptDoc, at: Date) =>
+  !!row.refusedUntil && new Date(row.refusedUntil) > at;
+
+/** The furthest refusal still standing across the subjects, or null. */
+const soonestRefusal = (rows: LoginAttemptDoc[], now: string): string | null => {
+  const at = new Date(now);
+  const standing = rows
+    .filter((row) => refusalStands(row, at))
+    .map((row) => row.refusedUntil!)
+    .sort();
+  return standing.length ? standing[standing.length - 1]! : null;
+};
+
 async function newest<T extends { createdAt: string }>(
   db: Db,
   collection: string,
@@ -203,6 +224,14 @@ export async function ensureIndexes(db: Db): Promise<void> {
 
     db.collection("helpfulness").createIndex({ slug: 1, createdAt: -1 }),
     db.collection("printAudits").createIndex({ articleId: 1, printedAt: -1 }),
+
+    // Sign-in counters sweep themselves. A refusal has to outlive the window
+    // that earned it, so the TTL runs from expiresAt rather than from the
+    // first failure, and Mongo deletes the row once it can no longer refuse.
+    db.collection("loginAttempts").createIndex(
+      { expiresAt: 1 },
+      { name: "login_attempts_ttl", expireAfterSeconds: 0 },
+    ),
   ]);
 }
 
@@ -477,6 +506,81 @@ async function dispatch(db: Db, subject: string, request: BusRequest): Promise<B
     case subjects.printsListForArticle: {
       const rows = await listNewest(db, "printAudits", { articleId: payload.articleId }, "printedAt");
       return ok(id, rows);
+    }
+    case subjects.loginThrottleRefusedUntil: {
+      const now = String(payload.now);
+      const rows = await db
+        .collection<LoginAttemptDoc>("loginAttempts")
+        .find({ _id: { $in: (payload.subjects as string[]) ?? [] } })
+        .toArray();
+      return ok(id, { refusedUntil: soonestRefusal(rows, now) });
+    }
+    case subjects.loginThrottleFail: {
+      const now = String(payload.now);
+      const nowAt = new Date(now);
+      const subjectList = (payload.subjects as string[]) ?? [];
+      const windowMs = Number(payload.windowMs ?? 15 * 60_000);
+      const refusalMs = Number(payload.refusalMs ?? 15 * 60_000);
+      const maxFailures = Number(payload.maxFailures ?? 10);
+
+      const rows: LoginAttemptDoc[] = [];
+      for (const subject of subjectList) {
+        // findOneAndUpdate rather than read-then-write: two instances failing
+        // the same account at once must not each read 9 and each store 10.
+        const bumped = await db
+          .collection<LoginAttemptDoc>("loginAttempts")
+          .findOneAndUpdate(
+            { _id: subject },
+            {
+              $inc: { failures: 1 },
+              $setOnInsert: { firstFailureAt: now },
+            },
+            { upsert: true, returnDocument: "after" },
+          );
+        if (!bumped) {
+          continue;
+        }
+
+        // A window that has run out starts again from this failure, unless a
+        // refusal is still standing, which would otherwise hand the budget
+        // straight back to whoever earned it.
+        const stale =
+          !refusalStands(bumped, nowAt) &&
+          new Date(bumped.firstFailureAt).getTime() + windowMs <= nowAt.getTime();
+        const failures = stale ? 1 : bumped.failures;
+        // A refusal already standing is left where it is rather than pushed
+        // out by every further attempt. Sliding it would let an attacker keep
+        // the account's owner locked out indefinitely, and it buys nothing:
+        // the attempts are being refused either way.
+        const refusedUntil = refusalStands(bumped, nowAt)
+          ? bumped.refusedUntil
+          : failures >= maxFailures
+            ? new Date(nowAt.getTime() + refusalMs).toISOString()
+            : null;
+        const settled: LoginAttemptDoc = {
+          _id: subject,
+          failures,
+          firstFailureAt: stale ? now : bumped.firstFailureAt,
+          refusedUntil: refusedUntil ?? null,
+          // What the TTL sweeps on: the later of the window and any refusal.
+          expiresAt: new Date(
+            Math.max(
+              new Date(stale ? now : bumped.firstFailureAt).getTime() + windowMs,
+              refusedUntil ? new Date(refusedUntil).getTime() : 0,
+            ),
+          ),
+        };
+        await db.collection<LoginAttemptDoc>("loginAttempts").replaceOne({ _id: subject }, settled);
+        rows.push(settled);
+      }
+
+      return ok(id, { refusedUntil: soonestRefusal(rows, now) });
+    }
+    case subjects.loginThrottleSucceed: {
+      const result = await db
+        .collection<LoginAttemptDoc>("loginAttempts")
+        .deleteMany({ _id: { $in: (payload.subjects as string[]) ?? [] } });
+      return ok(id, result.deletedCount);
     }
     case subjects.appearanceLoad: {
       const row = await db.collection<{ json?: string }>("appearance").findOne({ _id: "site" });

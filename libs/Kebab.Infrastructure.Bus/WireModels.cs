@@ -152,6 +152,19 @@ internal sealed record ReviewPatchWire(
 /// <summary>Mark every unread notification for one recipient read, in one write.</summary>
 internal sealed record MarkAllReadCommand(string Uid, string At);
 
+/// <summary>
+/// Sign-in counters keyed by subject. No password and no email in the clear:
+/// the account subject is already normalized by the caller.
+/// </summary>
+internal sealed record LoginSubjectsQuery(
+    IReadOnlyList<string> Subjects,
+    string Now,
+    int MaxFailures,
+    double WindowMs,
+    double RefusalMs);
+
+internal sealed record RefusedUntilReply(string? RefusedUntil);
+
 /// <summary>A write that answers only whether it landed.</summary>
 internal sealed record WriteAck(bool Applied);
 

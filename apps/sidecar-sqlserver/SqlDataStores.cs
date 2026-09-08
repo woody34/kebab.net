@@ -45,6 +45,14 @@ public sealed class SqlStores
     public required IPrintAuditRepository Prints { get; init; }
     public required IAppearanceRepository Appearance { get; init; }
 
+    /// <summary>
+    /// Kept in this process rather than in SQL. One sidecar answers for every
+    /// API instance in the topologies that use this store, so the counters are
+    /// already shared where it counts, and sign-in attempts are the wrong shape
+    /// for a table that would need sweeping.
+    /// </summary>
+    public ILoginThrottle LoginThrottle { get; } = new LocalLoginThrottle();
+
     public DataStores ToDataStores() =>
         new()
         {
@@ -60,6 +68,7 @@ public sealed class SqlStores
             Helpfulness = Helpfulness,
             Prints = Prints,
             Appearance = Appearance,
+            LoginThrottle = LoginThrottle,
         };
 
     public static SqlStores Connect(string connectionString)

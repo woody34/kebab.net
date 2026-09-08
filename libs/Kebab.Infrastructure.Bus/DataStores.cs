@@ -17,5 +17,7 @@ public sealed class DataStores
     public required IHelpfulnessRepository Helpfulness { get; init; }
     public required IPrintAuditRepository Prints { get; init; }
 
+    public required ILoginThrottle LoginThrottle { get; init; }
+
     public required IAppearanceRepository Appearance { get; init; }
 }

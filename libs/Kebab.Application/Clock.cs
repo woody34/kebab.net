@@ -12,4 +12,8 @@ public static class Clock
     public const string Format = "yyyy-MM-ddTHH:mm:ss.fffZ";
 
     public static string Now() => DateTime.UtcNow.ToString(Format, CultureInfo.InvariantCulture);
+
+    /// <summary>Back to an instant, for the few places that do arithmetic on one.</summary>
+    public static DateTimeOffset Parse(string value) =>
+        DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal);
 }

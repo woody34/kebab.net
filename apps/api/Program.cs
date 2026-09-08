@@ -18,6 +18,7 @@ builder.Services.AddSingleton(Program.ResolveTenant(builder.Configuration));
 builder.Services.AddSingleton(Program.ResolveRegistries(builder.Configuration));
 builder.Services.AddSingleton(Program.ResolveSessionTickets(builder.Configuration, builder.Environment.IsDevelopment()));
 builder.Services.AddSingleton(ForwardedIngress.Resolve(builder.Configuration, builder.Environment.IsDevelopment()));
+builder.Services.AddSingleton(Program.ResolveLoginThrottlePolicy(builder.Configuration));
 builder.Services.AddSingleton(Program.ResolveMergePolicy(builder.Configuration));
 Program.RegisterStores(builder.Services, builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddSingleton<IngestService>();
@@ -219,6 +220,27 @@ public partial class Program
         return new MergePolicy(min, block);
     }
 
+    /// <summary>
+    /// How many failed sign-ins a subject gets, over what window, and how long
+    /// it is refused after that. Configurable because the right numbers depend
+    /// on who is signing in and from where; the defaults are loose enough that
+    /// a person mistyping a password will not meet them.
+    /// </summary>
+    public static LoginThrottlePolicy ResolveLoginThrottlePolicy(IConfiguration configuration)
+    {
+        var fallback = LoginThrottlePolicy.Default;
+        var max = int.TryParse(Configured(configuration, "KEBAB_LOGIN_MAX_FAILURES"), out var parsed) && parsed > 0
+            ? parsed
+            : fallback.MaxFailures;
+        var window = int.TryParse(Configured(configuration, "KEBAB_LOGIN_WINDOW_SECONDS"), out var seconds) && seconds > 0
+            ? TimeSpan.FromSeconds(seconds)
+            : fallback.Window;
+        var refusal = int.TryParse(Configured(configuration, "KEBAB_LOGIN_REFUSAL_SECONDS"), out var refused) && refused > 0
+            ? TimeSpan.FromSeconds(refused)
+            : fallback.Refusal;
+        return new LoginThrottlePolicy(max, window, refusal);
+    }
+
     public static void RegisterStores(
         IServiceCollection services,
         IConfiguration configuration,
@@ -312,6 +334,7 @@ public partial class Program
         services.AddSingleton<IHelpfulnessRepository, BusHelpfulnessRepository>();
         services.AddSingleton<IPrintAuditRepository, BusPrintAuditRepository>();
         services.AddSingleton<IAppearanceRepository, BusAppearanceRepository>();
+        services.AddSingleton<ILoginThrottle, BusLoginThrottle>();
         services.AddSingleton<IEventPublisher, BusEventPublisher>();
 
         services.AddSingleton<IImageCodec, SkiaImageCodec>();

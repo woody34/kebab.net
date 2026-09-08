@@ -11,6 +11,8 @@ public sealed partial class AuthEndpoints(
     SessionTickets tickets,
     IHostEnvironment environment,
     ForwardedIngress ingress,
+    ILoginThrottle throttle,
+    LoginThrottlePolicy policy,
     IEventPublisher events,
     ILogger<AuthEndpoints> logger) : ControllerBase
 {
@@ -32,12 +34,37 @@ public sealed partial class AuthEndpoints(
 
         var email = body.Email?.Trim() ?? string.Empty;
         var password = body.Password ?? string.Empty;
+
+        // Counted against the account and the caller, because one attacker
+        // spraying many accounts and many callers on one account are different
+        // shapes and either alone leaves the other unbounded.
+        var subjects = new[] { LoginSubjects.Account(email), LoginSubjects.Client(CallerAddress()) };
+        var refused = await throttle.RefusedUntil(subjects, Clock.Now());
+        if (!refused.IsOk)
+        {
+            // The counter is the thing standing between an anonymous caller and
+            // unbounded hashing. If it cannot answer, do not guess in the
+            // attacker's favour.
+            return this.StorageFailure(logger, refused.Error!.Message);
+        }
+
+        if (refused.Value is { } until)
+        {
+            return TooManyAttempts(until);
+        }
+
         var signedIn = await login.SignIn(email, password);
         if (!signedIn.IsOk)
         {
             LogSignInRefused(logger, email, signedIn.Error!.Message);
+            // Counted, but still answered as what it was. The attempt that
+            // reaches the limit is a wrong password like the ones before it;
+            // the next one is the one that gets turned away.
+            _ = await throttle.Fail(subjects, Clock.Now(), policy);
             return this.MapAuth(signedIn.Error!, logger, invalidMessage: "Invalid email or password");
         }
+
+        _ = await throttle.Succeed(subjects);
 
         var session = signedIn.Value!;
         if (!session.HasKbAccess())
@@ -80,6 +107,28 @@ public sealed partial class AuthEndpoints(
             account.Name,
             account.Roles)).ToList());
     }
+
+    /// <summary>
+    /// 429 with the wait, and no password checked to get here. The message
+    /// says nothing about whether the account exists: a refusal that
+    /// distinguished them would be a way to enumerate accounts by tripping the
+    /// limit on purpose.
+    /// </summary>
+    private ObjectResult TooManyAttempts(string until)
+    {
+        var wait = Clock.Parse(until) - DateTimeOffset.UtcNow;
+        var seconds = (int)Math.Max(1, Math.Ceiling(wait.TotalSeconds));
+        Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return this.Error(429, "Too many sign-in attempts. Try again later.");
+    }
+
+    /// <summary>
+    /// Whoever the connection says is calling. Behind an ingress this is the
+    /// forwarded address, but only where <see cref="ForwardedIngress"/> was
+    /// told to trust one; otherwise a caller could rotate a header and buy
+    /// itself a fresh budget on every attempt.
+    /// </summary>
+    private string? CallerAddress() => HttpContext.Connection.RemoteIpAddress?.ToString();
 
     private void IssueCookie(Session session)
     {

@@ -443,3 +443,49 @@ public sealed class BusAppearanceRepository(IMessageBus bus) : IAppearanceReposi
             : Result<SiteAppearance, PortError>.Err(result.Error!);
     }
 }
+
+/// <summary>
+/// Sign-in counters kept by the data store, so every API instance decides
+/// against the same numbers. See <see cref="ILoginThrottle"/> for why that
+/// matters more than the counting itself.
+/// </summary>
+public sealed class BusLoginThrottle(IMessageBus bus) : ILoginThrottle
+{
+    private readonly BusClient _client = new(bus);
+
+    public Task<Result<string?, PortError>> RefusedUntil(IReadOnlyList<string> subjects, string now) =>
+        Until(BusSubjects.LoginThrottleRefusedUntil, subjects, now, LoginThrottlePolicy.Default);
+
+    public Task<Result<string?, PortError>> Fail(
+        IReadOnlyList<string> subjects,
+        string now,
+        LoginThrottlePolicy policy) =>
+        Until(BusSubjects.LoginThrottleFail, subjects, now, policy);
+
+    public Task<Result<int, PortError>> Succeed(IReadOnlyList<string> subjects) =>
+        _client.Ask<int>(
+            BusSubjects.LoginThrottleSucceed,
+            Query(subjects, string.Empty, LoginThrottlePolicy.Default));
+
+    /// <summary>
+    /// The policy travels with the request so the thresholds are configured in
+    /// one place, not once here and again in every store that counts.
+    /// </summary>
+    private static LoginSubjectsQuery Query(
+        IReadOnlyList<string> subjects,
+        string now,
+        LoginThrottlePolicy policy) =>
+        new(subjects, now, policy.MaxFailures, policy.Window.TotalMilliseconds, policy.Refusal.TotalMilliseconds);
+
+    private async Task<Result<string?, PortError>> Until(
+        string subject,
+        IReadOnlyList<string> subjects,
+        string now,
+        LoginThrottlePolicy policy)
+    {
+        var result = await _client.Ask<RefusedUntilReply>(subject, Query(subjects, now, policy));
+        return result.IsOk
+            ? Result<string?, PortError>.Ok(result.Value!.RefusedUntil)
+            : Result<string?, PortError>.Err(result.Error!);
+    }
+}

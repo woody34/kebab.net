@@ -57,6 +57,10 @@ public static class BusSubjects
     public const string PrintsRecord = "kebab.data.prints.record";
     public const string PrintsListForArticle = "kebab.data.prints.listForArticle";
 
+    public const string LoginThrottleRefusedUntil = "kebab.data.loginThrottle.refusedUntil";
+    public const string LoginThrottleFail = "kebab.data.loginThrottle.fail";
+    public const string LoginThrottleSucceed = "kebab.data.loginThrottle.succeed";
+
     public const string AppearanceLoad = "kebab.data.appearance.load";
     public const string AppearanceSave = "kebab.data.appearance.save";
 
