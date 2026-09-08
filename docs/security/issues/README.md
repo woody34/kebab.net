@@ -22,3 +22,26 @@ problem, not of the fix; expect them to start failing as these close.
 
 Statuses: Open, In progress, Done, or Decision needed (blocked on a call only
 the owner can make).
+
+## Verification against the audit's own reproductions
+
+Copying `../2026-09-07/SecurityAuditReproductionTests.cs.txt` in and running it
+is the sharpest check available, because those tests pass when the insecure
+baseline is reproduced. Three of the four now fail, which is the result to
+want:
+
+| Reproduction | Now |
+| --- | --- |
+| Logout cookie replay still authorizes admin | Fails, F01 fixed |
+| Login has no throttle after twenty failures | Fails, F02 fixed |
+| Anonymous access to unpublished media, public cache | Fails, F03 fixed |
+| Forwarded HTTPS login cookie lacks Secure and HSTS | Still passes |
+
+The fourth is not F04 surviving. That reproduction runs the host in
+Development, where a non-Secure cookie is correct: a `Secure` cookie on a
+local `http://` origin is one the browser throws away. The finding was about a
+production deployment behind an ingress, and
+`TransportSecurityTests.A_production_login_issues_a_secure_cookie_over_a_plain_backend_hop`
+covers that, failing if the policy is switched off.
+
+The copied file is removed again after running, as the audit asks.

@@ -55,3 +55,8 @@ production login over a plain backend hop gets a Secure cookie, a deployed
 response carries HSTS, development still gets a usable non-Secure cookie, and
 an untrusted caller's own `X-Forwarded-Proto` changes nothing. Flipping the
 policy off fails the first two.
+
+The audit's own reproduction for this still passes, and should: it runs in
+Development, where a non-Secure cookie is right, because a `Secure` cookie on
+a local `http://` origin is one the browser discards. The production path is
+covered by `TransportSecurityTests` instead.
