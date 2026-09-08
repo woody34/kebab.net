@@ -89,6 +89,14 @@ spec:
             - name: KEBAB_SESSION_SECRET
               valueFrom:
                 secretKeyRef: { name: kebab-session-secret, key: latest }
+            # Cloud Run's front end is the only way into the container and it
+            # rewrites X-Forwarded-* on the way through, so there is no proxy
+            # address to pin to. Transport security does not depend on this:
+            # outside Development the cookie is Secure and HSTS is sent
+            # whatever the headers say. This is what makes the forwarded
+            # client address trustworthy enough to rate-limit a login by.
+            - name: KEBAB_TRUSTED_PROXIES
+              value: "ingress"
             - name: KEBAB_INGEST_TOKEN
               valueFrom:
                 secretKeyRef: { name: kebab-ingest-token, key: latest }

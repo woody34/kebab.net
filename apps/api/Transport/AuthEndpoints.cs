@@ -10,6 +10,7 @@ public sealed partial class AuthEndpoints(
     IAuthVerifier auth,
     SessionTickets tickets,
     IHostEnvironment environment,
+    ForwardedIngress ingress,
     IEventPublisher events,
     ILogger<AuthEndpoints> logger) : ControllerBase
 {
@@ -88,10 +89,17 @@ public sealed partial class AuthEndpoints(
             CookieSettings());
     }
 
+    /// <summary>
+    /// Secure outside development whatever scheme this hop arrived on. TLS
+    /// terminates at the ingress, so keying this off the backend request meant
+    /// a session cookie that a browser would happily send over plain HTTP.
+    /// Failing closed costs a local developer nothing and an attacker on the
+    /// path everything.
+    /// </summary>
     private CookieOptions CookieSettings() => new()
     {
         HttpOnly = true,
-        Secure = Request.IsHttps,
+        Secure = Request.IsHttps || ingress.RequireSecureTransport,
         SameSite = SameSiteMode.Lax,
         Path = "/",
         MaxAge = SessionTickets.Lifetime,

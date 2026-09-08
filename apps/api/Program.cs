@@ -17,6 +17,7 @@ builder.Services.AddControllers().AddKebabApiContract();
 builder.Services.AddSingleton(Program.ResolveTenant(builder.Configuration));
 builder.Services.AddSingleton(Program.ResolveRegistries(builder.Configuration));
 builder.Services.AddSingleton(Program.ResolveSessionTickets(builder.Configuration, builder.Environment.IsDevelopment()));
+builder.Services.AddSingleton(ForwardedIngress.Resolve(builder.Configuration, builder.Environment.IsDevelopment()));
 builder.Services.AddSingleton(Program.ResolveMergePolicy(builder.Configuration));
 Program.RegisterStores(builder.Services, builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddSingleton<IngestService>();
@@ -27,6 +28,14 @@ builder.Services.AddSingleton<ReviewService>();
 builder.Services.AddSingleton<RecordService>();
 
 var app = builder.Build();
+// Before anything reads the scheme or the caller's address. Only runs at all
+// where an operator has named a proxy to trust; see ForwardedIngress.
+var ingress = app.Services.GetRequiredService<ForwardedIngress>();
+if (ingress.Forwarding is { } forwarding)
+{
+    app.UseForwardedHeaders(forwarding);
+}
+
 app.UseExceptionHandler(ExceptionHandling.Configure);
 app.UseKebabSecurityHeaders();
 // Hashed chunks can be cached forever, but index.html names them, so it

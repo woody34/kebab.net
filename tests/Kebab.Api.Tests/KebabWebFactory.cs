@@ -63,6 +63,7 @@ public sealed class KebabWebFactory : WebApplicationFactory<Program>
             ["KEBAB_AUTH_PLUGIN"] = "",
             ["KEBAB_DEV_TOKENS"] = MemoryAuthAccounts.TokenMap,
             ["KEBAB_SESSION_SECRET"] = "kebab-test-session-secret-change-me!!",
+            ["KEBAB_TRUSTED_PROXIES"] = "",
             ["KEBAB_REPOSITORY"] = "",
             ["KEBAB_DATA_PLUGIN"] = "",
             ["KEBAB_OBJECT_PLUGIN"] = "",

@@ -53,7 +53,14 @@ internal static class SecurityHeaders
         headers["Cross-Origin-Resource-Policy"] = "same-origin";
         headers.Append("Content-Security-Policy", ContentSecurityPolicy);
 
-        if (context.Request.IsHttps)
+        // Outside development this is sent whether or not this hop arrived over
+        // TLS. The reader's connection to the ingress is what the header is
+        // about, and the ingress speaks plain HTTP to us; a browser ignores the
+        // header on a genuinely insecure response anyway, so the failure mode
+        // of sending it is nothing and the failure mode of withholding it is a
+        // first request in the clear.
+        if (context.Request.IsHttps
+            || context.RequestServices.GetService<ForwardedIngress>()?.RequireSecureTransport == true)
         {
             headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
         }
