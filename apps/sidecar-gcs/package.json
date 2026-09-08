@@ -7,7 +7,7 @@
     "sidecar": "tsx src/sidecar.ts"
   },
   "dependencies": {
-    "@google-cloud/storage": "^7.16.0",
+    "@google-cloud/storage": "^8.0.1",
     "nats": "^2.29.3",
     "tsx": "^4.19.3"
   },

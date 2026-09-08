@@ -7,8 +7,8 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
-    "better-auth": "1.2.12",
-    "better-sqlite3": "11.10.0",
+    "better-auth": "^1.7.3",
+    "better-sqlite3": "^12.11.1",
     "express": "5.1.0",
     "mongodb": "6.20.0",
     "nats": "2.29.3",

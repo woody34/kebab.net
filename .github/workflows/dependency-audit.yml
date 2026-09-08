@@ -1,0 +1,49 @@
+# Recurring dependency scan, which the September 2026 audit asked for as the
+# standing half of F05. Weekly rather than per-push: advisories are published
+# on their own schedule, not ours, and a lockfile that was clean on Friday can
+# be reported on Monday without anyone touching it.
+#
+# It reports and does not gate. A new advisory is a thing to triage for
+# reachability, not a reason to stop a deploy that was already going out; the
+# audit was explicit that counting advisories is not the same as counting
+# exploitable ones.
+name: Dependency audit
+
+on:
+  schedule:
+    # Monday morning UTC, so a week's advisories are waiting at the start of it.
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit lockfiles
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: npm lockfiles
+        run: |
+          status=0
+          for dir in apps/web apps/e2e apps/sidecar-better-auth apps/sidecar-gcs apps/sidecar-mongodb; do
+            echo "::group::$dir"
+            # High and above. Moderate findings in tooling would drown the
+            # signal from the ones on a request path.
+            (cd "$dir" && npm audit --audit-level=high) || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+        continue-on-error: true
+
+      - name: NuGet, including transitive
+        run: dotnet list kebab.sln package --vulnerable --include-transitive
+        continue-on-error: true

@@ -9,7 +9,7 @@ One file per finding. Each carries its own status; this table is the summary.
 | [F02](F02-login-rate-limit.md) | High | Public login has no application throttle | Done |
 | [F03](F03-media-authorization.md) | High | Media URLs bypass KB authentication and publication checks | Done |
 | [F04](F04-forwarded-scheme.md) | Medium | HTTPS termination is not reflected in cookie security / HSTS | Done |
-| [F05](F05-dependency-advisories.md) | Medium | Locked dependencies have published advisories | Open |
+| [F05](F05-dependency-advisories.md) | Medium | Locked dependencies have published advisories | Partly done |
 | [F06](F06-exposed-dev-services.md) | High | Local MongoDB is unauthenticated and published on all interfaces | Done |
 
 ## How these are worked
