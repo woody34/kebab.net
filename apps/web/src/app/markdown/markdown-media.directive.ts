@@ -126,8 +126,8 @@ export class MarkdownMediaDirective {
     // The preview wants more pixels than the column shows, not the untouched
     // upload: a 2880px screenshot is a 185 KB PNG at source and a 35 KB WebP at
     // the widest derivative, and no dialog on any display shows the difference.
-    // Anything already narrower than that comes back as the original bytes,
-    // because the endpoint refuses to upscale.
+    // Anything already narrower than that comes back at its own size, still
+    // in the negotiated format, because the endpoint refuses to upscale.
     const original = source.split("?")[0] ?? source;
     const full = derivativeUrl(original, PREVIEW_WIDTH);
     const alt = image.getAttribute("alt") ?? "";

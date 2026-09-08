@@ -25,9 +25,10 @@ public interface IImageCodec
 
     /// <summary>
     /// Re-encode to <paramref name="targetWidth"/>, preserving aspect ratio.
-    /// Never upscales: a request wider than the source returns null so the
-    /// caller serves the original rather than a blurred copy of it.
-    /// Returns null for anything that cannot be decoded.
+    /// Never upscales: a request wider than the source is encoded at the
+    /// source's own width, in the requested format. Returns null when the
+    /// stored bytes already are that result (same format, no resize) so the
+    /// caller serves the original, and for anything that cannot be decoded.
     /// </summary>
     byte[]? Encode(byte[] source, int targetWidth, ImageFormat format, int quality);
 }

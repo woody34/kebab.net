@@ -67,8 +67,9 @@ function isResizable(url: string): boolean {
 /**
  * The widest derivative the endpoint will make, and what the full-size preview
  * asks for. It is the top of DERIVATIVE_WIDTHS on purpose: a source narrower
- * than this is never upscaled, the endpoint answers with the original bytes
- * instead, so requesting it is safe whatever the image measures.
+ * than this is never upscaled, the endpoint answers at the source's own size
+ * (still compressed to WebP), so requesting it is safe whatever the image
+ * measures.
  */
 export const PREVIEW_WIDTH = 2160;
 

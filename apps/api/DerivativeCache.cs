@@ -20,7 +20,8 @@ internal sealed class DerivativeCache(IAssetStore store, IImageCodec codec)
 
     /// <summary>
     /// Null means "serve the original": the source is not a raster image this
-    /// codec handles, or the request is not narrower than the source.
+    /// codec handles, or it already is the requested format at no larger a
+    /// size than asked for.
     /// </summary>
     public async Task<byte[]?> Get(
         ImageTransform transform,

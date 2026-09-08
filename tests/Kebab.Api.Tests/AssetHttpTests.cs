@@ -112,6 +112,19 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
             "iVBORw0KGgoAAAANSUhEUgAAAAYAAAAECAYAAACtBE5DAAAAF0lEQVQI12P8z8"
             + "Dwn4EIwESMolGFxCkEAFqHAgVzn9WQAAAAAElFTkSuQmCC");
 
+    /// <summary>
+    /// A decodable 6x4 PNG (TinyPng above carries only a header, which is what
+    /// the "cannot decode" tests want). Narrower than every derivative width.
+    /// </summary>
+    private static byte[] SmallPng()
+    {
+        using var surface = SkiaSharp.SKSurface.Create(new SkiaSharp.SKImageInfo(6, 4));
+        surface.Canvas.Clear(new SkiaSharp.SKColor(200, 40, 40));
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
     /// <summary>A 2000x40 PNG: wide enough that 360 and 720 are real resizes.</summary>
     private static byte[] WidePng()
     {
@@ -186,15 +199,32 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
     }
 
     [Fact]
-    public async Task A_request_wider_than_the_source_serves_the_original_rather_than_upscaling()
+    public async Task A_request_wider_than_the_source_is_transcoded_at_its_own_size_rather_than_upscaled()
     {
         var store = _factory.Services.GetRequiredService<IAssetStore>();
-        var png = TinyPng();
-        Assert.True((await store.Put("resize/tiny.png", png)).IsOk);
+        var png = SmallPng();
+        Assert.True((await store.Put("resize/small.png", png)).IsOk);
 
-        var request = new HttpRequestMessage(HttpMethod.Get, "/assets/resize/tiny.png?w=2160&f=auto");
+        var request = new HttpRequestMessage(HttpMethod.Get, "/assets/resize/small.png?w=2160&f=auto");
         request.Headers.Accept.ParseAdd("image/webp,*/*");
         var response = await _factory.CreateClient().SendAsync(request);
+
+        // The reader asked for the widest derivative of a 6x4 PNG: no upscale,
+        // but still the compressed format the browser negotiated.
+        Assert.Equal("image/webp", response.Content.Headers.ContentType?.MediaType);
+        var size = new Kebab.Infrastructure.Images.SkiaImageCodec()
+            .Measure(await response.Content.ReadAsByteArrayAsync());
+        Assert.Equal(new Kebab.Domain.ImageSize(6, 4), size);
+    }
+
+    [Fact]
+    public async Task A_request_wider_than_the_source_in_its_own_format_serves_the_original()
+    {
+        var store = _factory.Services.GetRequiredService<IAssetStore>();
+        var png = SmallPng();
+        Assert.True((await store.Put("resize/small-png.png", png)).IsOk);
+
+        var response = await _factory.CreateClient().GetAsync("/assets/resize/small-png.png?w=2160&f=png");
 
         Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(png, await response.Content.ReadAsByteArrayAsync());
