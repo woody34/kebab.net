@@ -1,0 +1,5 @@
+Source baseline: b8fb029dec608b36f7c7cce3b594a5898b4855d4
+.NET: 228 passed, 0 failed, 0 skipped (224 existing checks + 4 audit observation tests).
+Web: 102 passed, 0 failed.
+Audit observation tests PASS when the vulnerable behavior is present; they do not assert remediation.
+Full test output and TRX retained locally at /tmp/kebab-security-audit/.

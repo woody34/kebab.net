@@ -1,0 +1,56 @@
+[
+  {
+    "path": "/",
+    "headers": "HTTP/2 200 \ncontent-type: text/html\naccept-ranges: bytes\ncache-control: no-cache\netag: \"1dd3f427c7de1c6\"\nlast-modified: Tue, 08 Sep 2026 03:31:08 GMT\nvary: Accept-Encoding\nx-content-type-options: nosniff\nx-frame-options: DENY\nreferrer-policy: strict-origin-when-cross-origin\npermissions-policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()\ncross-origin-opener-policy: same-origin\ncross-origin-resource-policy: same-origin\ncontent-security-policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; worker-src 'self' blob:\nx-cloud-trace-context: 4b9975681045b188ed4ddc6b1bc1846f;o=1\ndate: Tue, 08 Sep 2026 03:46:24 GMT\nserver: Google Frontend\ncontent-length: 1990\n\n",
+    "body": "[omitted; status and headers retained]",
+    "curl_error": ""
+  },
+  {
+    "path": "/api/health",
+    "headers": "HTTP/2 200 \ncontent-type: application/json; charset=utf-8\ncache-control: no-store\nvary: Cookie\nx-content-type-options: nosniff\nx-frame-options: DENY\nreferrer-policy: strict-origin-when-cross-origin\npermissions-policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()\ncross-origin-opener-policy: same-origin\ncross-origin-resource-policy: same-origin\ncontent-security-policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; worker-src 'self' blob:\ndate: Tue, 08 Sep 2026 03:46:24 GMT\nserver: Google Frontend\n\n",
+    "body": "[omitted; status and headers retained]",
+    "curl_error": ""
+  },
+  {
+    "path": "/api/me",
+    "headers": "HTTP/2 200 \ncontent-type: application/json; charset=utf-8\ncache-control: no-store\nvary: Cookie\nx-content-type-options: nosniff\nx-frame-options: DENY\nreferrer-policy: strict-origin-when-cross-origin\npermissions-policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()\ncross-origin-opener-policy: same-origin\ncross-origin-resource-policy: same-origin\ncontent-security-policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; worker-src 'self' blob:\ndate: Tue, 08 Sep 2026 03:46:24 GMT\nserver: Google Frontend\n\n",
+    "body": "[omitted; status and headers retained]",
+    "curl_error": ""
+  },
+  {
+    "path": "/api/auth/demo",
+    "headers": "HTTP/2 200 \ncontent-type: application/json; charset=utf-8\ncache-control: no-store\nvary: Cookie\nx-content-type-options: nosniff\nx-frame-options: DENY\nreferrer-policy: strict-origin-when-cross-origin\npermissions-policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()\ncross-origin-opener-policy: same-origin\ncross-origin-resource-policy: same-origin\ncontent-security-policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; worker-src 'self' blob:\ndate: Tue, 08 Sep 2026 03:46:24 GMT\nserver: Google Frontend\n\n",
+    "body": "[omitted; status and headers retained]",
+    "curl_error": ""
+  },
+  {
+    "path": "/api/kb/articles",
+    "headers": "HTTP/2 401 \ncontent-type: application/json; charset=utf-8\ncache-control: no-store\nvary: Cookie\nx-content-type-options: nosniff\nx-frame-options: DENY\nreferrer-policy: strict-origin-when-cross-origin\npermissions-policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()\ncross-origin-opener-policy: same-origin\ncross-origin-resource-policy: same-origin\ncontent-security-policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; worker-src 'self' blob:\nx-cloud-trace-context: 57fcf33b6ff001f880e331761e0cb3a6\ndate: Tue, 08 Sep 2026 03:46:24 GMT\nserver: Google Frontend\ncontent-length: 43\n\n",
+    "body": "[omitted; status and headers retained]",
+    "curl_error": ""
+  },
+  {
+    "path": "/api/reviews",
+    "headers": "HTTP/2 401 \ncontent-type: application/json; charset=utf-8\ncache-control: no-store\nvary: Cookie\nx-content-type-options: nosniff\nx-frame-options: DENY\nreferrer-policy: strict-origin-when-cross-origin\npermissions-policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()\ncross-origin-opener-policy: same-origin\ncross-origin-resource-policy: same-origin\ncontent-security-policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; worker-src 'self' blob:\nx-cloud-trace-context: 25e78339375f6d245b81260854b01869\ndate: Tue, 08 Sep 2026 03:46:24 GMT\nserver: Google Frontend\ncontent-length: 43\n\n",
+    "body": "[omitted; status and headers retained]",
+    "curl_error": ""
+  },
+  {
+    "path": "/api/admin/feedback",
+    "headers": "HTTP/2 401 \ncontent-type: application/json; charset=utf-8\ncache-control: no-store\nvary: Cookie\nx-content-type-options: nosniff\nx-frame-options: DENY\nreferrer-policy: strict-origin-when-cross-origin\npermissions-policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()\ncross-origin-opener-policy: same-origin\ncross-origin-resource-policy: same-origin\ncontent-security-policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; worker-src 'self' blob:\nx-cloud-trace-context: 4fd02937ffa35b2fdac9200f7516282f\ndate: Tue, 08 Sep 2026 03:46:25 GMT\nserver: Google Frontend\ncontent-length: 43\n\n",
+    "body": "[omitted; status and headers retained]",
+    "curl_error": ""
+  },
+  {
+    "path": "/api/control/appearance",
+    "headers": "HTTP/2 401 \ncontent-type: application/json; charset=utf-8\ncache-control: no-store\nvary: Cookie\nx-content-type-options: nosniff\nx-frame-options: DENY\nreferrer-policy: strict-origin-when-cross-origin\npermissions-policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()\ncross-origin-opener-policy: same-origin\ncross-origin-resource-policy: same-origin\ncontent-security-policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; worker-src 'self' blob:\nx-cloud-trace-context: ca22e992f379ad6cd91c7f25147891ab\ndate: Tue, 08 Sep 2026 03:46:25 GMT\nserver: Google Frontend\ncontent-length: 43\n\n",
+    "body": "[omitted; status and headers retained]",
+    "curl_error": ""
+  },
+  {
+    "path": "/config.json",
+    "headers": "HTTP/2 200 \ncontent-type: application/json; charset=utf-8\nx-content-type-options: nosniff\nx-frame-options: DENY\nreferrer-policy: strict-origin-when-cross-origin\npermissions-policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()\ncross-origin-opener-policy: same-origin\ncross-origin-resource-policy: same-origin\ncontent-security-policy: default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com; worker-src 'self' blob:\ndate: Tue, 08 Sep 2026 03:46:25 GMT\nserver: Google Frontend\n\n",
+    "body": "[omitted; status and headers retained]",
+    "curl_error": ""
+  }
+]

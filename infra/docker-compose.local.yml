@@ -18,8 +18,12 @@ services:
   mongodb:
     image: mongo:7.0
     ports:
-      # Published so you can point mongosh or Compass at it from the host.
-      - "27017:27017"
+      # Loopback only. Published so you can point mongosh or Compass at it from
+      # this machine; there is no database authentication here, so anything that
+      # can route to the port owns the knowledge base and the auth database.
+      # Both families: binding 127.0.0.1 alone leaves [::] to Docker's default.
+      - "127.0.0.1:27017:27017"
+      - "[::1]:27017:27017"
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -53,7 +57,8 @@ services:
       # stage happens to be last.
       target: cloudrun
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
+      - "[::1]:8080:8080"
     # .NET reads the cgroup limit to size its GC. Without one it sees the whole
     # host -- 16 GB and every core -- gives Server GC a heap per core, and lets
     # them grow to ~1.8 GB because nothing creates pressure to collect. Capped,

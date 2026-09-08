@@ -1,0 +1,284 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "better-auth": {
+      "name": "better-auth",
+      "severity": "critical",
+      "isDirect": true,
+      "via": [
+        {
+          "source": 1111289,
+          "name": "better-auth",
+          "dependency": "better-auth",
+          "title": "Better Auth: Unauthenticated API key creation through api-key plugin",
+          "url": "https://github.com/advisories/GHSA-99h5-pjcv-gr6v",
+          "severity": "high",
+          "cwe": [
+            "CWE-285",
+            "CWE-306"
+          ],
+          "cvss": {
+            "score": 8.6,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:L"
+          },
+          "range": "<1.3.26"
+        },
+        {
+          "source": 1111528,
+          "name": "better-auth",
+          "dependency": "better-auth",
+          "title": "Better Auth's rou3 Dependency has Double-Slash Path Normalization which can Bypass disabledPaths Config and Rate Limits",
+          "url": "https://github.com/advisories/GHSA-x732-6j76-qmhm",
+          "severity": "high",
+          "cwe": [
+            "CWE-41",
+            "CWE-400"
+          ],
+          "cvss": {
+            "score": 8.6,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:H"
+          },
+          "range": "<1.4.5"
+        },
+        {
+          "source": 1115923,
+          "name": "better-auth",
+          "dependency": "better-auth",
+          "title": "Better Auth Has Two-Factor Authentication Bypass via Premature Session Caching (session.cookieCache)",
+          "url": "https://github.com/advisories/GHSA-xg6x-h9c9-2m83",
+          "severity": "critical",
+          "cwe": [
+            "CWE-288"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": "<1.4.9"
+        },
+        {
+          "source": 1119052,
+          "name": "better-auth",
+          "dependency": "better-auth",
+          "title": "Better Auth: OAuth callback accepts mismatched `state` when cookie-backed state storage is used without PKCE",
+          "url": "https://github.com/advisories/GHSA-wxw3-q3m9-c3jr",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-287",
+            "CWE-345",
+            "CWE-352"
+          ],
+          "cvss": {
+            "score": 5.3,
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:H/A:N"
+          },
+          "range": "<1.6.2"
+        },
+        {
+          "source": 1120316,
+          "name": "better-auth",
+          "dependency": "better-auth",
+          "title": "Better Auth: Rate limiter keys IPv6 addresses individually and is bypassable via prefix rotation",
+          "url": "https://github.com/advisories/GHSA-p6v2-xcpg-h6xw",
+          "severity": "high",
+          "cwe": [
+            "CWE-307"
+          ],
+          "cvss": {
+            "score": 7.3,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:L"
+          },
+          "range": "<1.4.17"
+        },
+        {
+          "source": 1122756,
+          "name": "better-auth",
+          "dependency": "better-auth",
+          "title": "Better Auth: Stale sessions persist after user deletion across admin, anonymous, and SCIM flows",
+          "url": "https://github.com/advisories/GHSA-2vg6-77g8-24mp",
+          "severity": "low",
+          "cwe": [
+            "CWE-459",
+            "CWE-613",
+            "CWE-672"
+          ],
+          "cvss": {
+            "score": 3.8,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:L/I:L/A:N"
+          },
+          "range": ">=0.3.4 <1.6.11"
+        },
+        {
+          "source": 1122762,
+          "name": "better-auth",
+          "dependency": "better-auth",
+          "title": "Better Auth has insecure cryptographic defaults in oidcProvider: alg=none advertised and plain PKCE accepted by default",
+          "url": "https://github.com/advisories/GHSA-9h47-pqcx-hjr4",
+          "severity": "high",
+          "cwe": [
+            "CWE-327",
+            "CWE-757",
+            "CWE-1188"
+          ],
+          "cvss": {
+            "score": 8.7,
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:H/I:H/A:N"
+          },
+          "range": "<1.6.11"
+        },
+        {
+          "source": 1122764,
+          "name": "better-auth",
+          "dependency": "better-auth",
+          "title": "Better Auth has stored XSS in the auth-server origin via javascript: redirect_uri in oidc-provider and mcp",
+          "url": "https://github.com/advisories/GHSA-86j7-9j95-vpqj",
+          "severity": "high",
+          "cwe": [
+            "CWE-79",
+            "CWE-601"
+          ],
+          "cvss": {
+            "score": 7.7,
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:L/UI:R/S:C/C:H/I:H/A:N"
+          },
+          "range": "<1.6.13"
+        },
+        {
+          "source": 1123887,
+          "name": "better-auth",
+          "dependency": "better-auth",
+          "title": "@better-auth/oauth-provider's OAuth authorization-code grant allows concurrent redemption when two token requests race the find-then-delete primitive",
+          "url": "https://github.com/advisories/GHSA-7w99-5wm4-3g79",
+          "severity": "high",
+          "cwe": [
+            "CWE-294",
+            "CWE-362",
+            "CWE-367"
+          ],
+          "cvss": {
+            "score": 8.1,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:N"
+          },
+          "range": "<1.6.11"
+        },
+        {
+          "source": 1123892,
+          "name": "better-auth",
+          "dependency": "better-auth",
+          "title": "Better Auth has an account takeover issue via OAuth auto-link to unverified pre-registered email",
+          "url": "https://github.com/advisories/GHSA-g38m-r43w-p2q7",
+          "severity": "high",
+          "cwe": [
+            "CWE-287",
+            "CWE-345"
+          ],
+          "cvss": {
+            "score": 8.3,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:L"
+          },
+          "range": "<1.6.11"
+        },
+        {
+          "source": 1123893,
+          "name": "better-auth",
+          "dependency": "better-auth",
+          "title": "Better Auth vulnerable to unauthorized invitation acceptance via unverified email match in organization plugin",
+          "url": "https://github.com/advisories/GHSA-fmh4-wcc4-5jm3",
+          "severity": "high",
+          "cwe": [
+            "CWE-287",
+            "CWE-345",
+            "CWE-441",
+            "CWE-862"
+          ],
+          "cvss": {
+            "score": 7.7,
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:L/UI:R/S:C/C:H/I:H/A:N"
+          },
+          "range": "<1.6.11"
+        },
+        {
+          "source": 1123894,
+          "name": "better-auth",
+          "dependency": "better-auth",
+          "title": "Better Auth: OAuth refresh-token replay via missing client authentication on oidc-provider and mcp plugins",
+          "url": "https://github.com/advisories/GHSA-pw9m-5jxm-xr6h",
+          "severity": "critical",
+          "cwe": [
+            "CWE-287",
+            "CWE-306",
+            "CWE-345",
+            "CWE-863"
+          ],
+          "cvss": {
+            "score": 9.1,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N"
+          },
+          "range": "<1.6.11"
+        },
+        {
+          "source": 1124303,
+          "name": "better-auth",
+          "dependency": "better-auth",
+          "title": "Better Auth: Account takeover via pre-account hijacking on magic-link and email-OTP sign-in",
+          "url": "https://github.com/advisories/GHSA-qq9h-g4jm-xgf3",
+          "severity": "high",
+          "cwe": [
+            "CWE-287",
+            "CWE-345"
+          ],
+          "cvss": {
+            "score": 8.3,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:L"
+          },
+          "range": ">=1.1.3 <1.6.22"
+        },
+        {
+          "source": 1153187,
+          "name": "better-auth",
+          "dependency": "better-auth",
+          "title": "Better Auth affected by external request basePath modification DoS",
+          "url": "https://github.com/advisories/GHSA-569q-mpph-wgww",
+          "severity": "high",
+          "cwe": [
+            "CWE-73",
+            "CWE-770"
+          ],
+          "cvss": {
+            "score": 0,
+            "vectorString": null
+          },
+          "range": "<1.4.2"
+        }
+      ],
+      "effects": [],
+      "range": "<=1.6.21",
+      "nodes": [
+        "node_modules/better-auth"
+      ],
+      "fixAvailable": {
+        "name": "better-auth",
+        "version": "1.7.3",
+        "isSemVerMajor": false
+      }
+    }
+  },
+  "metadata": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 1,
+      "total": 1
+    },
+    "dependencies": {
+      "prod": 161,
+      "dev": 37,
+      "optional": 0,
+      "peer": 0,
+      "peerOptional": 0,
+      "total": 197
+    }
+  }
+}

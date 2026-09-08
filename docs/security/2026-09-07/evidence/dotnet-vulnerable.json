@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "parameters": "--vulnerable --include-transitive",
+  "sources": [
+    "https://api.nuget.org/v3/index.json"
+  ],
+  "projects": [
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/libs/Kebab.Domain/Kebab.Domain.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/libs/Kebab.Contract/Kebab.Contract.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/libs/Kebab.Application/Kebab.Application.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/libs/Kebab.Infrastructure.Memory/Kebab.Infrastructure.Memory.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/libs/Kebab.Infrastructure.Assets/Kebab.Infrastructure.Assets.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/libs/Kebab.Infrastructure.Bus/Kebab.Infrastructure.Bus.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/libs/Kebab.Infrastructure.Auth/Kebab.Infrastructure.Auth.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/apps/api/Kebab.Api.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/libs/Kebab.Domain.Tests/Kebab.Domain.Tests.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/libs/Kebab.Contract.Tests/Kebab.Contract.Tests.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/libs/Kebab.Application.Tests/Kebab.Application.Tests.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/tests/Kebab.Api.Tests/Kebab.Api.Tests.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/libs/Kebab.Infrastructure.MemoryAuth/Kebab.Infrastructure.MemoryAuth.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/apps/sidecar-sqlserver/Kebab.Sidecar.Sql.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/apps/sidecar-azure/Kebab.Sidecar.AzureBlobs.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/apps/sidecar-filesystem/Kebab.Sidecar.FileSystem.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/apps/sidecar-jwt-auth/Kebab.Sidecar.JwtAuth.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/apps/sidecar-entra-auth/Kebab.Sidecar.EntraAuth.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/apps/sidecar-memory/Kebab.Sidecar.Memory.csproj"
+    },
+    {
+      "path": "/Users/mattwoodruff/repos/kebab.net/libs/Kebab.Infrastructure.Images/Kebab.Infrastructure.Images.csproj"
+    }
+  ]
+}

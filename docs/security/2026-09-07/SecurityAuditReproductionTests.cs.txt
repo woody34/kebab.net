@@ -1,0 +1,67 @@
+using System.Net;
+using System.Net.Http.Json;
+using Kebab.Domain;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Kebab.Api.Tests;
+
+// Audit observations: passing tests confirm the insecure baseline, not remediation.
+public sealed class SecurityAuditReproductionTests
+{
+    [Fact]
+    public async Task Observes_logout_cookie_replay_still_authorizes_admin()
+    {
+        using var factory = new KebabWebFactory();
+        using var client = factory.CreateClient();
+        var login = await client.PostAsJsonAsync("/api/auth/login", new { email = "ada@kebab.local", password = "admin" });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var cookie = login.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/api/auth/logout", null)).StatusCode);
+        Assert.Equal("null", (await client.GetStringAsync("/api/me")).Trim());
+        using var replay = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        replay.DefaultRequestHeaders.Add("Cookie", cookie);
+        Assert.Equal(HttpStatusCode.OK, (await replay.GetAsync("/api/admin/feedback")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Observes_forwarded_https_login_cookie_lacks_secure_and_hsts()
+    {
+        using var factory = new KebabWebFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("http://localhost"), HandleCookies = false });
+        client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
+        var response = await client.PostAsJsonAsync("/api/auth/login", new { email = "rhea@kebab.local", password = "reader" });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("secure", response.Headers.GetValues("Set-Cookie").Single(), StringComparison.OrdinalIgnoreCase);
+        Assert.False(response.Headers.Contains("Strict-Transport-Security"));
+    }
+
+    [Fact]
+    public async Task Observes_anonymous_access_to_unpublished_media_with_public_cache()
+    {
+        using var factory = new KebabWebFactory();
+        var store = factory.Services.GetRequiredService<IAssetStore>();
+        const string key = "audit-private-draft/11111111-1111-1111-1111-111111111111/screenshot.png";
+        byte[] bytes = [137, 80, 78, 71];
+        Assert.True((await store.Put(key, bytes)).IsOk);
+        using var client = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/kb/articles")).StatusCode);
+        var response = await client.GetAsync("/assets/" + key);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(bytes, await response.Content.ReadAsByteArrayAsync());
+        Assert.True(response.Headers.CacheControl!.Public);
+    }
+
+    [Fact]
+    public async Task Observes_login_has_no_api_throttle_after_twenty_failures()
+    {
+        using var factory = new KebabWebFactory();
+        using var client = factory.CreateClient();
+        for (var i = 0; i < 20; i++)
+        {
+            var response = await client.PostAsJsonAsync("/api/auth/login", new { email = "rhea@kebab.local", password = "audit-wrong" });
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/auth/login", new { email = "rhea@kebab.local", password = "reader" })).StatusCode);
+    }
+}

@@ -16,7 +16,8 @@ services:
   mongodb:
     image: mongo:7.0
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
+      - "[::1]:27017:27017"
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -40,7 +41,8 @@ services:
         "http://gcs:4443",
       ]
     ports:
-      - "4443:4443"
+      - "127.0.0.1:4443:4443"
+      - "[::1]:4443:4443"
 
   data-sidecar:
     image: kebab-mongo-sidecar
@@ -80,7 +82,8 @@ services:
     build:
       context: ./apps/sidecar-better-auth
     ports:
-      - "3301:3301"
+      - "127.0.0.1:3301:3301"
+      - "[::1]:3301:3301"
     environment:
       PORT: "3301"
       NATS_URL: nats://nats:4222

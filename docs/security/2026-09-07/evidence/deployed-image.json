@@ -1,0 +1,12 @@
+{
+  "spec": {
+    "containers": [
+      {
+        "image": "us-central1-docker.pkg.dev/devchismo/kebab/kebab@sha256:ef0c7c2196a7d4b669a9121e8bdb0afa1a89bafe3339abb993ff1fdc4df059c3"
+      }
+    ]
+  },
+  "status": {
+    "imageDigest": "us-central1-docker.pkg.dev/devchismo/kebab/kebab@sha256:ef0c7c2196a7d4b669a9121e8bdb0afa1a89bafe3339abb993ff1fdc4df059c3"
+  }
+}

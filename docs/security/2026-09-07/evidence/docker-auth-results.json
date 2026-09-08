@@ -1,0 +1,106 @@
+[
+  {
+    "role": "Reader",
+    "login_status": 200,
+    "cookie_attributes": [
+      " max-age=43200",
+      " path=/",
+      " samesite=lax",
+      " httponly"
+    ],
+    "hsts": null,
+    "routes": {
+      "/api/kb/articles": 200,
+      "/api/reviews": 403,
+      "/api/admin/feedback": 403,
+      "/api/control/appearance": 403,
+      "/api/articles/security-audit-nonexistent/publish": 403,
+      "/api/articles/security-audit-nonexistent/approve": 403
+    },
+    "logout_status": 200,
+    "replay_status": 200,
+    "article_count": 200,
+    "anonymous_media": [
+      {
+        "status": 404,
+        "cache_control": null,
+        "content_type": null,
+        "body_bytes": 0
+      },
+      {
+        "status": 404,
+        "cache_control": null,
+        "content_type": null,
+        "body_bytes": 0
+      }
+    ]
+  },
+  {
+    "role": "Reviewer",
+    "login_status": 200,
+    "cookie_attributes": [
+      " max-age=43200",
+      " path=/",
+      " samesite=lax",
+      " httponly"
+    ],
+    "hsts": null,
+    "routes": {
+      "/api/kb/articles": 200,
+      "/api/reviews": 200,
+      "/api/admin/feedback": 403,
+      "/api/control/appearance": 403,
+      "/api/articles/security-audit-nonexistent/publish": 403,
+      "/api/articles/security-audit-nonexistent/approve": 404
+    },
+    "logout_status": 200,
+    "replay_status": 200
+  },
+  {
+    "role": "Admin",
+    "login_status": 200,
+    "cookie_attributes": [
+      " max-age=43200",
+      " path=/",
+      " samesite=lax",
+      " httponly"
+    ],
+    "hsts": null,
+    "routes": {
+      "/api/kb/articles": 200,
+      "/api/reviews": 200,
+      "/api/admin/feedback": 200,
+      "/api/control/appearance": 403,
+      "/api/articles/security-audit-nonexistent/publish": 404,
+      "/api/articles/security-audit-nonexistent/approve": 404
+    },
+    "logout_status": 200,
+    "replay_status": 200
+  },
+  {
+    "role": "Root",
+    "login_status": 200,
+    "cookie_attributes": [
+      " max-age=43200",
+      " path=/",
+      " samesite=lax",
+      " httponly"
+    ],
+    "hsts": null,
+    "routes": {
+      "/api/kb/articles": 200,
+      "/api/reviews": 403,
+      "/api/admin/feedback": 200,
+      "/api/control/appearance": 200,
+      "/api/articles/security-audit-nonexistent/publish": 404,
+      "/api/articles/security-audit-nonexistent/approve": 403
+    },
+    "after_role_demotion_control_status": 200,
+    "logout_status": 200,
+    "replay_status": 200
+  },
+  {
+    "cleanup_deleted_audit_users": 4,
+    "remaining_audit_users": 0
+  }
+]

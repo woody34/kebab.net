@@ -1,0 +1,46 @@
+[
+  {
+    "role": "Reader",
+    "login_status": 401,
+    "cookie_attributes": [],
+    "hsts": null,
+    "routes": {}
+  },
+  {
+    "role": "Reviewer",
+    "login_status": 401,
+    "cookie_attributes": [],
+    "hsts": null,
+    "routes": {}
+  },
+  {
+    "role": "Admin",
+    "login_status": 401,
+    "cookie_attributes": [],
+    "hsts": null,
+    "routes": {}
+  },
+  {
+    "role": "Root",
+    "login_status": 401,
+    "cookie_attributes": [],
+    "hsts": null,
+    "routes": {}
+  },
+  {
+    "nonexistent_account_failed_login_statuses": [
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401
+    ]
+  }
+]

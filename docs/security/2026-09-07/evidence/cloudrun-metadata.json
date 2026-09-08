@@ -1,0 +1,19 @@
+{
+  "metadata": {
+    "annotations": {
+      "run.googleapis.com/ingress": "all",
+      "run.googleapis.com/ingress-status": "all",
+      "run.googleapis.com/maxScale": "10"
+    }
+  },
+  "spec": {
+    "template": {
+      "spec": {
+        "serviceAccountName": "kebab-run@devchismo.iam.gserviceaccount.com"
+      }
+    }
+  },
+  "status": {
+    "latestReadyRevisionName": "kebab-00007-zzm"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "includedPermissions": [
+    "storage.objects.create",
+    "storage.objects.get"
+  ]
+}
