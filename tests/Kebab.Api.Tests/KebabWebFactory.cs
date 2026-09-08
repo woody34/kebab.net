@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using Kebab.Infrastructure.Auth;
 using Kebab.Infrastructure.MemoryAuth;
 using Microsoft.AspNetCore.Hosting;
@@ -31,6 +32,22 @@ public sealed class KebabWebFactory : WebApplicationFactory<Program>
 
         builder.ConfigureAppConfiguration((_, configuration) =>
             configuration.AddInMemoryCollection(settings));
+    }
+
+    /// <summary>
+    /// A client holding a real reader session. Media needs one now, and most
+    /// suites that fetch an asset are testing something else about it.
+    /// </summary>
+    public Task<HttpClient> CreateReaderClient() =>
+        CreateSignedInClient("rhea@kebab.local", "reader");
+
+    /// <summary>A client holding a real session for one of the demo accounts.</summary>
+    public async Task<HttpClient> CreateSignedInClient(string email, string password)
+    {
+        var client = CreateClient();
+        var response = await client.PostAsJsonAsync("/api/auth/login", new { email, password });
+        response.EnsureSuccessStatusCode();
+        return client;
     }
 
     /// <summary>One client helper for every suite: attach a bearer or stay anonymous.</summary>

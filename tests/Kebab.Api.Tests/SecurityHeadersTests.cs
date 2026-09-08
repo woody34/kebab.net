@@ -31,17 +31,20 @@ public sealed class SecurityHeadersTests : IClassFixture<KebabWebFactory>
     {
         var store = _factory.Services.GetRequiredService<IAssetStore>();
         Assert.True((await store.Put("profiles/u1/photo.png", [137, 80, 78, 71])).IsOk);
-        Assert.True((await store.Put("docs/rev/shot.png", [137, 80, 78, 71])).IsOk);
+        Assert.True((await store.Put("docs/shot.png", [137, 80, 78, 71])).IsOk);
 
-        var client = _factory.CreateClient();
+        var client = await _factory.CreateReaderClient();
         var photo = await client.GetAsync("/assets/profiles/u1/photo.png");
         Assert.Equal(HttpStatusCode.OK, photo.StatusCode);
         AssertHeaders(photo);
         Assert.Contains("no-cache", photo.Headers.CacheControl?.ToString() ?? "", StringComparison.Ordinal);
 
-        var shot = await client.GetAsync("/assets/docs/rev/shot.png");
+        var shot = await client.GetAsync("/assets/docs/shot.png");
         Assert.Equal(HttpStatusCode.OK, shot.StatusCode);
         Assert.Equal(86400, shot.Headers.CacheControl?.MaxAge?.TotalSeconds);
+        // A session was needed for it, so a shared cache may not keep it: the
+        // bytes would outlive the access that earned them.
+        Assert.True(shot.Headers.CacheControl?.Private);
     }
 
     private static void AssertHeaders(HttpResponseMessage response)

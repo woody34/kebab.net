@@ -188,7 +188,10 @@ public sealed class IngestSurfaceTests : IClassFixture<KebabWebFactory>
         // revision — nothing outside that prefix.
         var body = await response.Content.ReadFromJsonAsync<JsonObject>();
         var revisionId = body!["revisionId"]!.GetValue<string>();
-        var asset = await _factory.CreateClient().GetAsync($"/assets/path-safe-shot/{revisionId}/passwd.png");
+        // A reviewer, because the revision this belongs to is still in review
+        // and a reader may not see media of something not yet published.
+        var asset = await (await _factory.CreateSignedInClient("rae@kebab.local", "reviewer"))
+            .GetAsync($"/assets/path-safe-shot/{revisionId}/passwd.png");
         Assert.Equal(HttpStatusCode.OK, asset.StatusCode);
         Assert.Equal(new byte[] { 1, 2, 3 }, await asset.Content.ReadAsByteArrayAsync());
     }

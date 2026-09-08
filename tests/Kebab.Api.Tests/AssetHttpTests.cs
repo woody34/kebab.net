@@ -23,14 +23,14 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
     [InlineData("/assets//etc/passwd")]
     public async Task A_traversal_key_is_not_found(string path)
     {
-        var response = await _factory.CreateClient().GetAsync(path);
+        var response = await (await _factory.CreateReaderClient()).GetAsync(path);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
     public async Task A_missing_asset_is_not_found()
     {
-        var response = await _factory.CreateClient().GetAsync("/assets/nope/absent.png");
+        var response = await (await _factory.CreateReaderClient()).GetAsync("/assets/nope/absent.png");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
@@ -42,7 +42,7 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
         Assert.True((await store.Put("content-type/data.json", "{}"u8.ToArray())).IsOk);
         Assert.True((await store.Put("content-type/blob.unknownext", [1])).IsOk);
 
-        var client = _factory.CreateClient();
+        var client = await _factory.CreateReaderClient();
         var png = await client.GetAsync("/assets/content-type/pixel.png");
         Assert.Equal("image/png", png.Content.Headers.ContentType?.MediaType);
 
@@ -60,7 +60,7 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
         Assert.True((await store.Put("content-type/page.html", "<script>alert(1)</script>"u8.ToArray())).IsOk);
         Assert.True((await store.Put("content-type/run.js", "alert(1)"u8.ToArray())).IsOk);
 
-        var client = _factory.CreateClient();
+        var client = await _factory.CreateReaderClient();
         var html = await client.GetAsync("/assets/content-type/page.html");
         Assert.Equal(HttpStatusCode.OK, html.StatusCode);
         Assert.Equal("application/octet-stream", html.Content.Headers.ContentType?.MediaType);
@@ -77,7 +77,7 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
         var svg = """<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>"""u8.ToArray();
         Assert.True((await store.Put("branding/logo.svg", svg)).IsOk);
 
-        var response = await _factory.CreateClient().GetAsync("/assets/branding/logo.svg");
+        var response = await (await _factory.CreateReaderClient()).GetAsync("/assets/branding/logo.svg");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("image/svg+xml", response.Content.Headers.ContentType?.MediaType);
         var csp = string.Join(" ", response.Headers.GetValues("Content-Security-Policy"));
@@ -96,7 +96,7 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
 
         var request = new HttpRequestMessage(HttpMethod.Get, "/assets/range/walk.mp4");
         request.Headers.Range = new RangeHeaderValue(10, 19);
-        var response = await _factory.CreateClient().SendAsync(request);
+        var response = await (await _factory.CreateReaderClient()).SendAsync(request);
         Assert.Equal(HttpStatusCode.PartialContent, response.StatusCode);
         Assert.Contains("bytes", response.Headers.AcceptRanges.ToString());
         var body = await response.Content.ReadAsByteArrayAsync();
@@ -146,7 +146,7 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
         var png = WidePng();
         Assert.True((await store.Put("resize/plain.png", png)).IsOk);
 
-        var response = await _factory.CreateClient().GetAsync("/assets/resize/plain.png");
+        var response = await (await _factory.CreateReaderClient()).GetAsync("/assets/resize/plain.png");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(png, await response.Content.ReadAsByteArrayAsync());
@@ -161,7 +161,7 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
 
         var request = new HttpRequestMessage(HttpMethod.Get, "/assets/resize/wide.png?w=360&f=auto");
         request.Headers.Accept.ParseAdd("image/webp,image/png,*/*");
-        var response = await _factory.CreateClient().SendAsync(request);
+        var response = await (await _factory.CreateReaderClient()).SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("image/webp", response.Content.Headers.ContentType?.MediaType);
@@ -178,7 +178,7 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
 
         var request = new HttpRequestMessage(HttpMethod.Get, "/assets/resize/negotiated.png?w=360");
         request.Headers.Accept.ParseAdd("image/png,*/*");
-        var response = await _factory.CreateClient().SendAsync(request);
+        var response = await (await _factory.CreateReaderClient()).SendAsync(request);
 
         Assert.Equal("image/jpeg", response.Content.Headers.ContentType?.MediaType);
     }
@@ -194,7 +194,7 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
         var store = _factory.Services.GetRequiredService<IAssetStore>();
         Assert.True((await store.Put("resize/refused.png", WidePng())).IsOk);
 
-        var response = await _factory.CreateClient().GetAsync($"/assets/resize/refused.png{query}");
+        var response = await (await _factory.CreateReaderClient()).GetAsync($"/assets/resize/refused.png{query}");
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
@@ -207,7 +207,7 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
 
         var request = new HttpRequestMessage(HttpMethod.Get, "/assets/resize/small.png?w=2160&f=auto");
         request.Headers.Accept.ParseAdd("image/webp,*/*");
-        var response = await _factory.CreateClient().SendAsync(request);
+        var response = await (await _factory.CreateReaderClient()).SendAsync(request);
 
         // The reader asked for the widest derivative of a 6x4 PNG: no upscale,
         // but still the compressed format the browser negotiated.
@@ -224,7 +224,7 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
         var png = SmallPng();
         Assert.True((await store.Put("resize/small-png.png", png)).IsOk);
 
-        var response = await _factory.CreateClient().GetAsync("/assets/resize/small-png.png?w=2160&f=png");
+        var response = await (await _factory.CreateReaderClient()).GetAsync("/assets/resize/small-png.png?w=2160&f=png");
 
         Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(png, await response.Content.ReadAsByteArrayAsync());
@@ -237,7 +237,7 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
         var svg = """<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"></svg>"""u8.ToArray();
         Assert.True((await store.Put("resize/vector.svg", svg)).IsOk);
 
-        var response = await _factory.CreateClient().GetAsync("/assets/resize/vector.svg?w=360&f=auto");
+        var response = await (await _factory.CreateReaderClient()).GetAsync("/assets/resize/vector.svg?w=360&f=auto");
         Assert.Equal("image/svg+xml", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal(svg, await response.Content.ReadAsByteArrayAsync());
     }
@@ -248,7 +248,7 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
         var store = _factory.Services.GetRequiredService<IAssetStore>();
         Assert.True((await store.Put("derived/deadbeef/720-75-webp.webp", [1, 2, 3])).IsOk);
 
-        var response = await _factory.CreateClient()
+        var response = await (await _factory.CreateReaderClient())
             .GetAsync("/assets/derived/deadbeef/720-75-webp.webp");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -259,7 +259,7 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
         var store = _factory.Services.GetRequiredService<IAssetStore>();
         Assert.True((await store.Put("resize/cached.png", WidePng())).IsOk);
 
-        var client = _factory.CreateClient();
+        var client = await _factory.CreateReaderClient();
         var first = await client.GetAsync("/assets/resize/cached.png?w=360&f=webp");
         var second = await client.GetAsync("/assets/resize/cached.png?w=360&f=webp");
 
@@ -290,6 +290,10 @@ public sealed class AssetHttpTests : IClassFixture<KebabWebFactory>
             Assert.True((await store.Put("real/asset.png", [1, 2, 3])).IsOk);
 
             var client = factory.CreateClient();
+            var signedIn = await client.PostAsJsonAsync(
+                "/api/auth/login",
+                new { email = "rhea@kebab.local", password = "reader" });
+            signedIn.EnsureSuccessStatusCode();
             var served = await client.GetAsync("/assets/real/asset.png");
             Assert.Equal(HttpStatusCode.OK, served.StatusCode);
 

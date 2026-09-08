@@ -6,10 +6,10 @@ using Kebab.Infrastructure.Assets;
 namespace Kebab.Api;
 
 /// <summary>
-/// Public media route. Remains unauthenticated because <c>&lt;img&gt;</c> and
-/// <c>&lt;video&gt;</c> cannot send the session cookie's sibling bearer header;
-/// keys are unguessable and the store refuses path traversal. Content types
-/// come from the ingest allowlist so <c>.html</c>/<c>.js</c> never execute.
+/// Media route. Authenticated, bar the tenant branding the signed-out login
+/// page needs: see <see cref="MediaAccess"/> for why an unguessable key was
+/// never authorization. Content types come from the ingest allowlist so
+/// <c>.html</c>/<c>.js</c> never execute.
 ///
 /// The route doubles as a resizing endpoint: <c>?w=720&amp;f=auto</c> returns a
 /// derivative sized for the layout that asked for it. Without those parameters
@@ -27,10 +27,20 @@ internal static class AssetServing
         string key,
         IAssetStore store,
         DerivativeCache derivatives,
+        CookieSessions cookies,
+        IAuthVerifier auth,
+        IArticleRepository articles,
         HttpContext context,
         CancellationToken cancellation)
     {
         if (!AssetKeys.IsPathSafe(key) || IsDerivativeKey(key))
+        {
+            return Results.NotFound();
+        }
+
+        // Before the store is touched: whether the object exists is itself
+        // something an anonymous caller should not be able to measure.
+        if (!await MediaAccess.Allowed(key, context, cookies, auth, articles))
         {
             return Results.NotFound();
         }
@@ -77,9 +87,15 @@ internal static class AssetServing
             }
         }
 
-        context.Response.Headers.CacheControl = IsMutableKey(key)
-            ? "private, no-cache"
-            : "public, max-age=86400";
+        // Two independent questions. Mutable keys are revalidated whoever may
+        // read them, because a logo or a photo changes under a fixed name.
+        // Only public branding may be held by a shared cache at all: anything
+        // a session was needed for must not outlive that session in one, or
+        // revoking access would leave the bytes served by something in the
+        // middle.
+        var visibility = MediaAccess.IsPublic(key) ? "public" : "private";
+        var freshness = IsMutableKey(key) ? "no-cache" : "max-age=86400";
+        context.Response.Headers.CacheControl = $"{visibility}, {freshness}";
 
         if (contentType == "image/svg+xml")
         {

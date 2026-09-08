@@ -1,6 +1,6 @@
 # F03 — Media URLs bypass KB authentication and publication checks
 
-**Severity:** High, if knowledge-base media is confidential · **Status:** Open
+**Severity:** High, if knowledge-base media is confidential · **Status:** Done
 
 ## What is wrong
 
@@ -45,3 +45,32 @@ documented design decision instead of a fix.
 - Media for an unpublished or archived revision is refused for a reader who
   may not see it.
 - Responses are not stored by a shared cache.
+
+## What was done
+
+Worked on the reading above: media follows its article. If that call is wrong,
+this is the change to revisit, and `MediaAccess` is the one file to look at.
+
+The route needs a session, from the cookie the way any same-origin image
+request already sends it. Branding stays public, because the login page shows
+it before anyone has signed in. Article media additionally needs the owning
+revision to be one the caller may read: a published revision for anyone signed
+in, anything else for people who can see the review. The key is
+`slug/revisionId/file`, so the revision is resolvable from the URL.
+
+A refusal is 404, not 401. Whether an object exists is itself something an
+anonymous caller should not be able to measure, and the check runs before the
+store is touched.
+
+Caching is two questions rather than one. Mutable keys revalidate whoever may
+read them, since a logo or a photo changes under a name that does not. Only
+public branding may sit in a shared cache at all; anything a session was
+needed for is `private`, so the bytes cannot outlive the access that earned
+them.
+
+Five tests. Anonymous article media is refused, branding still loads signed
+out, a reader loads a published image, a reader is refused a draft that a
+reviewer can see, and media with no owning article is refused to everyone.
+
+Sixteen existing tests fetched media anonymously and passed, which is what the
+finding was. They sign in now.
