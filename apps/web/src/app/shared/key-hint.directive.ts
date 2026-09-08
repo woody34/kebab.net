@@ -8,6 +8,7 @@ import {
   signal,
   DOCUMENT,
 } from "@angular/core";
+import { shortcutModifier } from "./platform";
 
 /** Logical names for the shortcuts the UI shows hints for. */
 export type ShortcutKey = "k" | "up" | "down" | "enter" | "esc" | "slash";
@@ -33,6 +34,12 @@ export function isEditable(target: EventTarget | null): boolean {
 export class Shortcuts {
   /** Last press, with a counter so repeats of the same key still notify. */
   readonly pressed = signal<{ key: ShortcutKey; seq: number } | null>(null);
+  /**
+   * The platform's shortcut modifier (⌘ on a Mac, Ctrl elsewhere) is being
+   * held: every hint pulses until it is let go, so the shortcuts show
+   * themselves the moment someone reaches for one.
+   */
+  readonly modifierHeld = signal(false);
   private seq = 0;
 
   /**
@@ -54,9 +61,33 @@ export class Shortcuts {
     };
     // Capture phase: handlers that stop propagation must not hide the press.
     document.addEventListener("keydown", listener, true);
-    inject(DestroyRef).onDestroy(() =>
-      document.removeEventListener("keydown", listener, true),
-    );
+
+    const modifier = shortcutModifier(document.defaultView?.navigator);
+    const down = (event: KeyboardEvent): void => {
+      if (event.key === modifier) {
+        this.modifierHeld.set(true);
+      }
+    };
+    const up = (event: KeyboardEvent): void => {
+      if (event.key === modifier) {
+        this.modifierHeld.set(false);
+      }
+    };
+    // A keyup can be missed (an app switch, a system shortcut); losing focus
+    // or visibility releases the hold so the hints never pulse forever.
+    const release = (): void => this.modifierHeld.set(false);
+    const view = document.defaultView;
+    document.addEventListener("keydown", down, true);
+    document.addEventListener("keyup", up, true);
+    view?.addEventListener("blur", release);
+    document.addEventListener("visibilitychange", release);
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener("keydown", listener, true);
+      document.removeEventListener("keydown", down, true);
+      document.removeEventListener("keyup", up, true);
+      view?.removeEventListener("blur", release);
+      document.removeEventListener("visibilitychange", release);
+    });
   }
 }
 
@@ -88,19 +119,26 @@ function classify(event: KeyboardEvent): ShortcutKey | null {
 /**
  * Put on a <kbd> hint: `kbKey="k"` or several, `kbKey="up down"`. The hint
  * gets a `pressed` class for a moment whenever one of its keys is pressed
- * anywhere on the page.
+ * anywhere on the page, and a `holding` class while the platform's shortcut
+ * modifier is held down.
  */
 @Directive({
   selector: "kbd[kbKey]",
-  host: { "[class.pressed]": "pressedNow()" },
+  host: {
+    "[class.pressed]": "pressedNow()",
+    "[class.holding]": "holding()",
+  },
 })
 export class KeyHintDirective {
   readonly kbKey = input.required<string>();
   readonly pressedNow = signal(false);
+  private readonly shortcuts = inject(Shortcuts);
+  /** The modifier is down: pulse, the way every other hint on the page does. */
+  readonly holding = this.shortcuts.modifierHeld;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    const shortcuts = inject(Shortcuts);
+    const shortcuts = this.shortcuts;
     effect(() => {
       const press = shortcuts.pressed();
       if (!press || !this.kbKey().split(/\s+/).includes(press.key)) {

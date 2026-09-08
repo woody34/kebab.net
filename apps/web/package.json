@@ -5,7 +5,7 @@
   "scripts": {
     "start": "ng serve --proxy-config proxy.conf.json",
     "build": "ng build && node tools/precompress.mjs dist/kebab-web/browser",
-    "test": "node --experimental-strip-types --test src/app/assistant/prompt-api.test.ts src/app/assistant/retrieval.test.ts src/app/assistant/answer-format.test.ts src/app/assistant/web-llm.test.ts src/app/markdown/safe-markdown.test.ts src/app/markdown/seek-walkthrough.test.ts src/app/review/review-comparison.test.ts src/app/shared/download.test.ts src/app/auth/return-path.test.ts src/app/shared/memory-cache.test.ts src/app/shared/changed-fields.test.ts src/app/shared/latest.test.ts src/app/agent/agent-tools.test.ts src/app/assistant/tool-routing.test.ts",
+    "test": "node --experimental-strip-types --test src/app/assistant/prompt-api.test.ts src/app/assistant/retrieval.test.ts src/app/assistant/answer-format.test.ts src/app/assistant/web-llm.test.ts src/app/markdown/safe-markdown.test.ts src/app/markdown/seek-walkthrough.test.ts src/app/review/review-comparison.test.ts src/app/shared/download.test.ts src/app/auth/return-path.test.ts src/app/shared/memory-cache.test.ts src/app/shared/changed-fields.test.ts src/app/shared/latest.test.ts src/app/agent/agent-tools.test.ts src/app/assistant/tool-routing.test.ts src/app/shared/platform.test.ts",
     "lint": "eslint src --max-warnings=0",
     "format": "prettier --check src"
   },
