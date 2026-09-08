@@ -70,16 +70,6 @@ import { ShellAgentTools } from "./agent/shell-tools.service";
         </div>
       </div>
     } @else {
-      @if (session.signingIn()) {
-        <div class="login-wait glass2" role="status" aria-live="polite">
-          <span class="login-wait-mark" aria-hidden="true">
-            <kb-avatar [name]="session.signInName()" />
-          </span>
-          <p class="login-wait-title">Signing you in</p>
-          <p class="login-wait-step">{{ session.signInStage() }}</p>
-          <span class="login-wait-bar" aria-hidden="true"><i></i></span>
-        </div>
-      }
       @if (session.identity(); as identity) {
         <div class="toolbar-wrap" [class.leaving]="session.signingOut()">
           <header class="toolbar glass2">
@@ -429,7 +419,7 @@ import { ShellAgentTools } from "./agent/shell-tools.service";
               class="primary agent-allow"
               (click)="ask.resolve(true)"
             >
-              Allow
+              Allow <kbd kbKey="enter">↵</kbd>
             </button>
           </div>
         </div>
@@ -523,9 +513,9 @@ export class AppComponent {
   readonly themeToggled = signal(false);
 
   /**
-   * The sign-in overlay comes down once the router has landed somewhere
-   * other than the login page, after that page has had a frame to paint;
-   * or when sign-in failed and the router is idle back on login.
+   * A sign-in ends once the router has landed somewhere other than the
+   * login page, after that page has had a frame to paint; or when sign-in
+   * failed and the router is idle back on login.
    */
   private readonly signInRelease = this.router.events
     .pipe(

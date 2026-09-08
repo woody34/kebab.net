@@ -383,6 +383,10 @@ export class SearchModalComponent {
    * (kbDismissable, kbFocusTrap).
    */
   onKey(event: KeyboardEvent): void {
+    if (event.repeat) {
+      // A held key must not toggle the palette open and shut.
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       if (!this.tenant.copy().showSearch) {
         return;

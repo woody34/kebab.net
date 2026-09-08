@@ -20,12 +20,10 @@ export class SessionStore {
   readonly loading = signal(false);
   /**
    * A sign-in is under way: from the click until the destination page has
-   * rendered. Lives here rather than on the login page because the shell
-   * swaps outlets when the identity arrives, recreating that page.
+   * rendered. The login form dims and locks while it is set. Lives here so
+   * the shell can clear it once the router has landed.
    */
   readonly signingIn = signal(false);
-  readonly signInStage = signal("");
-  readonly signInName = signal("");
   /**
    * A sign-out is under way: the chrome is fading and the router is on its
    * way to the login page, but the identity is kept until it lands so the

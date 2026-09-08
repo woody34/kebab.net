@@ -177,8 +177,6 @@ export class LoginPage {
   }
 
   private async completeSignIn(email: string, password: string): Promise<void> {
-    this.session.signInName.set(email);
-    this.session.signInStage.set("Checking your credentials…");
     this.session.signingIn.set(true);
     try {
       await this.session.signIn(email, password);
@@ -186,7 +184,6 @@ export class LoginPage {
       this.session.signingIn.set(false);
       return;
     }
-    this.session.signInStage.set("Loading your workspace…");
     // The shell clears signingIn once a page other than login has rendered.
     await this.router.navigateByUrl(inAppPath(this.next() ?? null));
   }

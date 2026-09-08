@@ -68,21 +68,24 @@ export class ReaderStore {
     return !!category && this.subscriptions().has(category);
   }
 
-  /** Save or unsave; resolves to the new state, or null if it failed. */
+  /**
+   * Save or unsave; resolves to the new state, or null if it failed. The
+   * new state shows at once and the server is told behind it; a refusal
+   * puts the old state back.
+   */
   async toggleBookmark(slug: string): Promise<boolean | null> {
     const path = `${BOOKMARKS}/${encodeURIComponent(slug)}`;
     const saved = !this.isBookmarked(slug);
+    this.showBookmark(slug, saved);
     try {
       await (saved ? this.api.post(path) : this.api.delete(path));
     } catch (cause) {
+      this.showBookmark(slug, !saved);
       toastFailure(this.toasts, cause);
       return null;
     }
-    // Show the new state at once; invalidating re-reads the server's copy
-    // behind it without blanking the list on the way.
-    if (this.saved.hasValue()) {
-      this.saved.set(rowsWith(this.saved.value(), { slug }, "slug", saved));
-    }
+    // Invalidating re-reads the server's copy behind the shown state
+    // without blanking the list on the way.
     this.cache.invalidate();
     this.toasts.success(saved ? "Article saved." : "Removed from saved.");
     return saved;
@@ -92,16 +95,13 @@ export class ReaderStore {
   async toggleSubscription(category: string): Promise<boolean | null> {
     const path = `${SUBSCRIPTIONS}/${encodeURIComponent(category)}`;
     const following = !this.isSubscribed(category);
+    this.showSubscription(category, following);
     try {
       await (following ? this.api.post(path) : this.api.delete(path));
     } catch (cause) {
+      this.showSubscription(category, !following);
       toastFailure(this.toasts, cause);
       return null;
-    }
-    if (this.followed.hasValue()) {
-      this.followed.set(
-        rowsWith(this.followed.value(), { category }, "category", following),
-      );
     }
     this.cache.invalidate();
     this.toasts.success(
@@ -110,6 +110,20 @@ export class ReaderStore {
         : "Stopped following this category.",
     );
     return following;
+  }
+
+  private showBookmark(slug: string, saved: boolean): void {
+    if (this.saved.hasValue()) {
+      this.saved.set(rowsWith(this.saved.value(), { slug }, "slug", saved));
+    }
+  }
+
+  private showSubscription(category: string, following: boolean): void {
+    if (this.followed.hasValue()) {
+      this.followed.set(
+        rowsWith(this.followed.value(), { category }, "category", following),
+      );
+    }
   }
 
   async vote(slug: string, helpful: boolean): Promise<boolean> {

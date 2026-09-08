@@ -545,6 +545,10 @@ code {
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+  /* The strip scrolls sideways, which also clips vertically; this gives the
+     focus ring (1px edge + 4px halo) room above and below the pills. */
+  padding: 6px 0;
+  margin: -6px 0;
 }
 
 .slide-indicator {
@@ -1443,7 +1447,9 @@ kbd.holding:not(.pressed) {
 kb-side-nav {
   display: block;
   position: sticky;
-  top: 90px;
+  /* Matches the page's top padding, so the nav is in the same place whether
+     the page is at the top or scrolled and the nav has stuck. */
+  top: 96px;
   /* Above the article column, whose entrance slides in from the side. */
   z-index: 1;
 }
@@ -1904,11 +1910,39 @@ kb-side-nav {
   }
 }
 
+.quiet-actions .quiet {
+  transition:
+    background 0.22s ease,
+    box-shadow 0.22s ease,
+    color 0.22s ease;
+}
+
 .quiet-actions .quiet.on {
   background: var(--glass2);
   box-shadow:
     inset 0 1px 0 var(--hi),
     0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* Labels change with the state (Follow / Following, Save / Saved); each
+   reserves the room of its longer word so the row never jumps. */
+.quiet-actions .act-label {
+  display: inline-block;
+  text-align: left;
+}
+
+.act-follow .act-label {
+  min-width: 5.3em;
+}
+
+.act-save .act-label {
+  min-width: 3.1em;
+}
+
+.helpful .quiet {
+  transition:
+    color 0.22s ease,
+    border-color 0.22s ease;
 }
 
 /* ---------- Lists ---------- */
@@ -4082,66 +4116,6 @@ article.is-loading > :not(kb-status) {
   transition:
     filter 0.3s ease,
     opacity 0.3s ease;
-}
-
-.login-wait {
-  position: fixed;
-  inset: 0;
-  z-index: 120;
-  margin: auto;
-  width: min(360px, calc(100vw - 48px));
-  height: fit-content;
-  padding: 28px 24px 22px;
-  border-radius: 24px;
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  text-align: center;
-  animation: kb-fade 0.24s ease-out both;
-}
-
-.login-wait-mark {
-  margin-bottom: 8px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 6px var(--accent-soft);
-  animation: kb-bubble-breathe 1.6s ease-in-out infinite;
-}
-
-.login-wait-title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--kb-ink);
-}
-
-.login-wait-step {
-  margin: 0;
-  font-size: 13px;
-  color: var(--kb-muted);
-}
-
-.login-wait-bar {
-  position: relative;
-  width: 100%;
-  height: 6px;
-  margin-top: 16px;
-  border-radius: 999px;
-  background: var(--pill);
-  overflow: hidden;
-}
-
-.login-wait-bar i {
-  position: absolute;
-  inset: 0;
-  width: 40%;
-  border-radius: inherit;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--kb-accent),
-    transparent
-  );
-  animation: kb-fill-sweep 1.3s ease-in-out infinite;
 }
 
 .login-card {
@@ -6794,6 +6768,20 @@ textarea[kbautogrow] {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 18px;
+}
+
+/* Both answers carry their key: Escape on "Not now", Enter on "Allow",
+   which holds focus so Enter is also the native activation. On the accent
+   button the hint sits as a translucent chip so it reads on blue. */
+.agent-confirm-actions .quiet kbd,
+.agent-confirm-actions .primary kbd {
+  margin-left: 8px;
+}
+
+.agent-confirm-actions .primary kbd {
+  background: rgba(255, 255, 255, 0.22);
+  color: var(--kb-accent-ink);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.12);
 }
 
 @keyframes kb-fade-in {

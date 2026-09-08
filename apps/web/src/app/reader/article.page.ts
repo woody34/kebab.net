@@ -137,14 +137,10 @@ import { GuideStep, articleTools, collectSteps } from "../agent/article-tools";
             <a routerLink="/" class="back-link">← All articles</a>
             <div class="quiet-actions pill-group glass2 flat">
               <button
-                kbBusyButton
                 type="button"
                 class="quiet act-follow"
-                key="subscribe"
-                [busy]="busy()"
-                [blocked]="!detail()"
-                [idle]="subscribed() ? 'Following' : 'Follow'"
-                [active]="subscribed() ? 'Updating…' : 'Following…'"
+                [disabled]="!detail()"
+                [attr.aria-pressed]="subscribed()"
                 [class.on]="subscribed()"
                 [class.animate]="pulse() === 'subscribe'"
                 (click)="toggleSubscription()"
@@ -180,16 +176,15 @@ import { GuideStep, articleTools, collectSteps } from "../agent/article-tools";
                     <path class="badge-check" d="M15.9 6.2l1.4 1.4 2.6-2.8" />
                   </g>
                 </svg>
+                <span class="act-label">{{
+                  subscribed() ? "Following" : "Follow"
+                }}</span>
               </button>
               <button
-                kbBusyButton
                 type="button"
                 class="quiet act-save"
-                key="bookmark"
-                [busy]="busy()"
-                [blocked]="!detail()"
-                [idle]="bookmarked() ? 'Saved' : 'Save'"
-                [active]="bookmarked() ? 'Removing…' : 'Saving…'"
+                [disabled]="!detail()"
+                [attr.aria-pressed]="bookmarked()"
                 [class.on]="bookmarked()"
                 [class.animate]="pulse() === 'bookmark'"
                 (click)="toggleBookmark()"
@@ -222,16 +217,14 @@ import { GuideStep, articleTools, collectSteps } from "../agent/article-tools";
                     />
                   </g>
                 </svg>
+                <span class="act-label">{{
+                  bookmarked() ? "Saved" : "Save"
+                }}</span>
               </button>
               <button
-                kbBusyButton
                 type="button"
                 class="quiet act-print"
-                key="print"
-                [busy]="busy()"
-                [blocked]="!detail()"
-                idle="Print"
-                active="Preparing…"
+                [disabled]="!detail()"
                 [class.animate]="pulse() === 'print'"
                 (click)="recordPrint()"
               >
@@ -258,6 +251,7 @@ import { GuideStep, articleTools, collectSteps } from "../agent/article-tools";
                     <path d="M10 17.5h4" />
                   </g>
                 </svg>
+                <span class="act-label">Print</span>
               </button>
             </div>
           </div>
@@ -369,27 +363,23 @@ import { GuideStep, articleTools, collectSteps } from "../agent/article-tools";
                 <span>Was this article helpful?</span>
                 <div class="pill-group segmented" kbSlideIndicator=".quiet.on">
                   <button
-                    kbBusyButton
                     type="button"
                     class="quiet"
-                    key="vote-yes"
-                    [busy]="busy()"
-                    idle="Yes"
-                    active="Sending…"
+                    [attr.aria-pressed]="voted() === 'yes'"
                     [class.on]="voted() === 'yes'"
                     (click)="vote(true)"
-                  ></button>
+                  >
+                    Yes
+                  </button>
                   <button
-                    kbBusyButton
                     type="button"
                     class="quiet"
-                    key="vote-no"
-                    [busy]="busy()"
-                    idle="No"
-                    active="Sending…"
+                    [attr.aria-pressed]="voted() === 'no'"
                     [class.on]="voted() === 'no'"
                     (click)="vote(false)"
-                  ></button>
+                  >
+                    No
+                  </button>
                 </div>
                 @if (voteMessage()) {
                   <span class="page-lede">{{ voteMessage() }}</span>
@@ -608,6 +598,11 @@ export class ArticlePage {
         // layout does not collapse to a skeleton and jump back.
         this.voteMessage.set(null);
         this.voted.set(null);
+        this.voteSent = null;
+        if (this.voteTimer !== null) {
+          clearTimeout(this.voteTimer);
+          this.voteTimer = null;
+        }
         this.changedOpen.set(false);
         this.guide.set(null);
       });
@@ -633,34 +628,52 @@ export class ArticlePage {
     requestAnimationFrame(() => this.pulse.set(kind));
   }
 
+  /**
+   * Follow, save and print are optimistic: the button changes the moment it
+   * is pressed and the store settles with the server behind it (and puts the
+   * state back if that fails). A second press while one is in flight is
+   * ignored rather than shown as loading.
+   */
+  private readonly inFlight = new Set<string>();
+
+  private async once(key: string, work: () => Promise<void>): Promise<void> {
+    if (this.inFlight.has(key)) {
+      return;
+    }
+    this.inFlight.add(key);
+    try {
+      await work();
+    } finally {
+      this.inFlight.delete(key);
+    }
+  }
+
   async toggleBookmark(): Promise<void> {
     const slug = this.detail()?.slug;
     if (!slug) return;
-    await runExclusive(this.busy, "bookmark", async () => {
-      if ((await this.reader.toggleBookmark(slug)) !== null) {
-        this.celebrate("bookmark");
-      }
+    await this.once("bookmark", async () => {
+      this.celebrate("bookmark");
+      await this.reader.toggleBookmark(slug);
     });
   }
 
   async toggleSubscription(): Promise<void> {
     const category = this.detail()?.category;
     if (!category) return;
-    await runExclusive(this.busy, "subscribe", async () => {
-      if ((await this.reader.toggleSubscription(category)) !== null) {
-        this.celebrate("subscribe");
-      }
+    await this.once("subscribe", async () => {
+      this.celebrate("subscribe");
+      await this.reader.toggleSubscription(category);
     });
   }
 
   async recordPrint(): Promise<void> {
     const slug = this.detail()?.slug;
     if (!slug) return;
-    await runExclusive(this.busy, "print", async () => {
-      if (await this.reader.recordPrint(slug)) {
-        this.celebrate("print");
-        window.print();
-      }
+    await this.once("print", async () => {
+      this.celebrate("print");
+      // The print dialog is what the reader asked for; the count is ours.
+      window.print();
+      await this.reader.recordPrint(slug);
     });
   }
 
@@ -677,23 +690,62 @@ export class ArticlePage {
     });
   }
 
-  async vote(helpful: boolean): Promise<void> {
+  /**
+   * The vote shows at once and is sent a moment later, so flipping between
+   * Yes and No costs one request for the final answer rather than one per
+   * press. Only a change from what the server last heard is sent, and a
+   * failure puts the earlier answer back.
+   */
+  vote(helpful: boolean): void {
     const slug = this.detail()?.slug;
-    if (!slug) return;
-    await runExclusive(
-      this.busy,
-      helpful ? "vote-yes" : "vote-no",
-      async () => {
-        if (await this.reader.vote(slug, helpful)) {
-          this.voted.set(helpful ? "yes" : "no");
-          this.voteMessage.set("Thanks, recorded.");
-        } else {
-          this.voteMessage.set("Could not record that vote.");
-        }
-      },
-    );
+    const choice = helpful ? "yes" : "no";
+    if (!slug || this.voted() === choice) {
+      return;
+    }
+    this.voted.set(choice);
+    this.voteMessage.set("Thanks for the feedback.");
+    if (this.voteTimer !== null) {
+      clearTimeout(this.voteTimer);
+    }
+    this.voteTimer = setTimeout(() => {
+      this.voteTimer = null;
+      void this.flushVote(slug);
+    }, VOTE_SETTLE_MS);
+  }
+
+  private voteTimer: ReturnType<typeof setTimeout> | null = null;
+  /** What the server last acknowledged for this article. */
+  private voteSent: "yes" | "no" | null = null;
+  private voteSending = false;
+
+  private async flushVote(slug: string): Promise<void> {
+    if (this.voteSending) {
+      return;
+    }
+    const choice = this.voted();
+    if (!choice || choice === this.voteSent || this.detail()?.slug !== slug) {
+      return;
+    }
+    this.voteSending = true;
+    try {
+      if (await this.reader.vote(slug, choice === "yes")) {
+        this.voteSent = choice;
+      } else {
+        this.voted.set(this.voteSent);
+        this.voteMessage.set("Could not record that vote.");
+      }
+    } finally {
+      this.voteSending = false;
+    }
+    // The answer may have changed again while the request was out.
+    if (this.voted() !== this.voteSent && this.voted()) {
+      void this.flushVote(slug);
+    }
   }
 }
+
+/** How long a helpfulness answer may still change before it is sent. */
+const VOTE_SETTLE_MS = 600;
 
 /** The read failed because the article is not published, or not there at all. */
 function missing(failed: Error): boolean {

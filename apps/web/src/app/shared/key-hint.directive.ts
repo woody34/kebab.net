@@ -54,6 +54,9 @@ export class Shortcuts {
   constructor() {
     const document = inject(DOCUMENT);
     const listener = (event: KeyboardEvent): void => {
+      if (event.repeat) {
+        return;
+      }
       const key = classify(event);
       if (key) {
         this.pressed.set({ key, seq: ++this.seq });

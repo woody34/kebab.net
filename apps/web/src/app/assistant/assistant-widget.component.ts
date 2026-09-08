@@ -805,6 +805,7 @@ export class AssistantWidgetComponent {
    */
   onDocumentKeydown(event: KeyboardEvent): void {
     if (
+      event.repeat ||
       event.key !== "/" ||
       event.metaKey ||
       event.ctrlKey ||
