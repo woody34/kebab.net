@@ -493,3 +493,48 @@ test("a window that ran out starts the count again, but a standing refusal does 
   // the lockout stands would hand the budget straight back.
   assert.equal((await fail(at(200))).body.refusedUntil, tripped);
 });
+
+test("a session is live until it is revoked or its time runs out", async () => {
+  const open = (sessionId: string, uid: string, expiresAt: string) =>
+    ask(subjects_.sessionsOpen, {
+      id: sessionId,
+      uid,
+      roles: ["Admin"],
+      issuedAt: "2026-09-07T12:00:00.000Z",
+      expiresAt,
+    });
+  const find = (sessionId: string, now: string) =>
+    ask(subjects_.sessionsFind, { id: sessionId, now });
+
+  await open("s1", "u9", "2026-09-08T00:00:00.000Z");
+  const live = (await find("s1", "2026-09-07T13:00:00.000Z")).body as { uid: string; roles: string[] };
+  assert.equal(live.uid, "u9");
+  assert.deepEqual(live.roles, ["Admin"]);
+
+  // Past its time it is gone whatever the TTL has got round to sweeping.
+  assert.equal((await find("s1", "2026-09-09T00:00:00.000Z")).body, null);
+
+  // A logout ends it for every instance, not just the browser that asked.
+  assert.equal((await ask(subjects_.sessionsRevoke, { id: "s1" })).body, 1);
+  assert.equal((await find("s1", "2026-09-07T13:00:00.000Z")).body, null);
+});
+
+test("revoking a person ends every session they hold", async () => {
+  const expiresAt = "2026-09-08T00:00:00.000Z";
+  for (const sessionId of ["r1", "r2", "r3"]) {
+    await ask(subjects_.sessionsOpen, {
+      id: sessionId,
+      uid: sessionId === "r3" ? "someone-else" : "u8",
+      roles: ["Reader"],
+      issuedAt: "2026-09-07T12:00:00.000Z",
+      expiresAt,
+    });
+  }
+
+  assert.equal((await ask(subjects_.sessionsRevokeAll, { uid: "u8" })).body, 2);
+  const now = "2026-09-07T13:00:00.000Z";
+  assert.equal((await ask(subjects_.sessionsFind, { id: "r1", now })).body, null);
+  assert.equal((await ask(subjects_.sessionsFind, { id: "r2", now })).body, null);
+  // Someone else's session is untouched.
+  assert.ok((await ask(subjects_.sessionsFind, { id: "r3", now })).body);
+});

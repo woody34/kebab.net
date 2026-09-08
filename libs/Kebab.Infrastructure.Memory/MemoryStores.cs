@@ -19,6 +19,7 @@ public static class MemoryStores
         Helpfulness = new InMemoryHelpfulnessRepository(),
         Prints = new InMemoryPrintAuditRepository(),
         LoginThrottle = new LocalLoginThrottle(),
+        Sessions = new LocalSessionRegistry(),
         Appearance = new InMemoryAppearanceRepository(),
     };
 }

@@ -138,8 +138,11 @@ public sealed class TenantConfigTests
     public void Session_tickets_use_a_development_secret_when_unset()
     {
         var tickets = Program.ResolveSessionTickets(Config(new()), isDevelopment: true);
-        var issued = tickets.Issue(new Session("u1", "Rhea", [Role.Reader], "rhea@kebab.local"));
-        Assert.True(tickets.Read(issued).IsOk);
+        var issued = tickets.Issue("session-1", "u1", DateTimeOffset.UtcNow.AddHours(1));
+        var read = tickets.Read(issued);
+        Assert.True(read.IsOk);
+        Assert.Equal("session-1", read.Value!.SessionId);
+        Assert.Equal("u1", read.Value.Uid);
     }
 
     [Fact]

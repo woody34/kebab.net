@@ -57,6 +57,13 @@ public static class BusSubjects
     public const string PrintsRecord = "kebab.data.prints.record";
     public const string PrintsListForArticle = "kebab.data.prints.listForArticle";
 
+    public const string SessionsOpen = "kebab.data.sessions.open";
+    public const string SessionsFind = "kebab.data.sessions.find";
+    public const string SessionsRevoke = "kebab.data.sessions.revoke";
+    public const string SessionsRevokeAll = "kebab.data.sessions.revokeAll";
+
+    public const string AuthAccount = "kebab.auth.account";
+
     public const string LoginThrottleRefusedUntil = "kebab.data.loginThrottle.refusedUntil";
     public const string LoginThrottleFail = "kebab.data.loginThrottle.fail";
     public const string LoginThrottleSucceed = "kebab.data.loginThrottle.succeed";

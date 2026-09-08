@@ -41,6 +41,27 @@ public sealed class AuthStoreConsumer : IHostedService, IDisposable
                         ? Result<SessionWire, AuthError>.Ok(SessionWire.From(verified.Value!))
                         : Result<SessionWire, AuthError>.Err(verified.Error!);
                 }));
+            // Looking an account up by id, so a live session can be checked
+            // against what the person may do now rather than what they could
+            // when they signed in. A verifier that cannot answer says so, and
+            // the caller falls back to the roles recorded at sign-in.
+            _bindings.Add(BusBinder.ReplyAuth<UidCommand, SessionWire?>(
+                bus,
+                BusSubjects.AuthAccount,
+                async (incoming, _) =>
+                {
+                    if (verifier is not IAccountDirectory directory)
+                    {
+                        return Result<SessionWire?, AuthError>.Err(
+                            new AuthError.InvalidToken("Account lookup is not supported"));
+                    }
+
+                    var found = await directory.Find(incoming.Uid);
+                    return found.IsOk
+                        ? Result<SessionWire?, AuthError>.Ok(
+                            found.Value is null ? null : SessionWire.From(found.Value))
+                        : Result<SessionWire?, AuthError>.Err(found.Error!);
+                }));
         }
     }
 

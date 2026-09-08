@@ -137,6 +137,31 @@ const articlePatchPipeline = (patch: ArticlePatchPayload) => {
   ];
 };
 
+type SessionDoc = {
+  id: string;
+  uid: string;
+  roles: string[];
+  issuedAt: string;
+  expiresAt: string;
+};
+
+type StoredSession = {
+  _id: string;
+  uid: string;
+  roles: string[];
+  issuedAt: string;
+  expiresAt: string;
+  expiresAtInstant: Date;
+};
+
+const sessionReply = (row: StoredSession) => ({
+  id: row._id,
+  uid: row.uid,
+  roles: row.roles,
+  issuedAt: row.issuedAt,
+  expiresAt: row.expiresAt,
+});
+
 type LoginAttemptDoc = {
   _id: string;
   failures: number;
@@ -224,6 +249,14 @@ export async function ensureIndexes(db: Db): Promise<void> {
 
     db.collection("helpfulness").createIndex({ slug: 1, createdAt: -1 }),
     db.collection("printAudits").createIndex({ articleId: 1, printedAt: -1 }),
+
+    // Live sessions. Swept on expiry, and looked up by person so revoking
+    // everything someone holds is one query rather than a scan.
+    db.collection("sessions").createIndex(
+      { expiresAtInstant: 1 },
+      { name: "sessions_ttl", expireAfterSeconds: 0 },
+    ),
+    db.collection("sessions").createIndex({ uid: 1 }),
 
     // Sign-in counters sweep themselves. A refusal has to outlive the window
     // that earned it, so the TTL runs from expiresAt rather than from the
@@ -506,6 +539,50 @@ async function dispatch(db: Db, subject: string, request: BusRequest): Promise<B
     case subjects.printsListForArticle: {
       const rows = await listNewest(db, "printAudits", { articleId: payload.articleId }, "printedAt");
       return ok(id, rows);
+    }
+    case subjects.sessionsOpen: {
+      const session = payload as unknown as SessionDoc;
+      const doc = {
+        _id: String(session.id),
+        uid: String(session.uid),
+        roles: session.roles ?? [],
+        issuedAt: String(session.issuedAt),
+        expiresAt: String(session.expiresAt),
+        // A real date for the TTL; the string stays for the reply.
+        expiresAtInstant: new Date(String(session.expiresAt)),
+      };
+      await db
+        .collection<StoredSession>("sessions")
+        .replaceOne({ _id: doc._id }, doc, { upsert: true });
+      return ok(id, sessionReply(doc));
+    }
+    case subjects.sessionsFind: {
+      const row = await db
+        .collection<StoredSession>("sessions")
+        .findOne({ _id: String(payload.id) });
+      if (!row) {
+        return ok(id, null);
+      }
+
+      // Expiry is enforced on read as well as by the TTL, which sweeps on its
+      // own schedule and can leave a row a minute past its time.
+      if (new Date(row.expiresAt) <= new Date(String(payload.now))) {
+        return ok(id, null);
+      }
+
+      return ok(id, sessionReply(row));
+    }
+    case subjects.sessionsRevoke: {
+      const result = await db
+        .collection<StoredSession>("sessions")
+        .deleteOne({ _id: String(payload.id) });
+      return ok(id, result.deletedCount);
+    }
+    case subjects.sessionsRevokeAll: {
+      const result = await db
+        .collection<StoredSession>("sessions")
+        .deleteMany({ uid: String(payload.uid) });
+      return ok(id, result.deletedCount);
     }
     case subjects.loginThrottleRefusedUntil: {
       const now = String(payload.now);

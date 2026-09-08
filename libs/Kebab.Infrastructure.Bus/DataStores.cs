@@ -19,5 +19,7 @@ public sealed class DataStores
 
     public required ILoginThrottle LoginThrottle { get; init; }
 
+    public required ISessionRegistry Sessions { get; init; }
+
     public required IAppearanceRepository Appearance { get; init; }
 }

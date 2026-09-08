@@ -8,7 +8,7 @@ namespace Kebab.Infrastructure.Bus;
 /// is synchronous. The host still issues <c>kebab.sid</c>.
 /// </summary>
 public sealed class BusAuthClient(IMessageBus bus, IReadOnlyList<DemoLogin> demos)
-    : IAuthVerifier, ICredentialLogin
+    : IAuthVerifier, ICredentialLogin, IAccountDirectory
 {
     private readonly BusClient _client = new(bus);
 
@@ -24,6 +24,22 @@ public sealed class BusAuthClient(IMessageBus bus, IReadOnlyList<DemoLogin> demo
 
     public Task<Result<Session, AuthError>> SignIn(string identifier, string password) =>
         _client.AskSession(BusSubjects.AuthSignIn, new AuthSignInWire(identifier, password));
+
+    /// <summary>
+    /// The account as it stands now, so a role changed since sign-in is seen
+    /// rather than remembered. A backend that does not answer this leaves the
+    /// roles recorded at sign-in standing until the session ends.
+    /// </summary>
+    public async Task<Result<Session?, AuthError>> Find(string uid)
+    {
+        var found = await _client.Ask<SessionWire?>(BusSubjects.AuthAccount, new UidCommand(uid));
+        if (!found.IsOk)
+        {
+            return Result<Session?, AuthError>.Err(new AuthError.Unavailable(found.Error!.Message));
+        }
+
+        return Result<Session?, AuthError>.Ok(found.Value?.ToSession());
+    }
 
     public IReadOnlyList<DemoLogin> DemoLogins() => demos;
 }

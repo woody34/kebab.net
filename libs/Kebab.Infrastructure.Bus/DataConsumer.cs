@@ -89,6 +89,15 @@ public sealed class DataConsumer : IHostedService, IDisposable
 
         Bind(bus, BusSubjects.InboxMarkAllRead, async (MarkAllReadCommand command, CancellationToken _) =>
             await stores.Inbox.MarkAllRead(command.Uid, command.At));
+        Bind(bus, BusSubjects.SessionsOpen, async (LiveSessionWire wire, CancellationToken _) =>
+            Map(await stores.Sessions.Open(wire.ToSession()), LiveSessionWire.From));
+        Bind(bus, BusSubjects.SessionsFind, async (SessionLookup query, CancellationToken _) =>
+            Map(await stores.Sessions.Find(query.Id, query.Now), found => found is null ? null : LiveSessionWire.From(found)));
+        Bind(bus, BusSubjects.SessionsRevoke, async (IdQuery query, CancellationToken _) =>
+            await stores.Sessions.Revoke(query.Id));
+        Bind(bus, BusSubjects.SessionsRevokeAll, async (UidCommand command, CancellationToken _) =>
+            await stores.Sessions.RevokeAllFor(command.Uid));
+
         Bind(bus, BusSubjects.LoginThrottleRefusedUntil, async (LoginSubjectsQuery query, CancellationToken _) =>
             Map(await stores.LoginThrottle.RefusedUntil(query.Subjects, query.Now), until => new RefusedUntilReply(until)));
         Bind(bus, BusSubjects.LoginThrottleFail, async (LoginSubjectsQuery query, CancellationToken _) =>

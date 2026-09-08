@@ -165,6 +165,34 @@ internal sealed record LoginSubjectsQuery(
 
 internal sealed record RefusedUntilReply(string? RefusedUntil);
 
+internal sealed record LiveSessionWire(
+    string Id,
+    string Uid,
+    IReadOnlyList<string> Roles,
+    string IssuedAt,
+    string ExpiresAt)
+{
+    public static LiveSessionWire From(LiveSession session) =>
+        new(
+            session.Id,
+            session.Uid,
+            session.Roles.Select(role => role.Label()).ToList(),
+            session.IssuedAt,
+            session.ExpiresAt);
+
+    public LiveSession ToSession() =>
+        new(
+            Id,
+            Uid,
+            Roles.Select(Kebab.Domain.Roles.Named).OfType<Role>().ToList(),
+            IssuedAt,
+            ExpiresAt);
+}
+
+internal sealed record SessionLookup(string Id, string Now);
+
+internal sealed record UidCommand(string Uid);
+
 /// <summary>A write that answers only whether it landed.</summary>
 internal sealed record WriteAck(bool Applied);
 

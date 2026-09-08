@@ -14,7 +14,7 @@ public static class MemoryAuthAccounts
         """{"dev-reader":{"uid":"u1","name":"Rhea","email":"rhea@kebab.local","password":"reader","roles":["Reader"]},"dev-reviewer":{"uid":"u2","name":"Rae","email":"rae@kebab.local","password":"reviewer","roles":["Reviewer"]},"dev-admin":{"uid":"u3","name":"Ada","email":"ada@kebab.local","password":"admin","roles":["Admin"]},"dev-root":{"uid":"u0","name":"Root","email":"root@kebab.local","password":"root","roles":["Root"]}}""";
 }
 
-public sealed class MemoryAuthVerifier : IAuthVerifier, ICredentialLogin
+public sealed class MemoryAuthVerifier : IAuthVerifier, ICredentialLogin, IAccountDirectory
 {
     private readonly List<Account> _accounts = [];
 
@@ -85,6 +85,19 @@ public sealed class MemoryAuthVerifier : IAuthVerifier, ICredentialLogin
         }
 
         return Task.FromResult(Result<Session, AuthError>.Ok(matched.Session));
+    }
+
+    /// <summary>
+    /// The account as it stands now. In-memory accounts never change, so this
+    /// always agrees with sign-in; it exists so the session path has one shape
+    /// whatever backend is configured, and so tests can move a role and watch
+    /// a live session lose the privilege.
+    /// </summary>
+    public Task<Result<Session?, AuthError>> Find(string uid)
+    {
+        var matched = _accounts.FirstOrDefault(account =>
+            string.Equals(account.Session.Uid, uid, StringComparison.Ordinal));
+        return Task.FromResult(Result<Session?, AuthError>.Ok(matched?.Session));
     }
 
     public IReadOnlyList<DemoLogin> DemoLogins() =>

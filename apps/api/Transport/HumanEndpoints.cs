@@ -14,7 +14,7 @@ public sealed partial class HumanEndpoints(
     RecordService records,
     IAssetStore assets,
     IAuthVerifier auth,
-    SessionTickets tickets,
+    CookieSessions cookies,
     TenantConfig tenant,
     IAppearanceRepository appearance,
     MergePolicy policy,
@@ -938,7 +938,7 @@ public sealed partial class HumanEndpoints(
         if (Request.Cookies.TryGetValue(SessionTickets.CookieName, out var ticket)
             && !string.IsNullOrEmpty(ticket))
         {
-            return tickets.Read(ticket);
+            return await cookies.Resolve(ticket);
         }
 
         return Result<Session, AuthError>.Err(new AuthError.MissingToken());

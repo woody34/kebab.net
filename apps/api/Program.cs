@@ -19,6 +19,7 @@ builder.Services.AddSingleton(Program.ResolveRegistries(builder.Configuration));
 builder.Services.AddSingleton(Program.ResolveSessionTickets(builder.Configuration, builder.Environment.IsDevelopment()));
 builder.Services.AddSingleton(ForwardedIngress.Resolve(builder.Configuration, builder.Environment.IsDevelopment()));
 builder.Services.AddSingleton(Program.ResolveLoginThrottlePolicy(builder.Configuration));
+builder.Services.AddSingleton<CookieSessions>();
 builder.Services.AddSingleton(Program.ResolveMergePolicy(builder.Configuration));
 Program.RegisterStores(builder.Services, builder.Configuration, builder.Environment.IsDevelopment());
 builder.Services.AddSingleton<IngestService>();
@@ -335,6 +336,7 @@ public partial class Program
         services.AddSingleton<IPrintAuditRepository, BusPrintAuditRepository>();
         services.AddSingleton<IAppearanceRepository, BusAppearanceRepository>();
         services.AddSingleton<ILoginThrottle, BusLoginThrottle>();
+        services.AddSingleton<ISessionRegistry, BusSessionRegistry>();
         services.AddSingleton<IEventPublisher, BusEventPublisher>();
 
         services.AddSingleton<IImageCodec, SkiaImageCodec>();

@@ -489,3 +489,38 @@ public sealed class BusLoginThrottle(IMessageBus bus) : ILoginThrottle
             : Result<string?, PortError>.Err(result.Error!);
     }
 }
+
+/// <summary>
+/// Live sessions kept by the data store, so a logout on one instance is a
+/// logout on all of them. See <see cref="ISessionRegistry"/>.
+/// </summary>
+public sealed class BusSessionRegistry(IMessageBus bus) : ISessionRegistry
+{
+    private readonly BusClient _client = new(bus);
+
+    public async Task<Result<LiveSession, PortError>> Open(LiveSession session)
+    {
+        var result = await _client.Ask<LiveSessionWire>(
+            BusSubjects.SessionsOpen,
+            LiveSessionWire.From(session));
+        return result.IsOk
+            ? Result<LiveSession, PortError>.Ok(result.Value!.ToSession())
+            : Result<LiveSession, PortError>.Err(result.Error!);
+    }
+
+    public async Task<Result<LiveSession?, PortError>> Find(string id, string now)
+    {
+        var result = await _client.Ask<LiveSessionWire?>(
+            BusSubjects.SessionsFind,
+            new SessionLookup(id, now));
+        return result.IsOk
+            ? Result<LiveSession?, PortError>.Ok(result.Value?.ToSession())
+            : Result<LiveSession?, PortError>.Err(result.Error!);
+    }
+
+    public Task<Result<int, PortError>> Revoke(string id) =>
+        _client.Ask<int>(BusSubjects.SessionsRevoke, new IdQuery(id));
+
+    public Task<Result<int, PortError>> RevokeAllFor(string uid) =>
+        _client.Ask<int>(BusSubjects.SessionsRevokeAll, new UidCommand(uid));
+}

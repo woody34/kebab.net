@@ -9,7 +9,7 @@ public sealed class ControlEndpoints(
     IAppearanceRepository appearance,
     IAssetStore assets,
     IAuthVerifier auth,
-    SessionTickets tickets,
+    CookieSessions cookies,
     TenantConfig tenant,
     ILogger<ControlEndpoints> logger) : ControllerBase
 {
@@ -114,7 +114,7 @@ public sealed class ControlEndpoints(
         else if (Request.Cookies.TryGetValue(SessionTickets.CookieName, out var ticket)
                  && !string.IsNullOrEmpty(ticket))
         {
-            verified = tickets.Read(ticket);
+            verified = await cookies.Resolve(ticket);
         }
         else
         {

@@ -47,6 +47,18 @@ export async function handleAuth(auth, subject, raw) {
         }
         return ok(id, sessionBody(user));
       }
+      case "kebab.auth.account": {
+        // What this person may do now, so a live session is checked against
+        // the current record rather than the roles it was minted with.
+        const uid = String(payload.uid ?? "");
+        if (!uid) {
+          return fail(id, "invalid_token", "No account id on the request");
+        }
+        const ctx = await auth.$context;
+        const stored = await ctx.internalAdapter.findUserById(uid);
+        const user = stored?.user ?? stored;
+        return ok(id, user?.id ? sessionBody(user) : null);
+      }
       case "kebab.auth.verify": {
         const token = String(payload.token ?? "");
         if (!token) {

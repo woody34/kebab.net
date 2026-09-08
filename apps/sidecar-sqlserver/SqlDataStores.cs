@@ -53,6 +53,13 @@ public sealed class SqlStores
     /// </summary>
     public ILoginThrottle LoginThrottle { get; } = new LocalLoginThrottle();
 
+    /// <summary>
+    /// Also kept in this process. One sidecar answers for every API instance
+    /// in the topologies that use this store, so revoking here revokes for all
+    /// of them, which is the property that matters.
+    /// </summary>
+    public ISessionRegistry Sessions { get; } = new LocalSessionRegistry();
+
     public DataStores ToDataStores() =>
         new()
         {
@@ -69,6 +76,7 @@ public sealed class SqlStores
             Prints = Prints,
             Appearance = Appearance,
             LoginThrottle = LoginThrottle,
+            Sessions = Sessions,
         };
 
     public static SqlStores Connect(string connectionString)

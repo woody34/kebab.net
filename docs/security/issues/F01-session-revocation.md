@@ -1,6 +1,6 @@
 # F01 — Logout and role changes do not revoke session privileges
 
-**Severity:** High · **Status:** Open
+**Severity:** High · **Status:** Done
 
 ## What is wrong
 
@@ -39,3 +39,37 @@ hole.
   privilege.
 - Both hold when the cookie is replayed against a second application instance,
   which means the revocation state cannot live in one process's memory.
+
+## What was done
+
+The cookie names a session; it is no longer one. The ticket carries a subject
+and a random session id and nothing else: no roles, no name, no email. A test
+decodes the payload and asserts they are absent, because roles in the ticket
+are exactly what survived a demotion.
+
+Two live things decide what the holder may do. `ISessionRegistry` says whether
+the session still exists, so logout, deletion and `RevokeAllFor` end it on
+every instance at once; it lives in the data store, with Mongo keeping
+`sessions` under a TTL on expiry and an index on the person so revoking
+everything they hold is one query. `IAccountDirectory` says what their roles
+are today, so a demotion is seen rather than remembered. Expiry is enforced on
+read as well as by the TTL, which sweeps on its own schedule.
+
+Failing closed throughout: a registry that cannot answer refuses rather than
+falling back to trusting the cookie, a sign-in that cannot register its
+session refuses rather than issuing one that could never be taken back, and an
+account that has gone revokes the session it was holding.
+
+An auth backend with no account lookup leaves the roles recorded at sign-in
+standing. Revocation still works there; only the demotion half is weaker. The
+Better Auth sidecar answers it from the stored user, and memory auth answers
+it from its account list.
+
+Seven API tests and two Mongo tests. A cookie copied before logout stops
+working after it, a demoted Root loses the control panel on its next request,
+a deleted account ends its session, a validly signed ticket naming an
+unopened session is refused, and an expired session is refused even with a
+ticket still in date.
+
+Sessions issued before this are refused: they name no session, and there is
+nothing to check them against. Everyone signs in again once.

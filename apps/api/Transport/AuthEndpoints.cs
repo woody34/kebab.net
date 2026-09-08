@@ -9,6 +9,8 @@ namespace Kebab.Api;
 public sealed partial class AuthEndpoints(
     IAuthVerifier auth,
     SessionTickets tickets,
+    ISessionRegistry sessions,
+    CookieSessions cookies,
     IHostEnvironment environment,
     ForwardedIngress ingress,
     ILoginThrottle throttle,
@@ -72,14 +74,32 @@ public sealed partial class AuthEndpoints(
             return this.Error(403, "Forbidden");
         }
 
-        IssueCookie(session);
+        var opened = await OpenSession(session);
+        if (!opened.IsOk)
+        {
+            // No registered session means no revocable one. Refusing to sign in
+            // beats handing out a cookie that could never be taken back.
+            return this.StorageFailure(logger, opened.Error!.Message);
+        }
+
         await new EventAnnouncer(events).Announce(EventAnnouncer.SignedIn(session, Clock.Now()));
         return Ok(HumanMaps.Session(session));
     }
 
+    /// <summary>
+    /// Ends the session, not just this browser's copy of the cookie. Deleting
+    /// the cookie alone left any copy taken beforehand working for the rest of
+    /// the ticket's twelve hours.
+    /// </summary>
     [HttpPost("/api/auth/logout")]
-    public IActionResult Logout()
+    public async Task<IActionResult> Logout()
     {
+        if (Request.Cookies.TryGetValue(SessionTickets.CookieName, out var ticket)
+            && !string.IsNullOrEmpty(ticket))
+        {
+            await cookies.Revoke(ticket);
+        }
+
         Response.Cookies.Delete(SessionTickets.CookieName, CookieSettings());
         return Ok(new { signedOut = true });
     }
@@ -130,12 +150,32 @@ public sealed partial class AuthEndpoints(
     /// </summary>
     private string? CallerAddress() => HttpContext.Connection.RemoteIpAddress?.ToString();
 
-    private void IssueCookie(Session session)
+    /// <summary>
+    /// Register the session, then hand out a ticket that only names it. The
+    /// id is random rather than derived from anything about the person, so a
+    /// cookie says nothing and proves nothing on its own.
+    /// </summary>
+    private async Task<Result<LiveSession, PortError>> OpenSession(Session session)
     {
+        var id = Guid.NewGuid().ToString("N");
+        var issuedAt = DateTimeOffset.UtcNow;
+        var expiresAt = issuedAt.Add(SessionTickets.Lifetime);
+        var opened = await sessions.Open(new LiveSession(
+            id,
+            session.Uid,
+            session.Roles,
+            Clock.Now(),
+            expiresAt.UtcDateTime.ToString(Clock.Format, System.Globalization.CultureInfo.InvariantCulture)));
+        if (!opened.IsOk)
+        {
+            return opened;
+        }
+
         Response.Cookies.Append(
             SessionTickets.CookieName,
-            tickets.Issue(session),
+            tickets.Issue(id, session.Uid, expiresAt),
             CookieSettings());
+        return opened;
     }
 
     /// <summary>
